@@ -4535,6 +4535,10 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		}
 	}
 	else if ((cg.predictedPlayerState.eFlags & EF_SPECTATOR) ||
+#ifdef CGAME_Q3A
+		// Q3A follows the target's movement type and signals spectating with PMF_FOLLOW.
+		(cg.snap->ps.pm_flags & PMF_FOLLOW) ||
+#endif
 		cg.predictedPlayerState.pm_type == PM_SPECTATOR) {
 		CG_DrawSpectatorHud();
 
