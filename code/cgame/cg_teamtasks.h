@@ -191,6 +191,7 @@ extern vmCvar_t sensitivity;
 extern vmCvar_t m_pitch;
 
 void CG_TeamTaskUpdateFrame(void);
+qboolean CG_HasTeamTaskSkull(int clientNum);
 void CG_DrawTeamTaskMarks(void);
 void CG_DrawTeamTaskSentMarks(void);
 void CG_DrawTeamTaskBorderHudMarkers(void);
@@ -224,7 +225,7 @@ void CG_MuteTasks_f(void);
 void CG_UnMuteTasks_f(void);
 void CG_TeamTaskHelp_f(void);
 void CG_TeamTaskClients_f(void);
-void CG_HandlePlayerDeathTeamTask(int target, qboolean isUnfreezeEvent);
+void CG_HandlePlayerDeathTeamTask(int target, const vec3_t origin, qboolean isUnfreezeEvent);
 void CG_TeamTaskStoreAllyDeathPosition(int clientNum, vec3_t coord);
 void CG_TeamTaskUnpack(int packed, int senderClientID, int* toClient, int* templateID, int* x, int* y, int* z);
 qboolean CG_TeamTaskFilterIsNameMuted(const char* name);

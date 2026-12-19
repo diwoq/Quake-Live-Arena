@@ -141,8 +141,7 @@ qboolean CG_IsClientFreeFloat(void)
 
 qboolean CG_GetDeadInFreeze(int clientNum)
 {
-	(void)clientNum;
-	return qfalse;
+	return CG_Q3AFreezePlayerAlive(clientNum) == 0;
 }
 
 float CG_TanHalfFov(float fovDegrees)
@@ -982,26 +981,7 @@ void CG_SendTeamTaskMark(int toClient, int templateID)
 	{
 		return;
 	}
-	if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
-	{
-		return;
-	}
-	if (CG_IS_DEAD())
-	{
-		return;
-	}
-	/* Freeze death-cam: only tHere/tWarn dead path (AtPosition) */
-	if (CG_IS_LOCAL_CLIENT_1STPOS_FROZEN())
-	{
-		return;
-	}
-	/* Check if we are in spectator/following mode */
-	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR)
-	{
-		return;
-	}
-	/* Check if local player is spectator */
-	if (cgs.clientinfo[cg.clientNum].team == TEAM_SPECTATOR)
+	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
 		return;
 	}
@@ -1071,26 +1051,7 @@ void CG_SendTeamTaskMarkOverhead(int toClient, int templateID)
 	{
 		return;
 	}
-	if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
-	{
-		return;
-	}
-	if (CG_IS_DEAD())
-	{
-		return;
-	}
-	/* Freeze death-cam: only tHere/tWarn dead path (AtPosition) */
-	if (CG_IS_LOCAL_CLIENT_1STPOS_FROZEN())
-	{
-		return;
-	}
-	/* Check if we are in spectator/following mode */
-	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR)
-	{
-		return;
-	}
-	/* Check if local player is spectator */
-	if (cgs.clientinfo[cg.clientNum].team == TEAM_SPECTATOR)
+	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
 		return;
 	}
@@ -1156,28 +1117,8 @@ void CG_SendTeamTaskMarkAtPosition(int toClient, int templateID, vec3_t position
 	{
 		return;
 	}
-	if (!ignoreDead)
-	{
-		if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
-		{
-			return;
-		}
-	}
-	if (!ignoreDead && CG_IS_DEAD())
-	{
+	if (CG_IS_LOCAL_CLIENT_SPECTATOR() || (!ignoreDead && CG_TeamTaskShouldUseDeadHereWarn()))
 		return;
-	}
-	/*
-	 * Freeze death-cam: tHere/tWarn dead + PLAYERDEAD (server also rewrites/allows).
-	 * Blocks smart/pickup/crosshair spam while pinned on ice.
-	 */
-	if (CG_IS_LOCAL_CLIENT_1STPOS_FROZEN()
-	        && templateID != OSPTASK_HERE_DEAD
-	        && templateID != OSPTASK_WARN_DEAD
-	        && templateID != OSPTASK_PLAYERDEAD)
-	{
-		return;
-	}
 	/* Anti-flood check 1: fast limit (not more than once per 150ms) */
 	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFast, cg.time))
 	{
@@ -1247,161 +1188,63 @@ void CG_TeamTaskMarkLocation(void)
 	CG_SendTeamTaskMark(0, OSPTASK_LOCATION);
 }
 
+static void CG_SendDeadTeamTask(int type)
+{
+	centity_t* body;
+	vec3_t position;
+
+	if (cg.teamMarkers.deathPositionValid)
+	{
+		CG_SendTeamTaskMarkAtPosition(0, type, cg.teamMarkers.deathPosition, qtrue);
+		return;
+	}
+	body = CG_Q3AFrozenBodyForClient(cg.clientNum);
+	if (!body)
+	{
+		CG_Printf("^3No death position available\n");
+		return;
+	}
+	VectorCopy(body->lerpOrigin, position);
+	position[2] += 24.0f;
+	CG_SendTeamTaskMarkAtPosition(0, type, position, qtrue);
+}
+
 void CG_TeamTaskMarkHere(void)
 {
-	centity_t* cent;
-	vec3_t backupPosition;
-	qboolean backUpPositionValid;
-
-	backUpPositionValid = qfalse;
+	int type = OSPTASK_HERE_ALIVE;
 	if (cgs.gametype < GT_TEAM)
 	{
 		CG_PrintOnce("^3There are no teams\n");
 		return;
 	}
-	/* Check cooldown for tHere command (2 seconds) */
 	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketHere, cg.time))
-	{
 		return;
-	}
-
-	cent = CG_Q3AFrozenBodyForClient(cg.clientNum);
-	if (cent)
-	{
-		VectorCopy(cent->lerpOrigin, backupPosition);
-		backupPosition[2] += 24.0f;
-		backUpPositionValid = qtrue;
-	}
 
 	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
-		if (cg.teamMarkers.deathPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_HERE_DEAD, cg.teamMarkers.deathPosition, qtrue);
-		}
-		else if (backUpPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_HERE_DEAD, backupPosition, qtrue);
-		}
-		else
-		{
-			/* Player is dead/spectating but no death position available */
-			CG_Printf("^3No death position available\n");
-		}
+		CG_SendDeadTeamTask(OSPTASK_HERE_DEAD);
 		return;
 	}
-
-
-	/* Check if we're currently alive */
-	if (cg.predictedPlayerState.pm_type != PM_SPECTATOR && cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR)
-	{
-		/* Check if player has flag in CTF mode */
-		if (cgs.gametype == GT_CTF &&
-		        (cg.predictedPlayerState.powerups[PW_REDFLAG] || cg.predictedPlayerState.powerups[PW_BLUEFLAG]))
-		{
-			/* Player has flag - send HERE_FLAG with current position */
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_HERE_FLAG, cg.predictedPlayerState.origin, qfalse);
-		}
-		else
-		{
-			/* Player is alive without flag - send HERE_ALIVE with current position */
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_HERE_ALIVE, cg.predictedPlayerState.origin, qfalse);
-		}
-	}
-	else
-	{
-		if (cg.teamMarkers.deathPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_HERE_DEAD, cg.teamMarkers.deathPosition, qtrue);
-		}
-		else if (backUpPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_HERE_DEAD, backupPosition, qtrue);
-		}
-		else
-		{
-			/* Player is dead/spectating but no death position available */
-			CG_Printf("^3No death position available\n");
-		}
-	}
+	if (cgs.gametype == GT_CTF &&
+	        (cg.predictedPlayerState.powerups[PW_REDFLAG] || cg.predictedPlayerState.powerups[PW_BLUEFLAG]))
+		type = OSPTASK_HERE_FLAG;
+	CG_SendTeamTaskMarkAtPosition(0, type, cg.predictedPlayerState.origin, qfalse);
 }
 
 void CG_TeamTaskMarkWarn(void)
 {
-	centity_t* cent;
-	vec3_t backupPosition;
-	qboolean backUpPositionValid;
-
-	backUpPositionValid = qfalse;
 	if (cgs.gametype < GT_TEAM)
 	{
 		CG_PrintOnce("^3There are no teams\n");
 		return;
 	}
-
-	cent = CG_Q3AFrozenBodyForClient(cg.clientNum);
-	if (cent)
-	{
-		VectorCopy(cent->lerpOrigin, backupPosition);
-		backupPosition[2] += 24.0f;
-		backUpPositionValid = qtrue;
-	}
-
 	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
-		/* Check cooldown for tWarn DEAD command (2 seconds) */
-		if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketWarn, cg.time))
-		{
-			return;
-		}
-
-		/* Player is dead - send WARN_DEAD with death coordinates (same as HERE_DEAD) */
-		if (cg.teamMarkers.deathPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_WARN_DEAD, cg.teamMarkers.deathPosition, qtrue);
-		}
-		else if (backUpPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_WARN_DEAD, backupPosition, qtrue);
-		}
-		else
-		{
-			/* Player is dead/spectating but no death position available */
-			CG_Printf("^3No death position available\n");
-		}
+		if (TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketWarn, cg.time))
+			CG_SendDeadTeamTask(OSPTASK_WARN_DEAD);
 		return;
 	}
-
-	/* Check if we're currently alive */
-	if (cg.predictedPlayerState.pm_type != PM_SPECTATOR && cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR)
-	{
-		/* Player is alive - send WARN_ALIVE using view direction (like tAttack) */
-		CG_SendTeamTaskMark(0, OSPTASK_WARN_ALIVE);
-		return;
-	}
-	else
-	{
-		/* Check cooldown for tWarn DEAD command (2 seconds) */
-		if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketWarn, cg.time))
-		{
-			return;
-		}
-
-		/* Player is dead/spectating - send WARN_DEAD */
-		if (cg.teamMarkers.deathPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_WARN_DEAD, cg.teamMarkers.deathPosition, qtrue);
-		}
-		else if (backUpPositionValid)
-		{
-			CG_SendTeamTaskMarkAtPosition(0, OSPTASK_WARN_DEAD, backupPosition, qtrue);
-		}
-		else
-		{
-			/* Player is dead/spectating but no death position available */
-			CG_Printf("^3No death position available\n");
-		}
-	}
+	CG_SendTeamTaskMark(0, OSPTASK_WARN_ALIVE);
 }
 
 void CG_TeamTaskMarkPickup(void)
@@ -1416,7 +1259,7 @@ void CG_TeamTaskMarkPickup(void)
 	}
 
 	/* Check if we're observing ourselves (not spectating another player) */
-	if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
+	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
 		return;
 	}
@@ -1470,19 +1313,7 @@ void CG_TeamTaskMarkShowDead(void)
 	{
 		return;
 	}
-	if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
-	{
-		return;
-	}
-	if (CG_IS_DEAD())
-	{
-		return;
-	}
-	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR)
-	{
-		return;
-	}
-	if (cgs.clientinfo[cg.clientNum].team == TEAM_SPECTATOR)
+	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
 		return;
 	}
@@ -1535,11 +1366,7 @@ void CG_TeamTaskMarkSend(void)
 	{
 		return;
 	}
-	if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
-	{
-		return;
-	}
-	if (CG_IS_DEAD())
+	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
 		return;
 	}

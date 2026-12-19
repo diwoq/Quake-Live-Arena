@@ -558,6 +558,11 @@ void CG_DrawFloatingEffects(void) {
         if (!fx->active) {
             continue;
         }
+#ifdef CGAME_Q3A
+        if (fx->shader && fx->shader == cgs.media.friendDeadShader && CG_HasTeamTaskSkull(fx->clientNum)) {
+            continue;
+        }
+#endif
         if (fx->type == FE_SPRITE &&
             ((cgs.gametype >= GT_TEAM && fx->followNum == cg.snap->ps.persistant[PERS_TEAM]) ||
              ((cgs.customSettings & 0x40000) && fx->clientNum == cg.snap->ps.clientNum))) {

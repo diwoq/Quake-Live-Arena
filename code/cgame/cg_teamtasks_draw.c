@@ -1438,6 +1438,31 @@ static void CG_ProcessCommonMarkData(teamTaskMark_t* mark, float t,
 	}
 }
 
+static qboolean CG_ShowTaskDeath(int clientNum)
+{
+	return (cg.teamMarkers.teamTaskFlags & CG_TEAMTASK_ONDEATH)
+	       && clientNum >= 0 && clientNum < MAX_CLIENTS
+	       && (cgs.clientinfo[clientNum].health <= 0 || CG_Q3AFrozenBodyForClient(clientNum)
+	           || CG_GetDeadInFreeze(clientNum));
+}
+
+qboolean CG_HasTeamTaskSkull(int clientNum)
+{
+	int i;
+	if (!cg.teamMarkers.drawTeamTasks || !cgs.media.teamTasksDead)
+		return qfalse;
+	for (i = 0; i < cg.teamMarkers.numTeamTaskMarks; ++i)
+	{
+		const teamTaskMark_t* mark = &cg.teamMarkers.teamTaskMarks[i];
+		if (mark->clientNum != clientNum)
+			continue;
+		if ((mark->markType == OSPTASK_PLAYERDEAD && CG_ShowTaskDeath(clientNum))
+		        || (mark->markType == OSPTASK_HERE_DEAD && !cgs.q3aFreeze))
+			return qtrue;
+	}
+	return qfalse;
+}
+
 static qboolean CG_ProcessTeamTaskMark(teamTaskMark_t* mark, int markIndex,
                                        const teamTaskMarkConstants_t* constants,
                                        teamTaskMarkRenderData_t* renderData)
@@ -1474,26 +1499,8 @@ static qboolean CG_ProcessTeamTaskMark(teamTaskMark_t* mark, int markIndex,
 		return qfalse;
 	}
 
-	/* Skip death marks if CG_TEAMTASK_ONDEATH flag is not set */
-	if (mark->markType == OSPTASK_PLAYERDEAD && !(constants->teamTaskFlags & CG_TEAMTASK_ONDEATH))
-	{
+	if (mark->markType == OSPTASK_PLAYERDEAD && !CG_ShowTaskDeath(mark->clientNum))
 		return qfalse;
-	}
-
-	/* Skip ally death mark while team overlay reports they are alive.
-	 * Freeze death-cam may keep STAT_HEALTH > 0; ice / deadInFreeze still count as dead. */
-	if (mark->markType == OSPTASK_PLAYERDEAD && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-	{
-		clientInfo_t* deadCi;
-
-		deadCi = &cgs.clientinfo[mark->clientNum];
-		if (deadCi->health > 0
-		        && !CG_Q3AFrozenBodyForClient(mark->clientNum)
-		        && !CG_GetDeadInFreeze(mark->clientNum))
-		{
-			return qfalse;
-		}
-	}
 
 	/* Skip item marks that have pickup nearby (precomputed in CG_TeamTaskUpdateFrame) */
 	if (cg.teamMarkers.markHasPickupNear[markIndex])

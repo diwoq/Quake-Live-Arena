@@ -339,31 +339,23 @@ Handle team task marker when local player dies
 Saves death coordinates for later use
 =================
 */
-void CG_HandlePlayerDeathTeamTask(int target, qboolean isUnfreezeEvent)
+void CG_HandlePlayerDeathTeamTask(int target, const vec3_t origin, qboolean isUnfreezeEvent)
 {
-	centity_t* cent;
 	vec3_t position;
 
-	/* Check conditions: single gate for teamtask + warmup/game/event */
-	if (!cg.teamMarkers.teamTaskEnabled || cg.warmup || target != cg.clientNum || cgs.gametype < GT_TEAM || isUnfreezeEvent)
+	if (target != cg.clientNum || cgs.gametype < GT_TEAM || isUnfreezeEvent)
 		return;
 
-	/* Get player entity */
-	cent = &cg_entities[target];
-	if (!cent)
-	{
-		return;
-	}
-
-	/* Get death position */
-	VectorCopy(cent->lerpOrigin, position);
+	/* The camera may already be following a teammate when the obituary arrives. */
+	VectorCopy(origin, position);
 	position[2] += 6.0f;
 
 	/* Save death coordinates */
 	VectorCopy(position, cg.teamMarkers.deathPosition);
 	cg.teamMarkers.deathPositionValid = qtrue;
 
-	/* Send team task mark */
+	if (!cg.teamMarkers.teamTaskEnabled || cg.warmup)
+		return;
 	CG_SendTeamTaskMarkAtPosition(0, OSPTASK_PLAYERDEAD, position, qtrue);
 }
 
@@ -649,38 +641,15 @@ alone is wrong while switching follow targets.
 */
 qboolean CG_TeamTaskShouldUseDeadHereWarn(void)
 {
-	if (!CG_IS_LOCAL_CLIENT_ON_SCREEN())
-	{
-		return qtrue;
-	}
-	if (CG_IS_LOCAL_CLIENT_SPECTATOR())
-	{
-		return qtrue;
-	}
-	if (CG_IsClientFreeFloat())
-	{
-		return qtrue;
-	}
-	if (CG_IS_DEAD())
-	{
-		return qtrue;
-	}
-	if (CG_IS_LOCAL_CLIENT_1STPOS_FROZEN())
-	{
-		return qtrue;
-	}
-	if (cg.snap && cg.snap->ps.clientNum == cg.clientNum)
-	{
-		if (cg.snap->ps.stats[STAT_HEALTH] <= 0)
-		{
-			return qtrue;
-		}
-		if (cg.snap->ps.pm_type == PM_SPECTATOR)
-		{
-			return qtrue;
-		}
-	}
-	return qfalse;
+	const clientInfo_t* local = &cgs.clientinfo[cg.clientNum];
+
+	/* Follow snapshots describe the viewed player, including their health. */
+	return !CG_IS_LOCAL_CLIENT_ON_SCREEN() || CG_IS_LOCAL_CLIENT_SPECTATOR()
+	       || (cg.snap->ps.pm_flags & PMF_FOLLOW) || cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR
+	       || CG_IsClientFreeFloat() || cg.predictedPlayerState.pm_type == PM_SPECTATOR
+	       || CG_IS_DEAD() || CG_IS_LOCAL_CLIENT_1STPOS_FROZEN()
+	       || (cgs.gametype == GT_CA && local->infoValid && !CG_Q3ACAAlive(local))
+	       || CG_GetDeadInFreeze(cg.clientNum);
 }
 
 /*

@@ -34,7 +34,7 @@ teamTasks_skull
 	nomipmaps
 	nopicmip
 	{
-        map icons/obituaries/ObituariesSkull.tga
+        map sprites/teamTasks/skull.tga
         blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
         rgbGen identity
 		alphaGen vertex

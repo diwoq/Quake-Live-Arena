@@ -252,6 +252,7 @@ static void CG_Obituary(const entityState_t* ent, int mod, qboolean isQ3AThaw) {
             fx->zOffset = 64.0f;
             fx->worldSize = cg_teammatePOIsMaxWidth.value;
             fx->minPixels = cg_teammatePOIsMinWidth.value;
+            fx->clientNum = target;
             fx->shader = cgs.media.friendDeadShader;
             fx->lifeRate = cg_drawDeadFriendTime.value;
             fx->fadeStart = fx->lifeRate * 0.75f;
@@ -1743,7 +1744,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             }
 #ifdef CGAME_Q3A
             if (es->otherEntityNum == cg.clientNum) {
-                CG_HandlePlayerDeathTeamTask(es->otherEntityNum, isQ3AThaw);
+                CG_HandlePlayerDeathTeamTask(es->otherEntityNum, es->pos.trBase, isQ3AThaw);
             }
 #endif
             CG_Obituary(es, isQ3AThaw ? MOD_THAW : es->eventParm, isQ3AThaw);

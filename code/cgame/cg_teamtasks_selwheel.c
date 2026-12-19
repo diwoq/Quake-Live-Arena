@@ -690,7 +690,6 @@ void CG_DrawSelwheelIcons(void)
 	int font = 0;
 	float scale;
 	qboolean isNotAlive;
-	qboolean isObservingOther;
 
 	if (!cg.ttwheelMarkActive)
 	{
@@ -698,10 +697,7 @@ void CG_DrawSelwheelIcons(void)
 	}
 
 	/* Check if player is not alive (dead, spectator, free float, or freeze death-cam) */
-	isNotAlive = CG_IS_DEAD() || CG_IS_LOCAL_CLIENT_SPECTATOR() || CG_IsClientFreeFloat()
-	             || CG_IS_LOCAL_CLIENT_1STPOS_FROZEN();
-	/* When observing another player (local client not on screen), same icons unavailable as when dead */
-	isObservingOther = !CG_IS_LOCAL_CLIENT_ON_SCREEN();
+	isNotAlive = CG_TeamTaskShouldUseDeadHereWarn();
 
 	// Get scale value
 	scale = cg_teamTaskWheelScale.value;
@@ -904,7 +900,7 @@ void CG_DrawSelwheelIcons(void)
 			if (hoveredIcon == 0 || cg.teamMarkers.ttwheelSelectedIcon == 0)
 			{
 				// Use dark gray background for unavailable commands (not alive or observing other)
-				if ((isNotAlive || isObservingOther) && cg.teamMarkers.ttwheelElementCommands[0][0] != '\0' &&
+				if ((isNotAlive) && cg.teamMarkers.ttwheelElementCommands[0][0] != '\0' &&
 				        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[0], "tWarn") &&
 				        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[0], "tHere"))
 				{
@@ -931,7 +927,7 @@ void CG_DrawSelwheelIcons(void)
 			// Draw center icon (tHere whiten 0.5, idle gray 0.75)
 			CG_SelwheelIconColor(cg.teamMarkers.ttwheelElementCommands[0],
 			                     hoveredIcon == 0 || cg.teamMarkers.ttwheelSelectedIcon == 0,
-			                     isNotAlive || isObservingOther,
+			                     isNotAlive,
 			                     0.5f, 0.75f, iconDrawColor);
 			trap_R_SetColor(iconDrawColor);
 			trap_R_DrawStretchPic(
@@ -952,7 +948,7 @@ void CG_DrawSelwheelIcons(void)
 			        !Q_stricmp(cg.teamMarkers.ttwheelElementCommands[0], "tSmart"))
 			{
 				// If unavailable (not alive or observing other), use gray color
-				if ((isNotAlive || isObservingOther) && cg.teamMarkers.ttwheelElementCommands[0][0] != '\0' &&
+				if ((isNotAlive) && cg.teamMarkers.ttwheelElementCommands[0][0] != '\0' &&
 				        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[0], "tWarn") &&
 				        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[0], "tHere"))
 				{
@@ -1060,7 +1056,7 @@ void CG_DrawSelwheelIcons(void)
 		{
 			// Draw background icon
 			// Use dark gray background for unavailable commands (not alive or observing other)
-			if ((isNotAlive || isObservingOther) && cg.teamMarkers.ttwheelElementCommands[i][0] != '\0' &&
+			if ((isNotAlive) && cg.teamMarkers.ttwheelElementCommands[i][0] != '\0' &&
 			        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[i], "tWarn") &&
 			        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[i], "tHere"))
 			{
@@ -1087,7 +1083,7 @@ void CG_DrawSelwheelIcons(void)
 		// Draw icon (tHere whiten 0.8, idle gray 0.6)
 		CG_SelwheelIconColor(cg.teamMarkers.ttwheelElementCommands[i],
 		                     hoveredIcon == i || cg.teamMarkers.ttwheelSelectedIcon == i,
-		                     isNotAlive || isObservingOther,
+		                     isNotAlive,
 		                     0.8f, 0.6f, iconDrawColor);
 		trap_R_SetColor(iconDrawColor);
 		trap_R_DrawStretchPic(
@@ -1117,7 +1113,7 @@ void CG_DrawSelwheelIcons(void)
 			smartIconYWheel = adjustedY - adjustedSize * 0.5f + smartIconSizeWheel * 0.5f;
 
 			// If unavailable (not alive or observing other), use gray color
-			if ((isNotAlive || isObservingOther) && cg.teamMarkers.ttwheelElementCommands[i][0] != '\0' &&
+			if ((isNotAlive) && cg.teamMarkers.ttwheelElementCommands[i][0] != '\0' &&
 			        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[i], "tWarn") &&
 			        Q_stricmp(cg.teamMarkers.ttwheelElementCommands[i], "tHere"))
 			{
@@ -1742,16 +1738,13 @@ void CG_SelwheelMarkStop(void)
 	if (selectedIcon >= 0 && selectedIcon < cg.teamMarkers.ttwheelElementCount)
 	{
 		qboolean isNotAlive;
-		qboolean isObservingOther;
 		qboolean cmdAllowed;
 		const char *cmd;
 
-		isNotAlive = CG_IS_DEAD() || CG_IS_LOCAL_CLIENT_SPECTATOR() || CG_IsClientFreeFloat()
-		             || CG_IS_LOCAL_CLIENT_1STPOS_FROZEN();
-		isObservingOther = !CG_IS_LOCAL_CLIENT_ON_SCREEN();
+		isNotAlive = CG_TeamTaskShouldUseDeadHereWarn();
 		cmd = cg.teamMarkers.ttwheelElementCommands[selectedIcon];
 		cmdAllowed = qtrue;
-		if ((isNotAlive || isObservingOther) && cmd[0] != '\0'
+		if ((isNotAlive) && cmd[0] != '\0'
 		        && Q_stricmp(cmd, "tWarn") && Q_stricmp(cmd, "tHere"))
 		{
 			/* Dead / freeze death-cam / observing: only tHere and tWarn */
