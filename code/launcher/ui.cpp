@@ -1,5 +1,6 @@
 #include "launcher.h"
 #include <SDL3/SDL.h>
+#include "../sdl/sdl_icon.h"
 #include <atomic>
 #include <future>
 #include <mutex>
@@ -21,38 +22,67 @@ string mb(size_t bytes) {
     return text;
 }
 
-constexpr int width=472, margin=18, right=width-margin, content=right-margin;
-constexpr int height=244, corner=15;
+constexpr int width=660, margin=22, right=width-margin, content=right-margin;
+constexpr int height=190, corner=15;
 float rounded(float x,float y,int w,int h,int radius) {
     float dx=std::max(0.f,radius-std::min(x,w-x));
     float dy=std::max(0.f,radius-std::min(y,h-y));
     return std::clamp(radius+.5f-std::sqrt(dx*dx+dy*dy),0.f,1.f);
 }
-enum class Icon { Close, Play, Arrow, Folder, Chevron };
+enum class Icon { Close, Minimize, Download, Disk, Clock, Play, Arrow, Folder, Chevron };
 struct Glyph {SDL_Texture* texture; int x,y,w,h;};
 struct Window {
     SDL_Window* window=nullptr;
     SDL_Renderer* r=nullptr;
-    stbtt_fontinfo font{};
+    stbtt_fontinfo font{},display{};
+    SDL_Texture* background=nullptr;
+    SDL_Texture* logo=nullptr;
     std::map<int,Glyph> glyphs;
-    std::map<std::tuple<int,int,int,bool>,SDL_Texture*> masks;
+    std::map<std::tuple<int,int,int>,SDL_Texture*> masks;
     int wheel=0;
     float mx=0,my=0;
-    bool headerButton=false;
     bool click=false,quit=false,enter=false;
     Window() {
         require(SDL_Init(SDL_INIT_VIDEO),SDL_GetError());
         require(stbtt_InitFont(&font,fontData,0),"Roboto Mono");
-        window=SDL_CreateWindow("QLA",width,height,SDL_WINDOW_HIDDEN|SDL_WINDOW_TRANSPARENT|SDL_WINDOW_BORDERLESS);
-        if(!window) window=SDL_CreateWindow("QLA",width,height,SDL_WINDOW_HIDDEN|SDL_WINDOW_BORDERLESS);
+        require(stbtt_InitFont(&display,displayData,0),"Outfit");
+        window=SDL_CreateWindow("Quake Live Arena",width,height,SDL_WINDOW_HIDDEN|SDL_WINDOW_TRANSPARENT|SDL_WINDOW_BORDERLESS);
+        if(!window) window=SDL_CreateWindow("Quake Live Arena",width,height,SDL_WINDOW_HIDDEN|SDL_WINDOW_BORDERLESS);
         require(window,SDL_GetError());
-        SDL_SetWindowHitTest(window,[](SDL_Window*,const SDL_Point* p,void* context){
-            int end=static_cast<Window*>(context)->headerButton?260:width-46;
-            return p->y<40 && p->x<end?SDL_HITTEST_DRAGGABLE:SDL_HITTEST_NORMAL;
-        },this);
+        QLA_SetWindowIcon(window);
+        SDL_SetWindowHitTest(window,[](SDL_Window*,const SDL_Point* p,void*){
+            return p->y<55 && (p->x<245 || p->y<9) && p->x<width-92?SDL_HITTEST_DRAGGABLE:SDL_HITTEST_NORMAL;
+        },nullptr);
         r=SDL_CreateRenderer(window,nullptr);
         require(r,SDL_GetError());
         SDL_SetRenderDrawBlendMode(r,SDL_BLENDMODE_NONE);
+        auto source=SDL_LoadPNG_IO(SDL_IOFromConstMem(eclipse,sizeof(eclipse)-1),true);
+        require(source,SDL_GetError());
+        auto surface=SDL_CreateSurface(width,height,SDL_PIXELFORMAT_ARGB8888);
+        require(surface,SDL_GetError());
+        SDL_Rect crop{0,0,source->w,source->w*height/width};
+        require(SDL_BlitSurfaceScaled(source,&crop,surface,nullptr,SDL_SCALEMODE_LINEAR),SDL_GetError());
+        SDL_DestroySurface(source);
+        for(int y=0;y<height;y++) {
+            auto row=reinterpret_cast<Uint32*>(static_cast<Uint8*>(surface->pixels)+y*surface->pitch);
+            for(int x=0;x<width;x++) {
+                float edge=rounded(x+.5f,y+.5f,width,height,corner);
+                float inner=rounded(x-1.f,y-1.f,width-3,height-3,corner-1);
+                float shade=std::clamp((y-39.f)/24.f,0.f,1.f);
+                float value=5+(row[x]&255)*(.85f-.58f*shade);
+                int gray=int(edge*(94+(std::min(value,255.f)-94)*inner));
+                row[x]=(Uint32(edge*255)<<24)|gray*0x010101;
+            }
+        }
+        background=SDL_CreateTextureFromSurface(r,surface);
+        SDL_DestroySurface(surface);
+        require(background,SDL_GetError());
+        SDL_SetTextureBlendMode(background,SDL_BLENDMODE_NONE);
+        auto badge=SDL_LoadPNG_IO(SDL_IOFromConstMem(headerLogo,sizeof(headerLogo)-1),true);
+        require(badge,SDL_GetError());
+        logo=SDL_CreateTextureFromSurface(r,badge);
+        SDL_DestroySurface(badge);
+        require(logo,SDL_GetError());
         shape();
         SDL_ShowWindow(window);
     }
@@ -67,6 +97,8 @@ struct Window {
     void lines(const string& message,int top,int rows,int& scroll) {
         auto parts=pathLines(message);
         int limit=std::max(0,int(parts.size())-rows);
+        if(SDL_utf8strlen(message.c_str())>42)
+            rect(margin-9,top-18,content+18,18*std::min(rows,int(parts.size()))+10,7,0x141518);
         scroll=std::clamp(scroll-wheel,0,limit);
         for(int i=0;i<rows && scroll+i<int(parts.size());++i)
             text(margin,top+i*18,parts[scroll+i],0xe4e6ed);
@@ -75,13 +107,12 @@ struct Window {
     // Cache coverage at native resolution. Text keeps its own font rasterization.
     template<class Coverage>
     void mask(int x,int y,int w,int h,int shape,int color,Coverage coverage) {
-        bool silhouette=x==0 && y==0;
-        auto& texture=masks[{w,h,shape,silhouette}];
+        auto& texture=masks[{w,h,shape}];
         if(!texture) {
             vector<Uint32> pixels(w*h);
             for(int j=0;j<h;j++) for(int i=0;i<w;i++) {
                 Uint32 alpha=Uint32(255*coverage(i+.5f,j+.5f)+.5f);
-                pixels[j*w+i]=silhouette ? alpha*0x01010101u : 0xffffffu|(alpha<<24);
+                pixels[j*w+i]=0xffffffu|(alpha<<24);
             }
             auto surface=SDL_CreateSurfaceFrom(w,h,SDL_PIXELFORMAT_ARGB8888,pixels.data(),w*4);
             require(surface,SDL_GetError());
@@ -89,8 +120,7 @@ struct Window {
             SDL_DestroySurface(surface);
             require(texture,SDL_GetError());
         }
-        // Copy premultiplied RGBA for the silhouette, including fully transparent corners.
-        SDL_SetTextureBlendMode(texture,silhouette?SDL_BLENDMODE_NONE:SDL_BLENDMODE_BLEND);
+        SDL_SetTextureBlendMode(texture,SDL_BLENDMODE_BLEND);
         SDL_SetTextureColorMod(texture,color>>16,(color>>8)&255,color&255);
         SDL_FRect dst{float(x),float(y),float(w),float(h)};
         SDL_RenderTexture(r,texture,nullptr,&dst);
@@ -109,6 +139,15 @@ struct Window {
             };
             float d=0;
             switch(id) {
+            case Icon::Minimize: d=stroke(4,10,16,10); break;
+            case Icon::Download:
+                d=std::min({stroke(10,1,10,14),stroke(5,9,10,14),stroke(15,9,10,14),stroke(2,18,18,18)}); break;
+            case Icon::Clock:
+                d=std::min({std::abs(std::hypot(u-10,v-10)-8.5f),stroke(10,5,10,10),stroke(10,10,14,12)}); break;
+            case Icon::Disk:
+                d=std::min({std::abs(std::hypot(u-10,(v-5)*2)-7),stroke(3,5,3,15),stroke(17,5,17,15),
+                    std::abs(std::hypot(u-10,std::max(0.f,v-15)*2)-7),
+                    std::abs(std::hypot(u-10,std::max(0.f,v-10)*2)-7)}); break;
             case Icon::Close: d=std::min(stroke(5,5,15,15),stroke(5,15,15,5)); break;
             case Icon::Play:
                 return std::clamp(.5f+std::min(u-5.f,(16.f-u-1.7f*std::abs(v-10.f))*.507f),0.f,1.f);
@@ -123,14 +162,15 @@ struct Window {
             return std::clamp(1.25f-d,0.f,1.f);
         });
     }
-    void text(int x,int y,const string& msg,int c=0xf5f5f6,int size=14) {
+    int text(int x,int y,const string& msg,int c=0xf5f5f6,int size=14) {
         auto p=msg.c_str();
-        float scale=stbtt_ScaleForMappingEmToPixels(&font,float(size));
+        auto face=size==14?&font:&display;
+        float scale=stbtt_ScaleForMappingEmToPixels(face,float(size));
         while(*p) {
             int cp=SDL_StepUTF8(&p,nullptr);
             auto& g=glyphs[cp+size*0x110000];
             if(cp!=32 && !g.texture) {
-                auto pixels=stbtt_GetCodepointBitmap(&font,scale,scale,cp,&g.w,&g.h,&g.x,&g.y);
+                auto pixels=stbtt_GetCodepointBitmap(face,scale,scale,cp,&g.w,&g.h,&g.x,&g.y);
                 if(pixels) {
                     vector<Uint32> rgba(g.w*g.h);
                     for(size_t j=0;j<rgba.size();j++) rgba[j]=0xffffffu|(Uint32(pixels[j])<<24);
@@ -145,10 +185,13 @@ struct Window {
                 SDL_FRect dst{float(x+g.x),float(y+g.y),float(g.w),float(g.h)};
                 SDL_RenderTexture(r,g.texture,nullptr,&dst);
             }
-            x+=size==16?10:8;
+            int advance;
+            stbtt_GetCodepointHMetrics(face,cp,&advance,nullptr);
+            x+=size==14?8:int(std::round(advance*scale));
         }
+        return x;
     }
-    int footer() const {return height-46;}
+    int footer() const {return height-58;}
     bool hit(int x,int y,int w,int h=34) const {
         return mx>=x && mx<x+w && my>=y && my<y+h;
     }
@@ -156,15 +199,16 @@ struct Window {
         text(right-int(SDL_utf8strlen(label.c_str()))*8,y,label,c);
     }
     bool action(const string& label,bool primary,bool alone=false) {
-        int size=primary?112:88;
-        int x=right-size-(primary||alone?0:120),y=footer();
-        bool hover=hit(x,y,size);
-        rect(x,y,size,34,9,primary?(hover?0xdddddf:0xffffff):(hover?0x414249:0x303137));
+        int size=primary?108:90;
+        int x=right-size-(primary||alone?0:118),y=footer();
+        bool hover=hit(x,y,size,40);
+        rect(x,y,size,40,12,primary||hover?0xffffff:0x85868b);
+        rect(x+1,y+1,size-2,38,11,primary?(hover?0xffffff:0xe1e1e4):(hover?0x333439:0x191a1d));
         bool play=label=="Play", install=label=="Install";
         int left=x+(size-int(label.size())*8)/2;
-        text(left+(play?11:install?-12:0),y+22,label,primary?0x15161a:0xffffff);
-        if(play) icon(Icon::Play,left-5,y+17,0x15161a);
-        if(install) icon(Icon::Arrow,left+62,y+17,0x15161a);
+        text(left+(play?11:install?-12:0),y+25,label,primary?0x15161a:0xffffff);
+        if(play) icon(Icon::Play,left-5,y+20,0x15161a);
+        if(install) icon(Icon::Arrow,left+62,y+20,0x15161a);
         return click && hover;
     }
     bool toggle(int x,int y,const string& label,bool& enabled) {
@@ -175,37 +219,47 @@ struct Window {
         text(x+44,y+22,label);
         return click && over;
     }
-    bool autoButton(Options& opts) {
-        if(!toggle(margin,footer(),"Autoupdate",opts.automatic)) return false;
+    bool autoButton(Options& opts,bool save=true) {
+        if(!toggle(245,12,"Autoupdate",opts.automatic)) return false;
+        if(!save) return true;
         try {saveSettings(opts);}
         catch(const std::exception& e){opts.automatic=false;notify(e.what());}
         return true;
     }
     void versions(const Status& status) {
-        text(margin,136,"Local",0xbcbec7);
-        alignRight(136,"Latest");
-        text(margin,162,status.installed.substr(0,26));
-        alignRight(162,status.available.substr(0,26),0xffffff);
+        text(margin,147,"INSTALLED",0xbcbec7,12);
+        text(margin+192,147,"LATEST",0xbcbec7,12);
+        text(margin,169,status.installed.substr(0,22));
+        text(margin+192,169,status.available.substr(0,22));
     }
-    void checking(Uint64 elapsed) {
-        constexpr int length=92;
-        constexpr Uint64 period=2700;
-        const int x=int((elapsed%period)*content/period);
-        const int rightPiece=std::min(length,content-x);
-        const int leftPiece=length-rightPiece;
-        progress(0);
-        auto piece=[&](int offset,int size) {
-            if(size>0) rect(margin+offset,95,size,6,std::min(3,size/2),0xffffff);
-        };
-        piece(x,rightPiece);
-        piece(0,leftPiece);
+    void summary(const string& title,const string& detail,size_t bytes=0) {
+        string heading=title+(detail.empty()?"":":");
+        int x=text(margin,74,heading,0xffffff,21);
+        if(!detail.empty()) text(x+9,74,detail,0xd3d4d8,detail.size()>40?13:16);
+        if(bytes) alignRight(74,mb(bytes),0xffffff);
     }
-    void progress(int percent) {
-        rect(margin,95,content,6,3,0x414249);
-        if(percent<0) rect(margin+int(SDL_GetTicks()/5%(content-80)),95,80,6,3,0xffffff);
-        else if(percent>0) rect(margin,95,std::max(6,content*percent/100),6,3,0xffffff);
+    void progress(int percent,bool showPercent=false) {
+        int length=content-(showPercent?70:0);
+        rect(margin,94,length,17,7,0x444549);
+        rect(margin+1,95,length-2,15,6,0x0d0e10);
+        if(showPercent) text(right-52,110,std::to_string(percent)+"%",0xffffff,20);
+        // Clip the cached strip instead of allocating a texture per percentage.
+        int filled=percent<0?100:(length-2)*std::clamp(percent,0,100)/100;
+        int offset=percent<0?int(SDL_GetTicks()/5%(length+100))-100:0;
+        if(filled) {
+            SDL_Rect strip{margin+1+std::max(0,offset),95,filled+std::min(0,offset),15};
+            SDL_SetRenderClipRect(r,&strip);
+            rect(margin+1,95,length-2,15,6,0xe4e4e6);
+            if(filled<length-2 && offset+filled<=length-2) {
+                int tip=margin+1+offset+filled;
+                mask(tip-7,95,7,15,-101,0x0d0e10,[](float x,float y){
+                    return std::clamp(x+std::abs(y-7.5f)-7.f,0.f,1.f);
+                });
+            }
+        }
+        SDL_SetRenderClipRect(r,nullptr);
     }
-    void frame(const string& title,bool closable=true) {
+    void frame(bool closable=true) {
         SDL_Delay(16);
         click=enter=false;
         wheel=0;
@@ -224,11 +278,14 @@ struct Window {
         if(!click) SDL_GetMouseState(&mx,&my);
         SDL_SetRenderDrawColor(r,0,0,0,0);
         SDL_RenderClear(r);
-        rect(0,0,width,height,corner,0x191a1e);
-        text(margin,26,"// QLA",0xffffff,16);
-        rect(90,12,1,16,0,0x505157);
-        text(103,25,title,0xbcbec7);
-        rect(0,height-57,width,1,0,0x37383e);
+        SDL_RenderTexture(r,background,nullptr,nullptr);
+        SDL_FRect badge{margin-3,13,28,31};
+        SDL_RenderTexture(r,logo,nullptr,&badge);
+        text(margin+30,36,"Quake Live Arena",0xffffff,21);
+        bool minimize=hit(width-88,4,36);
+        if(minimize) rect(width-85,6,30,30,8,0x37383e);
+        icon(Icon::Minimize,width-70,21,0xffffff);
+        if(click && minimize) {SDL_MinimizeWindow(window);click=false;}
         if(closable) {
             bool over=hit(width-46,3,36);
             if(over) rect(width-43,5,30,30,10,0x37383e);
@@ -243,7 +300,6 @@ Window& screen() {
     static Window instance;
     instance.click=instance.enter=instance.quit=false;
     instance.wheel=0;
-    instance.headerButton=false;
     return instance;
 }
 
@@ -268,17 +324,17 @@ bool folderBox(Window& w,fs::path& path,const string& prompt,int& scroll,bool& c
     }
     if(w.quit) return true;
     auto lines=pathLines(path.empty()?prompt:path.u8string());
-    constexpr int rows=2, boxHeight=48;
-    bool over=w.hit(margin,42,content,boxHeight);
+    constexpr int rows=2, boxHeight=42;
+    bool over=w.hit(margin,54,content,boxHeight);
     if(over) scroll=std::clamp(scroll-w.wheel,0,std::max(0,int(lines.size())-rows));
-    w.rect(margin,42,content,boxHeight,10,over?0x36373c:0x24252b);
+    w.rect(margin,54,content,boxHeight,10,over?0x36373c:0x24252b);
     for(int i=0;i<rows && i+scroll<int(lines.size());i++)
-        w.text(56,62+i*18+(lines.size()==1?9:0),lines[i+scroll],0xe4e6ed);
-    int mid=42+boxHeight/2;
+        w.text(margin+40,71+i*18+(lines.size()==1?9:0),lines[i+scroll],0xe4e6ed);
+    int mid=54+boxHeight/2;
     w.icon(Icon::Folder,margin+19,mid,0xbcbec7);
     w.icon(Icon::Chevron,right-19,mid,0xbcbec7);
     if(int(lines.size())>rows)
-        w.rect(right-6,48+(boxHeight-24)*scroll/(int(lines.size())-rows),2,12,1,0xffffff);
+        w.rect(right-6,60+(boxHeight-24)*scroll/(int(lines.size())-rows),2,12,1,0xffffff);
     if(over && w.click) {
         {std::lock_guard<std::mutex> guard(choice.mutex);choice.busy=true;}
         SDL_ShowOpenFolderDialog([](void*,const char* const* list,int){
@@ -299,8 +355,8 @@ void notify(const string& msg) {
     string message=msg;
     for(char& c:message) if(c=='\n' || c=='\r' || c=='\t') c=' ';
     for(;;) {
-        w.frame("Launcher");
-        w.lines(message,58,7,scroll);
+        w.frame();
+        w.lines(message,69,3,scroll);
         if(w.quit || w.enter || w.action("OK",true)) {
             w.enter=w.click=false;
             return;
@@ -309,7 +365,7 @@ void notify(const string& msg) {
     }
 }
 
-void fontInfo() { notify(reinterpret_cast<const char*>(fontLicense)); }
+void fontInfo() { notify(reinterpret_cast<const char*>(fontLicense)+" "s+reinterpret_cast<const char*>(displayLicense)); }
 
 ImportResult importOffer(const fs::path& root,const fs::path& selected,bool manual) {
     auto& w=screen();
@@ -327,10 +383,10 @@ ImportResult importOffer(const fs::path& root,const fs::path& selected,bool manu
                 else copyPacks(plan,[&](size_t n){count+=n;});
             });
             while(job.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready) {
-                w.frame("Q3A packs",scanning);
-                w.text(margin,72,scanning?"Looking for original packs":"Importing Quake III Arena packs",0xffffff,16);
+                w.frame(scanning);
+                w.text(margin,74,scanning?"Looking for original packs":"Importing Quake III Arena packs",0xffffff,21);
                 w.progress(scanning || !plan.bytes?-1:int(count.load()*100/plan.bytes));
-                w.text(margin,144,scanning?"Checking SHA-256":"Copying to q3a/",0xbcbec7);
+                w.text(margin,156,scanning?"Checking SHA-256":"Copying to q3a/",0xbcbec7);
                 SDL_RenderPresent(w.r);
             }
             job.get();
@@ -347,12 +403,12 @@ ImportResult importOffer(const fs::path& root,const fs::path& selected,bool manu
         }
         bool complete=plan.installed+plan.conflicts==9;
         if(!manual && complete) return ImportResult::Done;
-        w.frame("Q3A packs");
+        w.frame();
         if(w.quit) return ImportResult::Closed;
         if(returnAt || complete) {
-            w.text(margin,72,returnAt?"Import complete":plan.conflicts?"Existing files kept":"All 9 packs verified",0xffffff,16);
+            w.text(margin,74,returnAt?"Import complete":plan.conflicts?"Existing files kept":"All 9 packs verified",0xffffff,21);
             w.progress(100);
-            w.text(margin,144,std::to_string(plan.installed+(returnAt?plan.files.size():0))+
+            w.text(margin,156,std::to_string(plan.installed+(returnAt?plan.files.size():0))+
                 " of 9 packs verified in q3a/",0xbcbec7);
             if((returnAt && SDL_GetTicks()>=returnAt) || w.action("Back",true)) return ImportResult::Done;
         } else {
@@ -362,8 +418,9 @@ ImportResult importOffer(const fs::path& root,const fs::path& selected,bool manu
             if(changed) {choice=plan.source;scan=true;continue;}
             string list;
             for(int i:plan.files) list+=(list.empty()?"":" "s)+"pak"+std::to_string(i);
-            w.text(margin,122,list.empty()?"No matching original packs found":list);
-            w.text(margin,153,"Installed: "+std::to_string(plan.installed)+"   Invalid: "+
+            w.text(258,34,"Q3A packs");
+            w.text(margin,119,list.empty()?"No matching original packs found":list);
+            w.text(margin,155,"Installed: "+std::to_string(plan.installed)+"   Invalid: "+
                 std::to_string(plan.invalid)+"   Conflicts: "+std::to_string(plan.conflicts),0xbcbec7);
             if(!manual) {
                 if(w.action("Skip",true)) return ImportResult::Skipped;
@@ -379,7 +436,6 @@ ImportResult importOffer(const fs::path& root,const fs::path& selected,bool manu
 Action home(const std::function<Status()>& poll,bool playable,Options& opts) {
     auto& w=screen();
     bool showImport=!hasStockPacks(opts.root);
-    const Uint64 checkStart=SDL_GetTicks();
     int errorScroll=0;
     Uint64 deadline=0;
     while(true) {
@@ -390,13 +446,12 @@ Action home(const std::function<Status()>& poll,bool playable,Options& opts) {
         else if(!deadline) deadline=SDL_GetTicks()+1000;
         auto now=SDL_GetTicks();
         int percent=deadline?int(100-std::min<Uint64>(1000,deadline>now?deadline-now:0)/10):0;
-        w.headerButton=showImport;
-        w.frame("Launcher");
+        w.frame();
         if(w.quit) return Action::Quit;
         if(showImport) {
-            bool over=w.hit(274,6,142,28);
-            w.rect(274,6,142,28,8,over?0x414249:0x303137);
-            w.text(281,25,"Import Q3A packs");
+            bool over=w.hit(402,13,148,30);
+            w.rect(402,13,148,30,8,over?0x414249:0x303137);
+            w.text(412,33,"Import Q3A packs");
             if(over && w.click) {
                 try {importOffer(opts.root,{},true);}
                 catch(const std::exception& e){notify(e.what());}
@@ -406,19 +461,15 @@ Action home(const std::function<Status()>& poll,bool playable,Options& opts) {
                 continue;
             }
         }
-        w.text(margin,status.update?59:72,countdown && !status.offline?(status.update?"Updating in 1s":"Starting in 1s"):status.title,0xffffff,16);
+        string title=countdown && !status.offline?(status.update?"Updating in 1s":"Starting in 1s"):status.title;
         bool failed=status.error && !status.offline;
-        if(failed) w.lines(status.detail,106,4,errorScroll);
-        else if(countdown && status.offline) w.alignRight(71,"Starting in 1s");
-        else if(status.update) {
-            if(status.bytes) w.alignRight(58,mb(status.bytes));
-            w.text(margin,83,status.detail,0xbcbec7);
-        }
-        else if(!status.detail.empty()) w.alignRight(71,status.detail);
-        if(!failed) {
-            if(status.detail.empty() && !status.error && !status.update)
-                w.checking(now-checkStart);
-            else w.progress(countdown?percent:100);
+        if(failed) {
+            w.text(margin,72,title,0xffffff,21);
+            w.lines(status.detail,98,2,errorScroll);
+        } else {
+            w.summary(title,countdown && status.offline?"Starting in 1s":status.detail,status.update?status.bytes:0);
+            bool checking=status.detail.empty() && !status.error && !status.update;
+            w.progress(checking?-1:countdown?percent:100);
             w.versions(status);
         }
         if(w.autoButton(opts)) deadline=0;
@@ -439,7 +490,7 @@ vector<string> pathLines(const string& path) {
     while(*start) {
         const char* p=start;
         const char* separator=nullptr;
-        for(int i=0;i<46 && *p;i++) {
+        for(int i=0;i<66 && *p;i++) {
             auto cp=SDL_StepUTF8(&p,nullptr);
             if(cp=='/' || cp=='\\') separator=p;
         }
@@ -459,14 +510,14 @@ bool confirmUpgrade(const fs::path& dest,const string& installed,const string& i
     };
     int scroll=0;
     for(;;) {
-        w.frame("Launcher");
+        w.frame();
         if(w.quit || w.action("Cancel",false)) return false;
-        w.text(margin,60,"Update installed launcher?",0xffffff,16);
-        w.lines(dest.u8string(),84,2,scroll);
-        w.text(margin,135,"Installed",0xbcbec7);
-        w.alignRight(135,label(installed),0xffffff);
-        w.text(margin,161,"New build",0xbcbec7);
-        w.alignRight(161,label(incoming),0xffffff);
+        w.text(margin,73,"Update installed launcher?",0xffffff,21);
+        w.lines(dest.u8string(),97,2,scroll);
+        w.text(margin,144,"Installed",0xbcbec7);
+        w.text(145,144,label(installed));
+        w.text(margin,167,"New build",0xbcbec7);
+        w.text(145,167,label(incoming));
         if(w.action("OK",true) || w.enter) return true;
         SDL_RenderPresent(w.r);
     }
@@ -477,25 +528,26 @@ bool setupDialog(Options& opts) {
     int scroll=0;
     bool invalid=false;
     while(true) {
-        w.frame("Setup");
+        w.frame();
         bool changed=false;
         if(!folderBox(w,opts.root,"Select your Quake Live folder",scroll,changed)) continue;
         if(changed) {invalid=false;continue;}
         if(w.quit) return false;
-        int y=101;
+        w.text(margin,119,invalid?"Missing baseq3/pak00.pk3":hasClient(opts.root)?"Client found":"Client + launcher",0xbcbec7);
+        w.autoButton(opts,false);
+        int y=w.footer()+3;
         w.text(margin,y+22,"Renderer");
-        w.rect(right-162,y,162,34,10,0x101115);
+        constexpr int selector=margin+74, optionWidth=65;
+        w.rect(selector,y,2*optionWidth+6,34,10,0x101115);
         for(int i=0;i<2;i++) {
-            int x=right-159+i*79;
-            bool hover=w.hit(x,y+3,77,28);
+            int x=selector+3+i*optionWidth;
+            bool hover=w.hit(x,y+3,optionWidth,28);
             if(hover && w.click) opts.vulkan=i!=0;
             bool selected=opts.vulkan==(i!=0);
-            if(selected || hover) w.rect(x,y+3,77,28,10,selected?0x3a3b43:0x24252b);
-            w.text(x+15,y+22,i?"Vulkan":"OpenGL",selected?0xffffff:0xbcbec7);
+            if(selected || hover) w.rect(x,y+3,optionWidth,28,8,selected?0x3a3b43:0x24252b);
+            w.text(x+(optionWidth-48)/2,y+22,i?"Vulkan":"OpenGL",selected?0xffffff:0xbcbec7);
         }
-        w.toggle(margin,143,"Desktop shortcut",opts.desktop);
-        w.toggle(right-124,143,"Autoupdate",opts.automatic);
-        w.text(margin,w.footer()+22,invalid?"Missing baseq3/pak00.pk3":hasClient(opts.root)?"Client found":"Client + launcher",0xbcbec7);
+        w.toggle(selector+2*optionWidth+20,y,"Desktop shortcut",opts.desktop);
         if(w.action("Cancel",false)) return false;
         if(w.action("Install",true) || w.enter) {
             if(fs::is_regular_file(opts.root/"baseq3/pak00.pk3")) return true;
@@ -509,7 +561,7 @@ bool transfer(const std::function<void(Progress)>& task,size_t total,const Statu
     auto& w=screen();
     std::atomic<size_t> count{0};
     std::atomic<bool> cancel{false},paused{false},commit{false};
-    auto start=SDL_GetTicks();
+    Uint64 last=SDL_GetTicks(),active=0;
     auto job=std::async(std::launch::async,[&]{
         task([&](size_t n){
             while(paused && !cancel) SDL_Delay(40);
@@ -520,15 +572,30 @@ bool transfer(const std::function<void(Progress)>& task,size_t total,const Statu
     });
     while(job.wait_for(std::chrono::milliseconds(0))!=std::future_status::ready) {
         size_t bytes=count;
-        int pct=total?int(100*bytes/total):100;
+        int pct=total?int(std::min(100.,100.*bytes/total)):100;
         bool installing=commit.load();
-        w.frame("Launcher",!installing);
-        bool placing=installing || status.fresh;
-        w.text(margin,59,paused?"Paused":placing?"Installing":pct==100?"Verifying files":"Downloading",0xffffff,16);
-        w.text(margin,83,status.detail,0xbcbec7);
-        w.alignRight(58,std::to_string(pct)+"%  "+mb(bytes)+" / "+mb(total)+"  "+mb(bytes*1000/(SDL_GetTicks()-start+1))+"/s");
-        w.progress(pct);
-        w.versions(status);
+        auto now=SDL_GetTicks();
+        if(!paused) active+=now-last;
+        last=now;
+        double rate=active?bytes*1000./active:0;
+        w.frame(!installing);
+        w.summary(paused?"Paused":installing?"Installing":pct==100?"Verifying files":
+            status.fresh?"Downloading":"Updating",status.detail.empty()?"Update files":status.detail);
+        w.progress(pct,true);
+        auto metric=[&](int x,Icon icon,const string& value,const string& label) {
+            if(x!=margin) w.rect(x-9,133,1,39,0,0x444549);
+            w.icon(icon,x+8,152,0xcccccf);
+            w.text(x+23,147,label,0xbcbec7,12);
+            w.text(x+23,169,value,0xffffff,13);
+        };
+        char remaining[48]="--:--";
+        if(rate>0 && !paused && bytes<=total) {
+            auto seconds=static_cast<unsigned long long>(std::ceil((total-bytes)/rate));
+            SDL_snprintf(remaining,sizeof(remaining),"%02llu:%02llu",seconds/60,seconds%60);
+        }
+        metric(margin,Icon::Download,paused?"0 MB/s":mb(size_t(rate))+"/s","SPEED");
+        metric(143,Icon::Disk,mb(bytes)+" / "+mb(total),"SIZE");
+        metric(314,Icon::Clock,remaining,"REMAINING");
         if(!installing) {
             if(w.autoButton(opts)) paused=!opts.automatic;
             if(w.quit || w.action("Cancel",false)) cancel=true;

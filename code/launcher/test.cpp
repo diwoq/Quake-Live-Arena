@@ -29,8 +29,9 @@ int main(int argc,char** argv) {
         }
         if(argc==2 && string(argv[1])=="--ui-test") {
             string path=R"(C:\Program Files (x86)\Steam\steamapps\common\Quake Live)";
-            auto lines=pathLines(path);
-            require(lines.size()==2 && lines[0]+lines[1]==path,"Path wrapping");
+            auto longPath=path+R"(\another directory\with a long name)";
+            auto lines=pathLines(longPath);
+            require(lines.size()==2 && lines[0]+lines[1]==longPath,"Path wrapping");
             auto press=[](float x,float y) {
                 SDL_Event e{};
                 e.type=SDL_EVENT_MOUSE_BUTTON_UP;
@@ -44,12 +45,12 @@ int main(int argc,char** argv) {
             std::thread closer([&]{
                 for(int i=0;i<100 && !SDL_WasInit(SDL_INIT_VIDEO);i++) SDL_Delay(20);
                 SDL_Delay(650);
-                SDL_RunOnMainThread([](void*){snapshot("setup.png");},nullptr,false);
-                press(413,118);
+                SDL_RunOnMainThread([](void*){snapshot("setup.png");},nullptr,true);
+                press(196,152);
                 SDL_Delay(75);
-                press(44,159);
+                press(263,152);
                 SDL_Delay(75);
-                press(283,215);
+                press(475,152);
                 SDL_Delay(100);
                 SDL_Event quit{};
                 quit.type=SDL_EVENT_QUIT;
@@ -66,16 +67,16 @@ int main(int argc,char** argv) {
                 auto windows=SDL_GetWindows(&count);
                 int width=0,height=0;
                 if(count==1) SDL_GetWindowSize(windows[0],&width,&height);
-                require(width==472 && height==244,"Fixed size across screens");
+                require(width==660 && height==190,"Fixed size across screens");
                 auto id=count==1?SDL_GetWindowID(windows[0]):0;
                 SDL_free(windows);
                 require(id!=0,"Expected one visible launcher window");
                 return id;
             };
             auto initial=windowID();
-            press(286,215);
+            press(475,152);
             require(!confirmUpgrade(opts.root/launcher,"",QLA_LAUNCHER_BUILD),"Cancel launcher update");
-            press(395,215);
+            press(580,152);
             require(confirmUpgrade(opts.root/launcher,"20250101000000",QLA_LAUNCHER_BUILD),"Accept launcher update");
             auto testDir=fs::temp_directory_path()/("qla-forward-"+std::to_string(SDL_GetPerformanceCounter()));
             fs::create_directories(testDir/"baseq3");
@@ -119,7 +120,7 @@ int main(int argc,char** argv) {
             auto update=home([&]{
                 if(++frames==3) {
                     snapshot("launcher.png");
-                    press(286,215);
+                    press(475,152);
                 }
                 return Status{"Update available",updateSummary(parts),false,true,"0.0.1-alpha-5","0.0.1-alpha-6",20971520};
             },true,opts);
@@ -127,7 +128,7 @@ int main(int argc,char** argv) {
             int errorFrames=0;
             auto retry=home([&]{
                 require(windowID()==initial,"Reopened window on update error");
-                if(++errorFrames==3) {snapshot("error.png");press(286,215);}
+                if(++errorFrames==3) {snapshot("error.png");press(475,152);}
                 return Status{"Update failed","Download failed. Check your connection and try again.",true};
             },true,opts);
             require(retry==Action::Retry,"Inline error retry");
@@ -143,7 +144,7 @@ int main(int argc,char** argv) {
                 SDL_Event click{};
                 click.type=SDL_EVENT_MOUSE_BUTTON_UP;
                 click.button.button=SDL_BUTTON_LEFT;
-                click.button.x=444;
+                click.button.x=632;
                 click.button.y=22;
                 SDL_PushEvent(&click);
                 return Status{};
@@ -156,7 +157,7 @@ int main(int argc,char** argv) {
             std::thread back([&]{
                 SDL_Delay(1200);
                 SDL_RunOnMainThread([](void*){snapshot("packs.png");},nullptr,false);
-                press(282,215);
+                press(580,152);
                 SDL_Delay(100);
                 SDL_Event escape{};
                 escape.type=SDL_EVENT_KEY_DOWN;
@@ -164,7 +165,7 @@ int main(int argc,char** argv) {
                 SDL_PushEvent(&escape);
             });
             auto importResult=home([&]{
-                if(++visits==1) press(330,19);
+                if(++visits==1) press(465,29);
                 return Status::unavailable(true);
             },true,opts);
             back.join();
@@ -181,8 +182,8 @@ int main(int argc,char** argv) {
             start=SDL_GetTicks();
             next=home([&]{
                 auto elapsed=SDL_GetTicks()-start;
-                if(elapsed>1500) press(398,215);
-                if(elapsed>4000) press(444,22);
+                if(elapsed>1500) press(580,152);
+                if(elapsed>4000) press(632,22);
                 return Status{"Ready to install","6 components",false,true,"None","0.0.1-alpha-6",20971520,false,true};
             },true,opts);
             require(next==Action::Update && SDL_GetTicks()-start>=1500,"Fresh install waits for Install");
@@ -191,26 +192,29 @@ int main(int argc,char** argv) {
             require(next==Action::Play && SDL_GetTicks()-start>=1000,"Auto play delay");
             start=SDL_GetTicks();
             next=home([&]{
-                if(SDL_GetTicks()-start>2500) press(444,22);
+                if(SDL_GetTicks()-start>2500) press(632,22);
                 return Status::unavailable(true);
             },true,opts);
             require(next==Action::Play && SDL_GetTicks()-start>=1000,"Offline auto play");
             start=SDL_GetTicks();
             next=home([&]{
-                if(opts.automatic && SDL_GetTicks()-start>200) press(50,215);
-                if(SDL_GetTicks()-start>1200) press(444,22);
+                if(opts.automatic && SDL_GetTicks()-start>200) press(272,29);
+                if(SDL_GetTicks()-start>1200) press(632,22);
                 return Status::unavailable(true);
             },true,opts);
             require(next==Action::Quit && !opts.automatic,"Cancel offline countdown");
             opts.automatic=true;
             saveSettings(opts);
             auto done=transfer([&](Progress progress){
-                press(50,215);
+                progress(318*1048576);
+                SDL_Delay(160);
+                SDL_RunOnMainThread([](void*){snapshot("transfer.png");},nullptr,true);
+                press(272,29);
                 SDL_Delay(200);
-                press(286,215);
+                press(475,152);
                 SDL_Delay(200);
                 progress(1);
-            },2,Status{},opts);
+            },502*1048576,Status{},opts);
             loadSettings(restored);
             require(!done && !restored.automatic && restored.vulkan,"Auto off during transfer");
             writeFile(opts.root/configName,R"({"serial":23,"files":{},"version":"test"})");
@@ -222,7 +226,7 @@ int main(int argc,char** argv) {
             std::thread skip([&]{
                 SDL_Delay(400);
                 for(int i=0;i<8;i++) {
-                    press(398,215);
+                    press(580,152);
                     SDL_Delay(80);
                 }
             });

@@ -529,7 +529,6 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
     int colorBits, depthBits, stencilBits;
     int samples;
     int i = 0;
-    SDL_Surface* icon = NULL;
     SDL_Window* kept = NULL;
     qboolean reused = qfalse;
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL;
@@ -549,15 +548,6 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
     if (!r_fullscreen->integer) {
         flags |= SDL_WINDOW_RESIZABLE;
     }
-
-#ifdef USE_ICON
-    icon = SDL_CreateSurfaceFrom(
-        CLIENT_WINDOW_ICON.width,
-        CLIENT_WINDOW_ICON.height,
-        SDL_PIXELFORMAT_RGBA32,
-        (void*)CLIENT_WINDOW_ICON.pixel_data,
-        CLIENT_WINDOW_ICON.bytes_per_pixel * CLIENT_WINDOW_ICON.width);
-#endif
 
     if (SDL_window != NULL) {
         SDL_DisplayID current = SDL_GetDisplayForWindow(SDL_window);
@@ -905,7 +895,9 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
             GLimp_PlaceWindow(qfalse);
         }
 
-        SDL_SetWindowIcon(SDL_window, icon);
+#ifdef USE_ICON
+        QLA_SetWindowIcon(SDL_window);
+#endif
 
 #ifdef USE_VULKAN_API
         if (glimp_vulkan) {
@@ -1000,8 +992,6 @@ static int GLimp_SetMode(int mode, int fullscreen, qboolean noborder, qboolean f
                   glConfig.colorBits, glConfig.depthBits, glConfig.stencilBits);
         break;
     }
-
-    SDL_DestroySurface(icon);
 
     if (kept) {
         SDL_DestroyWindow(kept);

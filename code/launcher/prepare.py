@@ -1,4 +1,4 @@
-"""Verify dependencies before extracting miniz and embedding Roboto Mono."""
+"""Verify dependencies before extracting miniz and embedding launcher fonts."""
 import hashlib
 from pathlib import Path
 import sys
@@ -31,8 +31,12 @@ with zipfile.ZipFile(deps / "miniz.zip") as archive:
         if name.endswith((".h", ".c")) and not (deps / name).exists():
             archive.extract(name, deps)
 (out / "miniz_export.h").write_text("#define MINIZ_EXPORT\n")
+fonts = Path(__file__).resolve().parents[2] / "content/pak01/fonts"
 with (out / "font.h").open("w") as header:
-    for name, var in [("RobotoMono.ttf", "fontData"), ("OFL.txt", "fontLicense")]:
+    for name, var in [(Path(__file__).resolve().with_name("eclipse.png"), "eclipse"),
+                      (Path(__file__).resolve().with_name("header-logo.png"), "headerLogo"),
+                      ("RobotoMono.ttf", "fontData"), ("OFL.txt", "fontLicense"),
+                      (fonts / "Outfit-SemiBold.ttf", "displayData"), (fonts / "Outfit-OFL.txt", "displayLicense")]:
         data = (deps / name).read_bytes() + b"\0"
         print(f"static const unsigned char {var}[] = {{", file=header)
         for i in range(0, len(data), 32):

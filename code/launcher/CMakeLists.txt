@@ -19,7 +19,8 @@ add_library(launcher-core STATIC platform.cpp packs.cpp ui.cpp ../client/tweetna
     "${m}/miniz.c" "${m}/miniz_tinfl.c" "${m}/miniz_tdef.c" "${m}/miniz_zip.c")
 # Launcher builds can change independently of the game version.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    main.cpp ui.cpp launcher.h platform.cpp packs.cpp)
+    main.cpp ui.cpp launcher.h platform.cpp packs.cpp prepare.py eclipse.png header-logo.png ../sdl/sdl_icon.h
+    ../../content/pak01/fonts/Outfit-SemiBold.ttf ../../content/pak01/fonts/Outfit-OFL.txt)
 string(TIMESTAMP launcher_build "%Y%m%d%H%M%S" UTC)
 add_executable(qla-launcher WIN32 main.cpp)
 target_link_libraries(qla-launcher PRIVATE launcher-core)
