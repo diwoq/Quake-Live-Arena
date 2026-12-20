@@ -1222,6 +1222,11 @@ void CG_ParseServerinfo(void) {
     cgs.roundtimelimit = atoi(Info_ValueForKey(info, "roundtimelimit"));
     cgs.roundWarmupDelay = atoi(Info_ValueForKey(info, "g_roundWarmupDelay"));
     cgs.startingHealth = atoi(Info_ValueForKey(info, "g_startingHealth"));
+#ifdef CGAME_Q3A
+    if (cgs.startingHealth <= 0) {
+        cgs.startingHealth = 100;
+    }
+#endif
     cgs.adCaptureScoreBonus = atoi(Info_ValueForKey(info, "g_adCaptureScoreBonus"));
     cgs.adElimScoreBonus = atoi(Info_ValueForKey(info, "g_adElimScoreBonus"));
     cgs.adtouchScoreBonus = atoi(Info_ValueForKey(info, "g_adtouchScoreBonus"));

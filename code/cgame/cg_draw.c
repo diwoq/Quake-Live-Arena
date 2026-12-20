@@ -2678,6 +2678,25 @@ static float CG_CrosshairNameFade(void) {
 	return alpha;
 }
 
+static qboolean CG_ReadTeamVitals(int clientNum, int *health, int *armor) {
+#ifdef CGAME_Q3A
+	// Only the latest tinfo roster has current values. Other slots can retain old data.
+	int i;
+	for (i = 0; i < numSortedTeamPlayers; i++) {
+		if (sortedTeamPlayers[i] == clientNum) {
+			*health = cgs.clientinfo[clientNum].health;
+			*armor = cgs.clientinfo[clientNum].armor;
+			return *health > 0;
+		}
+	}
+	return qfalse;
+#else
+	*health = cg_entities[clientNum].currentState.health;
+	*armor = cg_entities[clientNum].currentState.armor;
+	return qtrue;
+#endif
+}
+
 static void CG_DrawCrosshairNames(void) {
 	vec4_t animated;
 	float* color;
@@ -2685,7 +2704,7 @@ static void CG_DrawCrosshairNames(void) {
 	float opacity;
 	qboolean teammate;
 	qboolean watching;
-	centity_t* cent;
+	int health, armor;
 	float size, y;
 	char text[16];
 
@@ -2747,18 +2766,17 @@ static void CG_DrawCrosshairNames(void) {
 #ifdef CGAME_Q3A
 		!cg.crosshairFrozenBody &&
 #endif
-		cg_entities[cg.crosshairClientNum].currentState.health > 0) {
-		cent = &cg_entities[cg.crosshairClientNum];
+		CG_ReadTeamVitals(cg.crosshairClientNum, &health, &armor) && health > 0) {
 		size = cg_drawCrosshairTeamHealthSize.value;
 		y = size * 16.0f + 198.0f;
 
-		CG_CrosshairTeamVitalColor(cent->currentState.health, color);
-		Com_sprintf(text, sizeof(text), "%i ", cent->currentState.health);
+		CG_CrosshairTeamVitalColor(health, color);
+		Com_sprintf(text, sizeof(text), "%i ", health);
 		CG_DrawText(320 - CG_DrawTextWidth(text, size, 0, 0), y, 0, size, color, text, 0, 0, ITEM_TEXTSTYLE_SHADOWED);
 		color[0] = color[1] = color[2] = 1.0f;
 		CG_DrawText(320, y, 0, size, color, "/", 0, 0, ITEM_TEXTSTYLE_SHADOWED);
-		CG_CrosshairTeamVitalColor(cent->currentState.armor, color);
-		Com_sprintf(text, sizeof(text), " %i", cent->currentState.armor);
+		CG_CrosshairTeamVitalColor(armor, color);
+		Com_sprintf(text, sizeof(text), " %i", armor);
 		CG_DrawText(325, y, 0, size, color, text, 0, 0, ITEM_TEXTSTYLE_SHADOWED);
 	}
 	trap_R_SetColor(NULL);
@@ -2803,9 +2821,9 @@ static void CG_DrawTeammateNames(void) {
 	static const vec4_t boxColor = {0.0f, 0.0f, 0.0f, 0.5f};
 	static const vec4_t armorColor = {0.0f, 0.625f, 1.0f, 1.0f};
 	int i, j, len, count, boxWidth, nameWidth, nameHeight, xoff, armorWidth;
-	int health, armor, maxHealth, localTeam;
+	int health = 0, armor = 0, maxHealth, localTeam;
 	int entityNum, clientNum, entityCount;
-	qboolean sameTeam, spectator, frozen, showName, showBars;
+	qboolean sameTeam, spectator, frozen, showName, showBars, showMarker;
 	float scale, fontSize, sx, sy, nx, ny, x, y, extra, barX, barY, iconX, iconY;
 	const float* textColor;
 	vec3_t point, delta;
@@ -2929,12 +2947,9 @@ static void CG_DrawTeammateNames(void) {
 			showName = qfalse;
 		}
 
-		if (frozen) {
-			showBars = qfalse;
-		} else {
-			showBars = (sameTeam && cg_teammateNames.integer) ||
-					   (spectator && cg_specNames.integer);
-		}
+		showMarker = !frozen && ((sameTeam && cg_teammateNames.integer) ||
+								 (spectator && cg_specNames.integer));
+		showBars = showMarker && CG_ReadTeamVitals(clientNum, &health, &armor);
 
 		if (showName) {
 			xoff = boxWidth > nameWidth ? (boxWidth - nameWidth) / 2 : 0;
@@ -2952,49 +2967,39 @@ static void CG_DrawTeammateNames(void) {
 			trap_R_SetColor(NULL);
 		}
 
-		if (!showBars) {
+		if (!showMarker) {
 			continue;
 		}
 
-		health = cent->currentState.health;
-		armor = cent->currentState.armor;
-		maxHealth = cg.snap->ps.stats[STAT_MAX_HEALTH];
-		barX = nx * cgs.glconfig.vidWidth - 5.5f * scale;
-		barY = cgs.glconfig.vidHeight - ny * cgs.glconfig.vidHeight - nameHeight * scale - 6 * scale;
-		if (sameTeam && cg_healthColorLevels.integer && health > 0) {
-			CG_GetColorForHealth(health, armor, tint);
-		} else {
-			CG_HealthGradientColor(i, health, tint);
-		}
 		tint[3] = 1.0f;
+		if (!showBars) {
+			VectorCopy(textColor, tint);
+		} else {
+#ifdef CGAME_Q3A
+			maxHealth = ci->handicap > 0 && ci->handicap <= 100 ? ci->handicap : 100;
+#else
+			maxHealth = cg.snap->ps.stats[STAT_MAX_HEALTH];
+#endif
+			barX = nx * cgs.glconfig.vidWidth - 5.5f * scale;
+			barY = cgs.glconfig.vidHeight - ny * cgs.glconfig.vidHeight - nameHeight * scale - 6 * scale;
+			if (sameTeam && cg_healthColorLevels.integer && health > 0) {
+				CG_GetColorForHealth(health, armor, tint);
+			} else {
+				CG_HealthGradientColor(clientNum, health, tint);
+			}
+			trap_R_SetColor(tint);
+			for (j = 0; j < 4 && (j == 0 || health > maxHealth * j * 0.25f); j++) {
+				trap_R_DrawStretchPic(barX + j * 3 * scale, barY, 2 * scale, 2 * scale,
+									  0, 0, 1, 1, cgs.media.healthSegmentShader);
+			}
+			trap_R_SetColor(NULL);
 
-		trap_R_SetColor(tint);
-		trap_R_DrawStretchPic(barX, barY, 2 * scale, 2 * scale, 0, 0, 1, 1, cgs.media.healthSegmentShader);
-		trap_R_SetColor(NULL);
-		if (health > maxHealth * 0.25) {
-			trap_R_SetColor(tint);
-			trap_R_DrawStretchPic(barX + 3 * scale, barY, 2 * scale, 2 * scale, 0, 0, 1, 1, cgs.media.healthSegmentShader);
-			trap_R_SetColor(NULL);
-		}
-		if (health > maxHealth * 0.5) {
-			trap_R_SetColor(tint);
-			trap_R_DrawStretchPic(barX + 6 * scale, barY, 2 * scale, 2 * scale, 0, 0, 1, 1, cgs.media.healthSegmentShader);
-			trap_R_SetColor(NULL);
-		}
-		if (health > maxHealth * 0.75) {
-			trap_R_SetColor(tint);
-			trap_R_DrawStretchPic(barX + 9 * scale, barY, 2 * scale, 2 * scale, 0, 0, 1, 1, cgs.media.healthSegmentShader);
-			trap_R_SetColor(NULL);
-		}
-
-		armorWidth = 11;
-		if (armor < maxHealth) {
-			armorWidth = (int)((double)armor / maxHealth * 11.0);
-		}
-		if (armor) {
-			trap_R_SetColor(armorColor);
-			trap_R_DrawStretchPic(barX, barY + 3 * scale, armorWidth * scale, scale, 0, 0, 0, 0, cgs.media.whiteShader);
-			trap_R_SetColor(NULL);
+			if (armor > 0) {
+				armorWidth = armor < maxHealth ? (int)((double)armor / maxHealth * 11.0) : 11;
+				trap_R_SetColor(armorColor);
+				trap_R_DrawStretchPic(barX, barY + 3 * scale, armorWidth * scale, scale, 0, 0, 0, 0, cgs.media.whiteShader);
+				trap_R_SetColor(NULL);
+			}
 		}
 
 		iconY = cgs.glconfig.vidHeight - ny * cgs.glconfig.vidHeight - nameHeight * scale - scale;
