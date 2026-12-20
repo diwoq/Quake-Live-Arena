@@ -2037,7 +2037,7 @@ static void CG_DrawTeamName(int ownerDraw, rectDef_t* rect, float scale, vec4_t 
         }
     }
 
-    if (cgs.gametype == GT_FREEZE && (ownerDraw == CG_FT_RED_HEADER || ownerDraw == CG_FT_BLUE_HEADER)) {
+    if (CG_ScoreboardGameType() == GT_FREEZE && (ownerDraw == CG_FT_RED_HEADER || ownerDraw == CG_FT_BLUE_HEADER)) {
         CG_DrawFreezeHeader(ownerDraw == CG_FT_RED_HEADER ? TEAM_RED : TEAM_BLUE,
                             rect, name, scale, color, textStyle);
         return;
