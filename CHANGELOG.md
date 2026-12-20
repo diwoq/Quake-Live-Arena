@@ -2,7 +2,9 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
-## Unreleased
+## 0.0.1-alpha-10 (2026-12-20)
+
+- Added the redesigned QLA Launcher 1.0.0 and refreshed game icons. Existing launchers receive the transition build through the regular game update. Future launcher updates come from [QLA Launcher](https://github.com/diwoq/QLA-Launcher/releases/latest).
 
 - Fixed a protocol 71 voice packet parsing bug that could cause the client to interpret audio data as server commands.
 - Added optional voice activation with pre-roll and a configurable delay after speech ends or you release the push-to-talk key. Use `bind v +voice` for both QL and Q3A protocol 71.
