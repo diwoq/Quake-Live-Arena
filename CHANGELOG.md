@@ -8,8 +8,9 @@ Dates follow the tagged commits. For alpha-1 through alpha-3, which have no loca
 - Q3A teammate health and armor now use the latest team overlay data. When those values are unavailable, player markers remain visible without stale health bars. Servers that omit starting health now default to 100 for the HUD.
 - Fixed the spectator HUD when switching between free flight and following a player in OSP Freeze Tag. Crosshair names now also work on frozen opponents.
 - Q3MSK Freeze Tag servers now receive automatic freeze status requests during play. The `cg_freezeGetDstatus` setting has been removed.
-- Set `cg_unfreezeFix 1` to replace the Tank Jr. jump sound used for thawing on some Q3A Freeze Tag servers with a dedicated thaw sound. This option is off by default.
+- Set `cg_freezeSoundFix 1` or enable **Sound → Quake III Arena → Freeze Sound Fix** to replace the Tank Jr. jump sound used for thawing on some Q3A Freeze Tag servers with a dedicated thaw sound. This option is off by default.
 - Q3A team pings now align with players, frozen bodies, flag carriers and items as they come into view. Overhead and screen-edge markers share the same position, and ping labels keep their alignment at fractional scales.
+- Q3A kill feed names now use the OSP CA roster team, so eliminated players keep red or blue colors. OSP color codes are stripped from those names.
 
 ## 0.0.1-alpha-11 (2026-12-20)
 

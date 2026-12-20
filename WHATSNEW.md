@@ -1,0 +1,76 @@
+# What's new
+
+Short notes for players. The full changelog is in CHANGELOG.md.
+
+## 0.0.1-alpha-12
+
+- Restored +wstats
+- Weapon Stats Position: HUD → Quake III Arena
+- Teammate health and armor fix
+- Spectator HUD fix
+- Frozen player names
+- Freeze Tag status fix
+- Freeze sound fix: cg_freezeSoundFix 1, Sound → Quake III Arena
+- Team task visual fix
+- Kill feed team colors fix
+
+## 0.0.1-alpha-11
+
+- Freeze Tag team totals
+- OSP frozen body colors
+- Portal camera fix
+
+## 0.0.1-alpha-10
+
+- QLA Launcher 1.0.0
+- Voice chat packet fix
+- Voice activation
+- Per-player mute and volume
+- Voice chat playback fixes
+
+## 0.0.1-alpha-9
+
+- Death marker and team ping fix
+- Spectator HUD fix
+
+## 0.0.1-alpha-8
+
+- Steam profile settings import
+
+## 0.0.1-alpha-7
+
+- Excessive Plus server support
+- Q3A map download folder fix
+
+## 0.0.1-alpha-6
+
+- Windows launcher
+
+## 0.0.1-alpha-5
+
+- Q3A team ping wheel
+- Join menu HUD fix
+
+## 0.0.1-alpha-4
+
+- Q3A protocol detection
+- Q3A voice chat
+- Server browser color fix
+- Q3A pickup announcement fix
+
+## 0.0.1-alpha-3
+
+- Settings moved to qlaconfig.cfg
+- Q3A prediction defaults
+- Freeze Tag team and status fix
+
+## 0.0.1-alpha-2
+
+- Combined QL and Q3A server browser
+- Q3A connect and team menu
+- Q3A game folder
+- Pure Q3A server connect fix
+
+## 0.0.1-alpha-1
+
+- QLA client
