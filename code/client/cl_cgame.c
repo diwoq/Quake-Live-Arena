@@ -890,7 +890,8 @@ void CL_InitCGame(void) {
 
     VM_Call(cgvm, CG_REGISTER_CVARS);
 
-    VM_Call(cgvm, CG_INIT, clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum);
+    VM_Call(cgvm, CG_INIT, clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum,
+            clc.wasSpectating);
 
     if (!clc.demoplaying && !cl_connectedToCheatServer)
         Cvar_SetCheatState();
@@ -927,6 +928,7 @@ void CL_CGameRendering(stereoFrame_t stereo) {
     intptr_t result = VM_Call(cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying,
                               (int)(cl.serverTimeFraction * 1000.0f));
     cl.cgameReleaseMoveUp = ((result & CG_FRAME_RELEASE_MOVEUP) && CL_UsesQ3A()) ? qtrue : qfalse;
+    clc.wasSpectating = (result & CG_FRAME_SPECTATING) ? qtrue : qfalse;
     cl.cgameGrabMouse = (result & CG_FRAME_GRAB_MOUSE) ? qtrue : qfalse;
     VM_Debug(0);
 }

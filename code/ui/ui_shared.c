@@ -3638,6 +3638,22 @@ void Item_Image_Paint(itemDef_t* item) {
     DC->drawHandlePic(item->window.rect.x + 1, item->window.rect.y + 1, item->window.rect.w - 2, item->window.rect.h - 2, item->asset);
 }
 
+static float Item_ListBox_ColumnScale(const itemDef_t* item, const listBoxDef_t* listPtr, int column, float start,
+                                      const char* text) {
+    float room, width;
+
+    if (column + 1 >= listPtr->numColumns || listPtr->columnInfo[column].maxChars <= 0 ||
+        listPtr->columnInfo[column].maxChars > 8 || !DC->textWidth) {
+        return item->textscale;
+    }
+    room = listPtr->columnInfo[column + 1].pos - start - 2.0f;
+    width = DC->textWidth(text, item->textscale, listPtr->columnInfo[column].maxChars, item->fontIndex);
+    if (room <= 0.0f || width <= room) {
+        return item->textscale;
+    }
+    return item->textscale * room / width;
+}
+
 void Item_ListBox_Paint(itemDef_t* item) {
     float x, y, size, thumb;
     int count, i;
@@ -3796,7 +3812,7 @@ void Item_ListBox_Paint(itemDef_t* item) {
                                 DC->drawHandlePic(tx + (boxW - dw) * 0.5f, py + (fh - dh) * 0.5f, dw, dh, prefix);
                                 tx += FEEDER_PREFIX_W;
                             }
-                            DC->drawText(tx, y + listPtr->elementHeight, item->textscale,
+                            DC->drawText(tx, y + listPtr->elementHeight, Item_ListBox_ColumnScale(item, listPtr, j, tx - x - 4, text),
                                          (i == item->cursorPos) ? item->window.selectedColor : item->window.elementColor,
                                          text, 0, listPtr->columnInfo[j].maxChars, item->textStyle, item->fontIndex);
                         }

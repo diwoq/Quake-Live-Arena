@@ -433,8 +433,8 @@ static void CG_ParseSmScores(void) {
         sp->score = atoi(CG_Argv(i++));
         sp->ping = atoi(CG_Argv(i++));
         sp->time = atoi(CG_Argv(i++));
-        i++;
-        i++;
+        sp->captures = atoi(CG_Argv(i++));
+        sp->alive = atoi(CG_Argv(i++));
         sp->frags = atoi(CG_Argv(i++));
         sp->deaths = atoi(CG_Argv(i++));
         sp->net = sp->frags - sp->deaths;
@@ -2128,11 +2128,11 @@ static qboolean CG_ChatMuted(const char* arg) {
 static void CG_ChatConsoleAvatar(int sender) {
     const clientInfo_t* ci;
 
-    if (sender < 0 || sender >= MAX_CLIENTS || !cgs.clientinfo[sender].infoValid) {
+    if (!cg_drawProfileImages.integer || sender < 0 || sender >= MAX_CLIENTS || !cgs.clientinfo[sender].infoValid) {
         return;
     }
     ci = &cgs.clientinfo[sender];
-    trap_ConsoleAvatar(cg_drawProfileImages.integer ? ci->steamId : 0,
+    trap_ConsoleAvatar(ci->steamId,
                        va("models/players/%s/icon_%s.tga", ci->headModelName, ci->headSkinName));
 }
 

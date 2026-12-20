@@ -735,7 +735,7 @@ static float CG_DrawChatLine(float x, float y, float scale, float* color, const 
         ci = &cgs.clientinfo[line->sender];
         if (line->steamId && ci->steamId == line->steamId && CG_PlayerAvatar(ci)) {
             pic = ci->avatar;
-        } else {
+        } else if (cg_drawProfileImages.integer) {
             pic = line->icon;
         }
         if (line->steamId && ci->steamId == line->steamId) {

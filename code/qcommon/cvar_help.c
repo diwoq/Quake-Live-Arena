@@ -43,6 +43,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_zoomScaling", "zooms in and out gradually instead of at once"},
     {"cg_zoomSensitivity", "mouse sensitivity factor while zoomed"},
     {"cg_zoomOutOnDeath", "zooms back out when you die or freeze"},
+    {"cg_keepSpec", "1 skips the join menu when you continue spectating after a map change on the same server"},
     {"cg_specFov", "0 = own FOV, 1 = followed player's FOV, 2 = own FOV with the followed player's zoom"},
     {"cg_specCrosshair", "1 shows the crosshair of the player you follow or the demo you watch, when the server shares it; 0 keeps yours"},
     {"cg_weaponAvailability", "weapons the map hands out plus the ones you carry, as bits; the accuracy panels list only these (set by the game)"},
@@ -117,6 +118,7 @@ static const cvarHelp_t cvarHelp[] = {
                              "red, yellow or white"},
     {"cg_healthLow", "red at or below this much lethal damage, with " HC("cg_healthColorLevels")},
     {"cg_healthMid", "white at or above this much lethal damage, with " HC("cg_healthColorLevels") "; yellow in between"},
+    {"cg_crosshairAutoScale", "shrink the crosshair from 100% to 60% between 200 and 2200 units from the aimed surface"},
     {"cg_crosshairPulse", "the crosshair pulses when you pick up an item"},
     {"cg_crosshairHitStyle", "what the crosshair does for " HC("cg_crosshairHitTime") " milliseconds after you hit someone\n"
                              HV("0") "Nothing\n"
@@ -283,7 +285,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_drawSpecMessages", "shows the spectator messages"},
     {"cg_drawDemoHUD", "draws the HUD while playing demos"},
     {"cg_drawVersion", "draws the QLA version, faint, in the lower right corner"},
-    {"cg_drawProfileImages", "shows players' Steam profile pictures where the HUD has them"},
+    {"cg_drawProfileImages", "shows players' Steam profile pictures in the HUD, chat and console"},
     {"cg_drawCheckpointRemaining", "race: shows how many checkpoints are left once three or fewer are"},
     {"cg_drawTieredArmorAvailability", "shows the tiered armor state in the HUD"},
     {"cg_useItemMessage", "message when you use an item\n"
@@ -335,6 +337,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_chatbeep", "beeps on chat messages"},
     {"cg_teamChatBeep", "beeps on team chat messages"},
     {"cg_voteBeep", "beeps when a vote is called and when someone votes"},
+    {"cg_useSound", "play a sound when Use Item is pressed without a holdable item"},
     {"cg_teamChatsOnly", "shows only team chat"},
     {"cg_teamChatTime", "milliseconds chat lines stay on the screen"},
     {"cg_teamChatHeight", "lines of chat kept on the screen"},
@@ -439,6 +442,10 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_enemyFrozenColor", "colour of the ice effect on frozen enemies, as 0xRRGGBBAA"},
     {"cg_enemyHeadColor", "colour of the forced enemy model's head, as 0xRRGGBBAA"},
     {"cg_enemyUpperColor", "colour of the forced enemy model's torso, as 0xRRGGBBAA"},
+    {"cg_teamOutline", "outline around teammate models, only where they can be seen: 0 off, 1 thin, 2 medium, 3 thick\n"
+                        "(about 1.4, 2.2 and 3.2 screen pixels at any distance)"},
+    {"cg_teamOutlineColor", "colour of the team outline, as 0xRRGGBBAA"},
+    {"cg_teamOutlineEdge", "1 adds a dark rim one pixel outside the team outline"},
     {"cg_enemyOutline", "outline around enemy models, only where they can be seen: 0 off, 1 thin, 2 medium, 3 thick\n"
                         "(about 1.4, 2.2 and 3.2 screen pixels at any distance)"},
     {"cg_enemyOutlineColor", "colour of the enemy outline, as 0xRRGGBBAA"},

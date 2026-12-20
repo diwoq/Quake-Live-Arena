@@ -30,7 +30,7 @@ static const stOption_t stOpts_cg_crosshairhitstyle[] = {{"None", "0"}, {"Damage
 static const stOption_t stOpts_cg_crosshairhittime[] = {{"Short", "100"}, {"Normal", "200.0"}, {"Long", "500"}};
 static const stOption_t stOpts_cg_poweruppois[] = {{"Off", "0"}, {"Through Walls", "1"}, {"Always On", "2"}};
 static const stOption_t stOpts_cg_forceteamskin[] = {{"None", ""}, {"Red", "red"}, {"Blue", "blue"}, {"Bright", "bright"}, {"Sport", "sport"}, {"Sport (Red)", "sport_red"}, {"Sport (Blue)", "sport_blue"}, {"Fullbright", "fb"}};
-static const stOption_t stOpts_cg_enemyoutline[] = {{"Off", "0"}, {"Thin", "1"}, {"Medium", "2"}, {"Thick", "3"}};
+static const stOption_t stOpts_playerOutline[] = {{"Off", "0"}, {"Thin", "1"}, {"Medium", "2"}, {"Thick", "3"}};
 static const stOption_t stOpts_cg_forceenemyskin[] = {{"None", ""}, {"Red", "red"}, {"Blue", "blue"}, {"Bright", "bright"}, {"Sport", "sport"}, {"Sport (Red)", "sport_red"}, {"Sport (Blue)", "sport_blue"}, {"Fullbright", "fb"}};
 static const stOption_t stOpts_cg_drawgun[] = {{"Hidden", "0"}, {"Normal", "1"}, {"Still", "2"}, {"Transparent", "3"}};
 static const stOption_t stOpts_cg_guny[] = {{"Default", "0"}, {"Left", "18"}, {"Center", "3"}, {"Right", "-10"}};
@@ -237,6 +237,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_HUD, "Crosshair Size", "cg_crosshairsize", ST_RANGE, 8.0f, 128.0f, 8.0f, NULL, 0, "Choose between small, medium and large crosshairs.", 1},
     {ST_TAB_HUD, "Crosshair Color", "cg_crosshaircolor", ST_PALETTE, 1.0f, 26.0f, 0.0f, NULL, 0, "Click on the color bar to select your crosshair color.", 1},
     {ST_TAB_HUD, "Crosshair Brightness", "cg_crosshairbrightness", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Brightness or color intensity of your crosshair.", 1},
+    {ST_TAB_HUD, "Crosshair Distance Scaling", "cg_crosshairautoscale", ST_BOOL, 0.0f, 0.0f, 0.0f, NULL, 0, "Shrink the crosshair to 60% as surface distance increases from 200 to 2200 units.", 1},
     {ST_TAB_HUD, "Crosshair Pickup Pulse", "cg_crosshairpulse", ST_BOOL, 0.0f, 0.0f, 0.0f, NULL, 0, "Momentarily enlarge the crosshair when an item is picked up.", 1},
     {ST_TAB_HUD, "Crosshair Target Names", "cg_drawcrosshairnames", ST_SELECT, 0.0f, 0.0f, 0.0f, stOpts_cg_drawcrosshairnames, 3, "Draw the name of players in line of sight of your crosshair.", 1},
     {ST_TAB_HUD, "Crosshair Hit Style", "cg_crosshairhitstyle", ST_SELECT, 0.0f, 0.0f, 0.0f, stOpts_cg_crosshairhitstyle, 6, "Crosshair behavior when you obtain a hit.", 1},
@@ -306,6 +307,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_CROSSHAIR, "Hit Color", "cg_crosshairhitcolor", ST_PALETTE, 1.0f, 26.0f, 0.0f, NULL, 0, "Crosshair color after a hit, from the palette.", 0, 0},
     {ST_TAB_CROSSHAIR, "Dynamic Gap Size", "cg_crosshairdynamicsize", ST_RANGE, 0.0f, 32.0f, 1.0f, NULL, 0, "How far the crosshair opens up at full speed, and how far it jumps when firing.", 1, ST_ONLY_CUSTOM},
     {ST_TAB_CROSSHAIR, "Hit Time", "cg_crosshairhittime", ST_SELECT, 0.0f, 0.0f, 0.0f, stOpts_cg_crosshairhittime, 3, "How long the hit effect lasts.", 0, 0},
+    {ST_TAB_CROSSHAIR, "Distance Scaling", "cg_crosshairautoscale", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Shrink the crosshair to 60% as surface distance increases from 200 to 2200 units.", 0, 0},
     {ST_TAB_CROSSHAIR, "Pickup Pulse", "cg_crosshairpulse", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Momentarily enlarge the crosshair when an item is picked up.", 0, 0},
     {ST_TAB_CROSSHAIR, "Sizes are pixels at 1920 wide and scale with your resolution. A preset is a starting point: every option above stays editable.", NULL, ST_TEXT, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, ST_ONLY_CUSTOM},
     {ST_TAB_TEAM, "Teammates", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0},
@@ -316,6 +318,9 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_TEAM, "Team Upper Color", "cg_teamuppercolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Color of the forced teammate model's torso.", 0},
     {ST_TAB_TEAM, "Team Lower Color", "cg_teamlowercolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Color of the forced teammate model's legs.", 0},
     {ST_TAB_TEAM, "Team Frozen Color", "cg_teamfrozencolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Color of the ice effect on frozen teammates.", 0},
+    {ST_TAB_TEAM, "Team Outline", "cg_teamoutline", ST_SELECT, 0.0f, 3.0f, 0.0f, stOpts_playerOutline, 4, "A line around teammates, only where you can see them, never through walls. Thin, Medium and Thick are about 1.4, 2.2 and 3.2 screen pixels at any distance. The teammate model shown here wears it. Bind a key to switch it: bind o \"toggle cg_teamOutline 0 2\".", 0},
+    {ST_TAB_TEAM, "Team Outline Color", "cg_teamoutlinecolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "The color of the team outline.", 0},
+    {ST_TAB_TEAM, "Team Outline Edge", "cg_teamoutlineedge", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Adds a dark rim 1 pixel outside the outline, so it stays visible on bright walls and sky.", 0},
     {ST_TAB_TEAM, "Force Team Weapon Color", "cg_forceteamweaponcolor", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Force teammates' grenades and rails to use 'Team Upper' color.", 0},
     {ST_TAB_TEAM, "Team Damage Indicator", "cg_screendamage_team", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Choose the color in which teammate hits are indicated on your screen.", 0},
     {ST_TAB_TEAM, "Team Damage Alpha", "cg_screendamagealpha_team", ST_RANGE, 0.0f, 255.0f, 5.0f, NULL, 0, "How strongly the screen flashes when a teammate hurts you. 0 turns it off.", 0},
@@ -326,7 +331,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_TEAM, "Enemy Upper Color", "cg_enemyuppercolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Color of the forced enemy model's torso.", 1},
     {ST_TAB_TEAM, "Enemy Lower Color", "cg_enemylowercolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Color of the forced enemy model's legs.", 1},
     {ST_TAB_TEAM, "Enemy Frozen Color", "cg_enemyfrozencolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Color of the ice effect on frozen enemies.", 1},
-    {ST_TAB_TEAM, "Enemy Outline", "cg_enemyoutline", ST_SELECT, 0.0f, 3.0f, 0.0f, stOpts_cg_enemyoutline, 4, "A line around enemies, only where you can see them, never through walls. Thin, Medium and Thick are about 1.4, 2.2 and 3.2 screen pixels at any distance. The enemy model shown here wears it. Bind a key to switch it: bind o \"toggle cg_enemyOutline 0 2\".", 1},
+    {ST_TAB_TEAM, "Enemy Outline", "cg_enemyoutline", ST_SELECT, 0.0f, 3.0f, 0.0f, stOpts_playerOutline, 4, "A line around enemies, only where you can see them, never through walls. Thin, Medium and Thick are about 1.4, 2.2 and 3.2 screen pixels at any distance. The enemy model shown here wears it. Bind a key to switch it: bind o \"toggle cg_enemyOutline 0 2\".", 1},
     {ST_TAB_TEAM, "Enemy Outline Color", "cg_enemyoutlinecolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "The color of the enemy outline.", 1},
     {ST_TAB_TEAM, "Enemy Outline Edge", "cg_enemyoutlineedge", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Adds a dark rim 1 pixel outside the outline, so it stays visible on bright walls and sky.", 1},
     {ST_TAB_TEAM, "Bright Weapon Outline", "cg_brightweaponsoutline", ST_SELECT, 0.0f, 3.0f, 0.0f, stOpts_cg_brightweaponsoutline, 4, "A line around the weapons that Bright Weapons (Video tab) colours: other players' and the ones on the map, never your own. Only where you can see the weapon, never through walls, and never more than 2 units past it, so far away it gets thinner. The enemy model shown here holds one.", 1},
@@ -441,11 +446,13 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_SOUND, "Chat Beep", "cg_chatbeep", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play a chat beep sound when a chat message is received.", 1},
     {ST_TAB_SOUND, "Team Chat Beep", "cg_teamchatbeep", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play a chat beep sound when a teamchat message is received.", 1},
     {ST_TAB_SOUND, "Vote Beep", "cg_voteBeep", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play a beep sound when a vote is called and when someone votes.", 1},
+    {ST_TAB_SOUND, "Use Sound", "cg_useSound", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play a sound when Use Item is pressed without a holdable item.", 1},
     {ST_TAB_SOUND, "Doppler Sound", "s_doppler", ST_BOOL, 0.0f, 0.0f, 0.0f, NULL, 0, "Use doppler sound effects.", 1},
     {ST_TAB_SOUND, "3D Sound (HRTF)", "s_hrtf", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "3D sound for headphones: places sounds in front of you, behind, above and below. Works with any headphones (in-ear, over-ear, open-back). Turn it off for speakers, a soundbar or a home cinema. While it's on, turn off your headset's own virtual surround (7.1).", 1},
     {ST_TAB_SOUND, "End Game Buzzer", "cg_buzzersound", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play the buzzer sound at the end of the match.", 1},
     {ST_TAB_SOUND, "Voice Chat Indicator", "cg_voicechatindicator", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_voicechatindicator, 3, "Show who is talking on voice chat, on the right or the left of the screen.", 1},
     {ST_TAB_SPECTATING, "Spectating", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1},
+    {ST_TAB_SPECTATING, "Keep Spectating", "cg_keepSpec", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Skip the join menu when you stay a spectator across map changes.", 0},
     {ST_TAB_SPECTATING, "Overhead Names", "cg_specnames", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_specnames, 3, "Toggle the display of players' names drawn over their heads while free float spectating.", 0},
     {ST_TAB_SPECTATING, "Follow Killer", "cg_followkiller", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "While spectating, switch to the player who killed whom you were following.", 0},
     {ST_TAB_SPECTATING, "Follow Carriers", "cg_followpowerup", ST_BOOL, 0.0f, 2.0f, 0.0f, NULL, 0, "While spectating, switch away to the view of the player who gets a powerup.", 0},

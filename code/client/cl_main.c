@@ -3767,7 +3767,7 @@ static void CL_Queue_f(void) {
         Com_Printf("You aren't waiting for a slot. When a server is full, pick \"Wait in the menu\".\n");
         return;
     }
-    Com_Printf("Waiting for a slot on %s (%i/%i) for %i:%02i. /queue go joins when a slot is free, /queue cancel stops.\n",
+    Com_Printf("Waiting for a slot on %s (%i/%i) for %i:%02i. /slot go joins when a slot is free, /slot cancel stops.\n",
                clQueue.name, clQueue.players, clQueue.maxPlayers, (cls.realtime - clQueue.start) / 60000,
                ((cls.realtime - clQueue.start) / 1000) % 60);
 }
@@ -3783,15 +3783,15 @@ void CL_QueueDraw(void) {
             Com_sprintf(text, sizeof(text), "Joining %s...", clQueue.name);
         } else if (clQueue.open && clc.state == CA_ACTIVE && !com_sv_running->integer && !clc.demoplaying &&
                    CL_QueueRemoteCanLeave()) {
-            Com_sprintf(text, sizeof(text), "A slot opened on %s: joining in %i  (/queue cancel)", clQueue.name,
+            Com_sprintf(text, sizeof(text), "A slot opened on %s: joining in %i  (/slot cancel)", clQueue.name,
                         (CL_QUEUE_COUNTDOWN - (cls.realtime - clQueue.openSince) + 999) / 1000);
         } else if (clQueue.open && (clc.state == CA_ACTIVE || clc.demoplaying)) {
-            Com_sprintf(text, sizeof(text), "A slot opened on %s: type /queue go to join", clQueue.name);
+            Com_sprintf(text, sizeof(text), "A slot opened on %s: type /slot go to join", clQueue.name);
         } else if (clQueue.maxPlayers > 0) {
-            Com_sprintf(text, sizeof(text), "Waiting for a slot on %s (%i/%i)  (/queue cancel)", clQueue.name,
+            Com_sprintf(text, sizeof(text), "Waiting for a slot on %s (%i/%i)  (/slot cancel)", clQueue.name,
                         clQueue.players, clQueue.maxPlayers);
         } else {
-            Com_sprintf(text, sizeof(text), "Waiting for a slot on %s  (/queue cancel)", clQueue.name);
+            Com_sprintf(text, sizeof(text), "Waiting for a slot on %s  (/slot cancel)", clQueue.name);
         }
     } else if (cls.realtime < clQueue.noticeUntil) {
         Q_strncpyz(text, clQueue.notice, sizeof(text));
@@ -5212,7 +5212,7 @@ void CL_Init(void) {
     CL_PrepareQ3AGuid();
     CL_CrosshairInit();
 #ifdef PRODUCT_BUILD
-    Cvar_Get("ioql_build", PRODUCT_BUILD, CVAR_ROM);
+    Cvar_Get("ioql_build", PRODUCT_BUILD, CVAR_ROM | CVAR_NOTABCOMPLETE);
 #endif
 
     Cvar_Get("cg_viewsize", "100", CVAR_ARCHIVE);
@@ -5252,7 +5252,7 @@ void CL_Init(void) {
     Cmd_AddCommand("connect", CL_Connect_f);
     Cmd_AddCommand("reconnect", CL_Reconnect_f);
     Cmd_AddCommand("fullredirect", CL_FullRedirect_f);
-    Cmd_AddCommand("queue", CL_Queue_f);
+    Cmd_AddCommand("slot", CL_Queue_f);
     Cmd_AddCommand("rcon", CL_Rcon_f);
     Cmd_SetCommandCompletionFunc("rcon", CL_CompleteRcon);
     Cmd_AddCommand("localservers", CL_LocalServers_f);
@@ -5344,7 +5344,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     Cmd_RemoveCommand("connect");
     Cmd_RemoveCommand("reconnect");
     Cmd_RemoveCommand("fullredirect");
-    Cmd_RemoveCommand("queue");
+    Cmd_RemoveCommand("slot");
     Cmd_RemoveCommand("rcon");
     Cmd_RemoveCommand("showip");
     Cmd_RemoveCommand("fs_openedList");
