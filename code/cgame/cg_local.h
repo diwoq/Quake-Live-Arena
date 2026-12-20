@@ -444,6 +444,7 @@ typedef struct {
     // In OSP CA, team is the roster side. Only the session team changes on elimination.
     team_t q3aSessionTeam;
     team_t q3aSpectatorTeam;
+    team_t q3aLastPlayTeam;
     qboolean q3aCoach;
 #endif
 

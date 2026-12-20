@@ -3140,6 +3140,12 @@ static vec3_t obitTeamColors[] = {
 };
 
 static const float *CG_ObitTeamColor(int team) {
+#ifdef CGAME_Q3A
+    if (team == TEAM_RED || team == TEAM_BLUE) {
+        return obitTeamColors[team];
+    }
+    return obitTeamColors[TEAM_FREE];
+#else
     switch (team) {
     case TEAM_FREE:
     case TEAM_RED:
@@ -3149,6 +3155,7 @@ static const float *CG_ObitTeamColor(int team) {
     default:
         return obitTeamColors[4];
     }
+#endif
 }
 
 #define OBIT_SCALE 0.85f

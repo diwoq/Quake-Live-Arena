@@ -102,10 +102,19 @@ static void CG_ObitStripColors(char *s) {
     char *dst = s;
 
     while (*src) {
+#ifdef CGAME_Q3A
+        int token = Q_OSPColorToken(src, NULL);
+
+        if (token) {
+            src += token;
+            continue;
+        }
+#else
         if (src[0] == '^' && src[1] >= '0' && src[1] <= '7') {
             src += 2;
             continue;
         }
+#endif
         if ((unsigned char)*src >= ' ' || (signed char)*src < 0) {
             *dst++ = *src;
         }
@@ -113,6 +122,32 @@ static void CG_ObitStripColors(char *s) {
     }
     *dst = '\0';
 }
+
+#ifdef CGAME_Q3A
+static qboolean CG_Q3AObituaryTeamMode(void) {
+    return cgs.gametype >= GT_TEAM && cgs.gametype != GT_RACE;
+}
+
+static int CG_Q3AObituaryTeam(int clientNum) {
+    const clientInfo_t *ci;
+
+    if (!CG_Q3AObituaryTeamMode() || clientNum < 0 || clientNum >= MAX_CLIENTS) {
+        return TEAM_FREE;
+    }
+
+    ci = &cgs.clientinfo[clientNum];
+    if (ci->team == TEAM_RED || ci->team == TEAM_BLUE) {
+        return ci->team;
+    }
+    if (ci->q3aLastPlayTeam == TEAM_RED || ci->q3aLastPlayTeam == TEAM_BLUE) {
+        return ci->q3aLastPlayTeam;
+    }
+    if (ci->q3aSessionTeam == TEAM_RED || ci->q3aSessionTeam == TEAM_BLUE) {
+        return ci->q3aSessionTeam;
+    }
+    return TEAM_FREE;
+}
+#endif
 
 static void CG_AddObituary(const char *victimName, const char *attackerName,
                             int victimTeam, int attackerTeam,
@@ -142,10 +177,15 @@ static void CG_AddObituary(const char *victimName, const char *attackerName,
     cg.obituaries[idx].weaponIcon = weaponIcon;
     cg.obituaries[idx].time = cg.time;
 
+#ifdef CGAME_Q3A
+    CG_ObitStripColors(cg.obituaries[idx].attackerName);
+    CG_ObitStripColors(cg.obituaries[idx].victimName);
+#else
     if (cgs.gametype >= GT_TEAM) {
         CG_ObitStripColors(cg.obituaries[idx].attackerName);
         CG_ObitStripColors(cg.obituaries[idx].victimName);
     }
+#endif
 
     rowSize = cg_obituaryRowSize.integer;
     if (rowSize < 0) {
@@ -205,7 +245,11 @@ void CG_AddGameEvent(int clientNum, qhandle_t icon, const char* what) {
     if (!ch_gameEvents.integer || clientNum < 0 || clientNum >= MAX_CLIENTS || !icon) {
         return;
     }
+#ifdef CGAME_Q3A
+    CG_AddObituary(what, cgs.clientinfo[clientNum].name, TEAM_FREE, CG_Q3AObituaryTeam(clientNum), 1, icon);
+#else
     CG_AddObituary(what, cgs.clientinfo[clientNum].name, TEAM_FREE, cgs.clientinfo[clientNum].team, 1, icon);
+#endif
 }
 
 static qboolean CG_Watching(void) {
@@ -261,9 +305,17 @@ static void CG_Obituary(const entityState_t* ent, int mod, qboolean isQ3AThaw) {
     }
 
     weaponIcon = CG_ModToWeaponIcon(mod);
+#ifdef CGAME_Q3A
+    victimTeam = CG_Q3AObituaryTeam(target);
+#else
     victimTeam = cgs.clientinfo[target].team;
+#endif
     if (attacker >= 0 && attacker < MAX_CLIENTS && attacker != target) {
+#ifdef CGAME_Q3A
+        attackerTeam = CG_Q3AObituaryTeam(attacker);
+#else
         attackerTeam = cgs.clientinfo[attacker].team;
+#endif
         CG_AddObituary(cgs.clientinfo[target].name, cgs.clientinfo[attacker].name,
                        victimTeam, attackerTeam, 1, weaponIcon);
         if (!isQ3AThaw) {

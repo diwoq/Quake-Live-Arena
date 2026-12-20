@@ -1020,6 +1020,14 @@ void CG_NewClientInfo(int clientNum) {
     }
 
 #ifdef CGAME_Q3A
+    if (newInfo.team == TEAM_RED || newInfo.team == TEAM_BLUE) {
+        newInfo.q3aLastPlayTeam = newInfo.team;
+    } else if (ci->infoValid && (ci->q3aLastPlayTeam == TEAM_RED || ci->q3aLastPlayTeam == TEAM_BLUE)) {
+        newInfo.q3aLastPlayTeam = ci->q3aLastPlayTeam;
+    } else if (ci->infoValid && (ci->team == TEAM_RED || ci->team == TEAM_BLUE)) {
+        newInfo.q3aLastPlayTeam = ci->team;
+    }
+
     /* tt is not in tinfo. Replacing clientinfo here zeroes health and the overlay draws dead.
        Same early-out as OSP: a valid player whose only change is tt keeps the old record. */
     if (ci->infoValid && newInfo.team == ci->team && newInfo.q3aSessionTeam == ci->q3aSessionTeam &&
