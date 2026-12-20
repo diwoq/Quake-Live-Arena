@@ -2,7 +2,7 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
-## Unreleased
+## 0.0.1-alpha-11 (2026-12-20)
 
 - Freeze Tag scoreboards now show each team's total scores and thaws in the header during play and at match end.
 - OSP frozen bodies now use the same teammate and enemy ice colors as Quake Live.
