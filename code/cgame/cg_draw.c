@@ -71,8 +71,33 @@ void CG_CacheMenus(void) {
     menuSpecBlueBottom = Menus_FindByName("comp_specblue_bottom");
 }
 
+static qboolean CG_UseSpectatorHud(void) {
+#ifdef CGAME_Q3A
+    const playerState_t* ps = &cg.snap->ps;
+    if (cgs.q3aFreeze) {
+        // OSP chase copies the player's movement type. Free float can retain PMF_FOLLOW.
+        return ps->pm_type == PM_SPECTATOR ||
+               (ps->persistant[PERS_TEAM] == TEAM_SPECTATOR && !(ps->pm_flags & PMF_FOLLOW));
+    }
+    if (ps->pm_flags & PMF_FOLLOW) {
+        return qtrue;
+    }
+#endif
+    return (cg.predictedPlayerState.eFlags & EF_SPECTATOR) ||
+           cg.predictedPlayerState.pm_type == PM_SPECTATOR;
+}
+
+static qboolean CG_HudFollowing(const playerState_t* ps) {
+#ifdef CGAME_Q3A
+    if (cgs.q3aFreeze && cg.snap->ps.pm_type == PM_SPECTATOR) {
+        return qfalse;
+    }
+#endif
+    return (ps->pm_flags & PMF_FOLLOW) != 0;
+}
+
 static void CG_DrawAccuracyPanel(void) {
-    if ((cg.predictedPlayerState.pm_type == PM_SPECTATOR && !(cg.predictedPlayerState.pm_flags & PMF_FOLLOW)) ||
+    if ((cg.predictedPlayerState.pm_type == PM_SPECTATOR && !CG_HudFollowing(&cg.predictedPlayerState)) ||
         !cg.accShowing) {
         return;
     }
@@ -91,7 +116,7 @@ void CG_DrawSpectatorHud(void) {
     }
 
     menu = menuSpecFollowHud;
-    if (!menu || !(cg.snap->ps.pm_flags & PMF_FOLLOW)) {
+    if (!menu || !CG_HudFollowing(&cg.snap->ps)) {
         menu = menuSpecHud;
     }
     Menu_Paint(menu, qtrue);
@@ -1882,10 +1907,10 @@ static void CG_DrawInputCmds(void) {
 	if (!cg_drawInputCmds.integer) {
 		return;
 	}
-	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR && !(cg.predictedPlayerState.pm_flags & PMF_FOLLOW)) {
+	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR && !CG_HudFollowing(&cg.predictedPlayerState)) {
 		return;
 	}
-	if (cg_drawInputCmds.integer == 2 && !(cg.predictedPlayerState.pm_flags & PMF_FOLLOW)) {
+	if (cg_drawInputCmds.integer == 2 && !CG_HudFollowing(&cg.predictedPlayerState)) {
 		return;
 	}
 
@@ -2589,9 +2614,7 @@ static void CG_ScanForCrosshairEntity(void) {
 	if (clientNum >= MAX_CLIENTS) {
 #ifdef CGAME_Q3A
 		const centity_t* body;
-		int team = CG_MarkerTeam(&cg.snap->ps);
-
-		if (trace.entityNum >= ENTITYNUM_MAX_NORMAL || (team != TEAM_RED && team != TEAM_BLUE)) {
+		if (trace.entityNum >= ENTITYNUM_MAX_NORMAL) {
 			return;
 		}
 		body = &cg_entities[trace.entityNum];
@@ -2600,7 +2623,7 @@ static void CG_ScanForCrosshairEntity(void) {
 		}
 		clientNum = CG_Q3AFrozenBodyOwner(&body->currentState);
 		if (clientNum < 0 || clientNum == cg.snap->ps.clientNum ||
-			!cgs.clientinfo[clientNum].infoValid || cgs.clientinfo[clientNum].team != team) {
+			!cgs.clientinfo[clientNum].infoValid) {
 			return;
 		}
 #else
@@ -2736,7 +2759,7 @@ static void CG_DrawCrosshairNames(void) {
 	}
 
 	teammate = cgs.gametype >= GT_TEAM &&
-			   cg.snap->ps.persistant[PERS_TEAM] == cgs.clientinfo[cg.crosshairClientNum].team;
+			   CG_MarkerTeam(&cg.snap->ps) == cgs.clientinfo[cg.crosshairClientNum].team;
 	watching = ch_drawTargetStatus.integer &&
 			   (cg.demoPlayback || cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR);
 	if (teammate) {
@@ -2836,7 +2859,7 @@ static void CG_DrawTeammateNames(void) {
 	char* in;
 	char* out;
 
-	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR && !(cg.predictedPlayerState.pm_flags & PMF_FOLLOW) &&
+	if (cg.predictedPlayerState.pm_type == PM_SPECTATOR && !CG_HudFollowing(&cg.predictedPlayerState) &&
 		!cg_specNames.integer) {
 		return;
 	}
@@ -3064,7 +3087,7 @@ void CG_DrawSpectator(float x, float y) {
 	CG_DrawText(x, y + 12, 0, 0.18f, (float*)grayColor, "Press mouse button 1 to cycle through players", 0, 0,
 				ITEM_TEXTSTYLE_NORMAL);
 
-	if (menuSpecFollowHud && (cg.snap->ps.pm_flags & PMF_FOLLOW)) {
+	if (menuSpecFollowHud && CG_HudFollowing(&cg.snap->ps)) {
 		return;
 	}
 	CG_SetWidescreen(WIDESCREEN_LEFT);
@@ -4719,15 +4742,10 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 			CG_SplitDraw2D();
 		}
 	}
-	else if ((cg.predictedPlayerState.eFlags & EF_SPECTATOR) ||
-#ifdef CGAME_Q3A
-		// Q3A follows the target's movement type and signals spectating with PMF_FOLLOW.
-		(cg.snap->ps.pm_flags & PMF_FOLLOW) ||
-#endif
-		cg.predictedPlayerState.pm_type == PM_SPECTATOR) {
+	else if (CG_UseSpectatorHud()) {
 		CG_DrawSpectatorHud();
 
-		if (cg.snap->ps.pm_flags & PMF_FOLLOW) {
+		if (CG_HudFollowing(&cg.snap->ps)) {
 			if (stereoFrame == STEREO_CENTER)
 				CG_DrawCrosshair();
 
