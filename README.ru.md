@@ -25,8 +25,9 @@
 <h2 align="center">Скачать</h2>
 
 <p align="center">
-  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher.svg" width="374" alt="Скачать лаунчер Quake Live Arena для Windows x64, ZIP"></a><br>
-  Автоматическая установка и обновления для Windows x64
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher.svg" width="300" alt="Скачать лаунчер Quake Live Arena для Windows x64, ZIP"></a>
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-x64.tar.gz"><img src="docs/release/launcher-linux-x64.svg" width="300" alt="QLA Launcher · Linux x64"></a>
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-arm64.tar.gz"><img src="docs/release/launcher-linux-arm64.svg" width="300" alt="QLA Launcher · Linux ARM64"></a>
 </p>
 
 <h3 align="center">Ручная установка</h3>
@@ -50,7 +51,7 @@
 <h2 align="center">Запуск лаунчера</h2>
 
 <p align="center">
-  1. Загрузите ZIP-архив и запустите <code>qla-launcher.exe</code>.<br>
+  1. Windows — распакуйте ZIP и запустите <code>qla-launcher.exe</code>. Linux — распакуйте tar.gz и запустите <code>./qla-launcher</code> без sudo.<br>
   2. Проверьте путь к папке Quake Live.<br>
   3. Нажмите <strong>Install</strong>.
 </p>
