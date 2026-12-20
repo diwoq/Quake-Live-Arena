@@ -1202,6 +1202,7 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
     }
 
 #ifdef CGAME_Q3A
+    CG_Q3AUpdateWStats();
     CG_Q3ARequestScoreStats();
 #endif
 

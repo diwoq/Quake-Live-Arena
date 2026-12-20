@@ -4487,6 +4487,149 @@ static void CG_DrawVersion(void) {
 	CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
 
+#ifdef CGAME_Q3A
+// All positions are in the left-aligned 640x480 HUD coordinate system.
+static void CG_WStatsCell(float center, float baseline, float width, float scale,
+                          const vec4_t color, const char* text) {
+    int size = CG_Text_Width(text, scale, 0);
+
+    if (size > width) {
+        scale *= width / size;
+        size = CG_Text_Width(text, scale, 0);
+    }
+    CG_PaintText(center - size * 0.5f, baseline, 0, scale, color, text, 0, 0);
+}
+
+static void CG_WStatsItem(float x, float y, const char* icon, int count) {
+    CG_DrawPic(x, y + 3, 10, 10, trap_R_RegisterShader(icon));
+    CG_WStatsCell(x + 21, y + 11, 20, 0.16f, colorWhite, va("%d", count));
+}
+
+static void CG_DrawWStats(void) {
+    static const vec4_t background = {0.025f, 0.03f, 0.04f, 0.88f};
+    static const vec4_t stripe = {1, 1, 1, 0.05f};
+    static const vec4_t band = {1, 1, 1, 0.10f};
+    static const vec4_t muted = {0.76f, 0.78f, 0.82f, 1};
+    static const vec4_t yellow = {1, 0.86f, 0.38f, 1};
+    static const vec4_t green = {0.56f, 0.93f, 0.50f, 1};
+    static const vec4_t red = {1, 0.48f, 0.44f, 1};
+    static const vec4_t blue = {0.38f, 0.66f, 1, 1};
+    static const char* labels[] = {"Acc", "Hits / Atts", "Kills", "Dths", "PkUp", "Drop"};
+    static const float columns[] = {39, 90, 141, 176, 211, 246};
+    const float* colors[] = {yellow, muted, green, red, green, red};
+    const playerState_t* ps = &cg.snap->ps;
+    const int client = cg.wstats.target;
+    const clientInfo_t* ci;
+    const q3aScoreStats_t* stats;
+    const char* message = NULL;
+    const float width = 264, rowHeight = 11;
+    const float deaths = (float)cg.wstats.stats.deaths + cg.wstats.suicides;
+    const int position = cg_statsPosition.integer;
+    const qboolean right = position == 2 || position == 4;
+    const float x = right ? 640 - width - 12 : 12;
+    float height;
+    qboolean items, hidden;
+    int weapons[WP_GRAPPLING_HOOK], count = 0, i;
+    float y;
+
+    if (client < 0 || client >= MAX_CLIENTS || !cgs.clientinfo[client].infoValid ||
+        (!cg.wstats.final && ps->pm_type == PM_SPECTATOR &&
+         (cgs.q3aFreeze || !(ps->pm_flags & PMF_FOLLOW)))) {
+        return;
+    }
+    ci = &cgs.clientinfo[client];
+    stats = &cg.wstats.stats;
+    hidden = cgs.gametype == GT_DUEL && !cg.warmup && !cg.demoPlayback && !cg.wstats.final &&
+             cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR;
+    items = !hidden && (stats->healthTaken || stats->armorTaken || stats->megaHealth ||
+                        stats->greenArmor || stats->yellowArmor || stats->redArmor);
+    if (!stats->valid) {
+        message = cg.demoPlayback || !cgs.q3aPhysics.osp || cg.wstats.unavailable
+                    ? "Weapon stats unavailable" : "Waiting for weapon stats...";
+    }
+    for (i = WP_GAUNTLET; i <= WP_GRAPPLING_HOOK; i++) {
+        const duelWeaponStats_t* w = &stats->weapons[i];
+        if (w->atts || w->hits || w->kills || w->deaths || w->pickups || w->drops) {
+            weapons[count++] = i;
+        }
+    }
+
+    height = 16;
+    if (!message) {
+        height += (count ? 12 + count * rowHeight : 0) + (items ? 16 : 0);
+    }
+    y = position == 3 || position == 4 ? (480 - height) * 0.5f : 472 - height;
+    CG_SetWidescreen(right ? WIDESCREEN_RIGHT : WIDESCREEN_LEFT);
+    if (message) {
+        CG_FillRect(x, y, width, 16, background);
+        CG_WStatsCell(x + width / 2, y + 11, width - 8, 0.16f, muted, message);
+        CG_SetWidescreen(WIDESCREEN_STRETCH);
+        return;
+    }
+    CG_FillRect(x, y, width, height, background);
+    CG_FillRect(x, y, width, 1, ci->team == TEAM_BLUE ? blue : ci->team == TEAM_RED ? red : muted);
+    CG_WStatsCell(x + 48, y + 12, 90, 0.19f, colorWhite, ci->name);
+    CG_WStatsCell(x + 107, y + 11, 14, 0.13f, muted, "K/D");
+    CG_WStatsCell(x + 128, y + 11, 24, 0.16f, colorWhite,
+                  va("%.2f", stats->kills / (deaths > 0 ? deaths : 1)));
+    CG_WStatsCell(x + 157, y + 11, 20, 0.13f, muted, "DMG");
+    CG_WStatsCell(x + 181, y + 11, 25, 0.16f, green, hidden ? "XX" : va("%d", stats->damageGiven));
+    CG_WStatsCell(x + 196, y + 11, 5, 0.15f, muted, "/");
+    CG_WStatsCell(x + 211, y + 11, 25, 0.16f, red, hidden ? "XX" : va("%d", stats->damageReceived));
+    CG_WStatsCell(x + 232, y + 11, 13, 0.13f, muted, "DR");
+    CG_WStatsCell(x + 249, y + 11, 20, 0.16f, colorWhite, hidden ? "XX" :
+                  va("%.2f", (float)stats->damageGiven / (stats->damageReceived > 0 ? stats->damageReceived : 1)));
+    y += 16;
+    if (count) {
+        CG_FillRect(x, y, width, 12, band);
+        for (i = 0; i < ARRAY_LEN(labels); i++) {
+            CG_WStatsCell(x + columns[i], y + 9, i == 1 ? 60 : 32, 0.14f, colors[i], labels[i]);
+        }
+        y += 12;
+    }
+    for (i = 0; i < count; i++, y += rowHeight) {
+        const int weapon = weapons[i];
+        const duelWeaponStats_t* w = &stats->weapons[weapon];
+        qhandle_t icon = cg_weapons[weapon].weaponIcon;
+        const int values[] = {w->kills, w->deaths, w->pickups, w->drops};
+        int j;
+
+        if (!icon) {
+            const gitem_t* item = BG_FindItemForWeapon(weapon);
+            if (item && item->icon) {
+                icon = trap_R_RegisterShader(item->icon);
+            }
+        }
+        if (i & 1) {
+            CG_FillRect(x, y, width, rowHeight, stripe);
+        }
+        CG_DrawPic(x + 6, y, rowHeight, rowHeight, icon);
+        CG_WStatsCell(x + columns[0], y + 8.5f, 32, 0.16f, yellow,
+                      weapon != WP_GAUNTLET && w->atts ? va("%d%%", w->accuracy) : "-");
+        CG_WStatsCell(x + columns[1] - 16, y + 8.5f, 26, 0.16f, colorWhite, va("%d", w->hits));
+        CG_WStatsCell(x + columns[1], y + 8.5f, 5, 0.15f, muted, "/");
+        CG_WStatsCell(x + columns[1] + 16, y + 8.5f, 26, 0.16f, muted,
+                      weapon == WP_GAUNTLET ? "-" : va("%d", w->atts));
+        for (j = 0; j < ARRAY_LEN(values); j++) {
+            CG_WStatsCell(x + columns[j + 2], y + 8.5f, 32, 0.16f, colors[j + 2], va("%d", values[j]));
+        }
+    }
+    if (items) {
+        CG_FillRect(x, y, width, 16, band);
+        CG_WStatsCell(x + 12, y + 11, 16, 0.13f, muted, "HP");
+        CG_WStatsCell(x + 35, y + 11, 28, 0.16f, colorWhite, va("%d", stats->healthTaken));
+        CG_WStatsItem(x + 55, y, "icons/iconh_mega", stats->megaHealth);
+        CG_FillRect(x + 92, y + 3, 1, 10, band);
+        CG_WStatsCell(x + 112, y + 11, 32, 0.13f, muted, "ARMOR");
+        CG_WStatsCell(x + 144, y + 11, 28, 0.16f, colorWhite, va("%d", stats->armorTaken));
+        CG_WStatsItem(x + 162, y, "icons/iconr_green", stats->greenArmor);
+        CG_WStatsItem(x + 196, y, "icons/iconr_yellow", stats->yellowArmor);
+        CG_WStatsItem(x + 230, y, "icons/iconr_red", stats->redArmor);
+    }
+    CG_SetWidescreen(WIDESCREEN_STRETCH);
+}
+#endif
+
 static void CG_Draw2D(stereoFrame_t stereoFrame) {
 	static qboolean tutorialStarted;
 
@@ -4517,6 +4660,11 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 
 	if (cg.snap->ps.pm_type == PM_INTERMISSION) {
 		CG_DrawIntermission();
+#ifdef CGAME_Q3A
+		if (cg.showWStats) {
+			CG_DrawWStats();
+		}
+#endif
 		return;
 	}
 
@@ -4669,6 +4817,9 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 	CG_DrawTeamTaskSentMarks();
 	CG_UpdateAndDrawSelwheelMark();
 	CG_DrawSelwheelIcons();
+	if (cg.showWStats && !cg.scoreBoardShowing && !cg.showJoinMenu) {
+		CG_DrawWStats();
+	}
 #endif
 	CG_HudEdit_Draw();
 }

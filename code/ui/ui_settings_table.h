@@ -11,6 +11,9 @@ static const stOption_t stOpts_cg_damageplumcolorstyle[] = {{"One Color Fade", "
 static const stOption_t stOpts_cg_damageplumstack[] = {{"Every Hit", "0"}, {"Combine (OSP)", "1"}, {"Grow in Place", "2"}, {"Total Only", "3"}};
 static const stOption_t stOpts_cg_damageplumstackweapons[] = {{"All Weapons", "g mg sg gl rl lg rg pg bfg gh cg ng pl hmg"}, {"Rapid Fire (MG LG PG CG NG HMG)", "mg lg pg cg ng hmg"}, {"Lightning Gun Only", "lg"}, {"LG and Plasma", "lg pg"}};
 static const stOption_t stOpts_cg_damageplumposition[] = {{"Around the Hit", "0"}, {"Above Head", "1"}};
+static const stOption_t stOpts_statsPosition[] = {
+    {"Bottom Left", "1"}, {"Bottom Right", "2"}, {"Center Left", "3"}, {"Center Right", "4"}
+};
 static const stOption_t stOpts_cg_damageplummotion[] = {{"Float Up", "0"}, {"Pop and Fall", "1"}, {"Rise", "2"}, {"Still", "3"}, {"Drift Up", "4"}};
 static const stOption_t stOpts_cg_autoaction[] = {{"None", "0"}, {"Demo", "1"}, {"Screenshot", "2"}, {"Demo & Screenshot", "3"}};
 static const stOption_t stOpts_cl_demorecordmessage[] = {{"Off", "0"}, {"Full", "1"}, {"Short", "2"}};
@@ -255,6 +258,8 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_HUD, "Zoom Animation Time", "cg_zoomanimationtime", ST_RANGE, 0.0f, 500.0f, 10.0f, NULL, 0, "How long the zoom takes to go in or out, in milliseconds. 0 is instant.", 1},
     {ST_TAB_HUD, "Local Time", "ch_drawlocaltime", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_ch_drawlocaltime, 3, "Display the clock of your computer.", 1},
     {ST_TAB_HUD, "Demo Recording Name", "ch_recordmessage", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Display the name of the demo while it is being recorded.", 1},
+    {ST_TAB_HUD, "Quake III Arena", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1, ST_ONLY_Q3A},
+    {ST_TAB_HUD, "Weapon Stats Position", "cg_statsPosition", ST_SELECT, 1.0f, 4.0f, 0.0f, stOpts_statsPosition, 4, "Choose where the +wstats panel appears.", 0, ST_ONLY_Q3A},
     {ST_TAB_CROSSHAIR, "Crosshair", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1, 0},
     {ST_TAB_CROSSHAIR, "Preview", NULL, ST_CROSSHAIRPREVIEW, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, 0},
     {ST_TAB_CROSSHAIR, "Style", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, 0},

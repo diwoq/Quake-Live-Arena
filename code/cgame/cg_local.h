@@ -346,6 +346,9 @@ typedef struct {
     int accuracy;
     int damage;
     int kills;
+#ifdef CGAME_Q3A
+    int deaths, pickups, drops;
+#endif
 } duelWeaponStats_t;
 
 typedef struct {
@@ -375,6 +378,7 @@ typedef struct {
     int bestWeapon;
     duelWeaponStats_t weapons[WP_GRAPPLING_HOOK + 1];
     int kills, deaths;
+    int armorTaken, healthTaken;
     int damageGiven, damageReceived;
     int megaHealth, greenArmor, redArmor, yellowArmor;
 } q3aScoreStats_t;
@@ -672,6 +676,15 @@ typedef struct {
     int loadingStage;
 
     int scoresRequestTime;
+#ifdef CGAME_Q3A
+    qboolean showWStats;
+    struct {
+        q3aScoreStats_t stats;
+        int suicides, target, lastSend, refillTime, pending;
+        float tokens;
+        qboolean tracking, final, finalSent, unavailable;
+    } wstats;
+#endif
     int numScores;
     int selectedScore;
     int teamScores[2];
@@ -2425,6 +2438,8 @@ void CG_ExecuteNewServerCommands(int latestSequence);
 extern vmCvar_t cg_optimizePrediction;
 extern vmCvar_t cg_q3aMaxPackets;
 extern vmCvar_t cg_q3aTimeNudge;
+extern vmCvar_t cg_statsPosition, cg_wstatsAuto;
+void CG_Q3AUpdateWStats(void);
 extern vmCvar_t cg_freezeGetDstatus;
 extern vmCvar_t cg_smoothClients;
 void CG_Q3ARequestFreezeStatus(void);

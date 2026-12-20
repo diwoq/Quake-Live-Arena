@@ -1004,6 +1004,17 @@ static void CG_ClientMute_f(void) {
               trap_VoiceIsIgnored(cgs.clientinfo[clientNum].steamId) ? "muted" : "unmuted");
 }
 
+#ifdef CGAME_Q3A
+static void CG_WStatsDown_f(void) {
+    cg.showWStats = qtrue;
+}
+
+static void CG_WStatsUp_f(void) {
+    cg.showWStats = qfalse;
+    cg.wstats.tracking = qfalse;
+}
+#endif
+
 static void CG_AccDown_f(void) {
     if (cg.snap->ps.pm_type != PM_SPECTATOR || (cg.snap->ps.pm_flags & PMF_FOLLOW)) {
         if (cg.accRequestTime + 1000 < cg.time) {
@@ -1045,6 +1056,10 @@ static consoleCommand_t commands[] = {
     {"viewpos", CG_Viewpos_f},
     {"+scores", CG_ScoresDown_f},
     {"-scores", CG_ScoresUp_f},
+#ifdef CGAME_Q3A
+    {"+wstats", CG_WStatsDown_f},
+    {"-wstats", CG_WStatsUp_f},
+#endif
     {"+acc", CG_AccDown_f},
     {"-acc", CG_AccUp_f},
     {"+pstats", CG_PStatsDown_f},

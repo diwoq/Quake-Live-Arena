@@ -2,6 +2,10 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## Unreleased
+
+- On Quake III Arena servers running OSP, hold `+wstats` to see weapon accuracy, kills, deaths, damage and pickups for yourself or the player you follow. Choose one of four positions under **HUD → Quake III Arena → Weapon Stats Position** (`cg_statsPosition 1–4`). The panel opens automatically at match end unless you set `cg_wstatsAuto 0`.
+
 ## 0.0.1-alpha-11 (2026-12-20)
 
 - Freeze Tag scoreboards now show each team's total scores and thaws in the header during play and at match end.

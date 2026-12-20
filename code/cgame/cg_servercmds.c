@@ -572,24 +572,17 @@ static qboolean CG_Q3AStatsNumber(int index, long long min, long long max, long 
     return end != text && !*end && *value >= min && *value <= max;
 }
 
-static void CG_ParseQ3AXStats(void) {
-    q3aScoreStats_t stats = {0};
-    int i, client, mask, arg = 1;
+// statsinfo and xstats1 share the same packed weapon quads.
+static int CG_Q3AWeaponQuads(q3aScoreStats_t* stats, int arg) {
     long long value, hits, attempts;
-    int* totals[] = {&stats.damageGiven, &stats.damageReceived, &stats.megaHealth,
-                     &stats.greenArmor, &stats.redArmor, &stats.yellowArmor};
+    int mask, i;
 
-    if (!CG_Q3AStatsNumber(arg++, 0, MAX_CLIENTS - 1, &value)) {
-        return;
-    }
-    client = (int)value;
-    if (!cgs.clientinfo[client].infoValid ||
-        !CG_Q3AStatsNumber(arg++, 0, (1 << (WP_GRAPPLING_HOOK + 1)) - 2, &value) || (value & 1)) {
-        return;
+    if (!CG_Q3AStatsNumber(arg++, 0, (1 << (WP_GRAPPLING_HOOK + 1)) - 2, &value) || (value & 1)) {
+        return -1;
     }
     mask = (int)value;
     for (i = WP_GAUNTLET; i <= WP_GRAPPLING_HOOK; i++) {
-        duelWeaponStats_t* weapon = &stats.weapons[i];
+        duelWeaponStats_t* weapon = &stats->weapons[i];
 
         if (!(mask & (1 << i))) {
             continue;
@@ -598,27 +591,160 @@ static void CG_ParseQ3AXStats(void) {
         if (!CG_Q3AStatsNumber(arg++, -2147483648LL, 4294967295LL, &hits) ||
             !CG_Q3AStatsNumber(arg++, -2147483648LL, 4294967295LL, &attempts) ||
             !CG_Q3AStatsNumber(arg++, 0, INT_MAX / WP_NUM_WEAPONS, &value)) {
-            return;
+            return -1;
         }
         weapon->hits = (int)(hits & 0xffff);
         weapon->atts = (int)(attempts & 0xffff);
+        weapon->drops = (unsigned int)hits >> 16;
+        weapon->pickups = (unsigned int)attempts >> 16;
         weapon->kills = (int)value;
         weapon->accuracy = weapon->atts ? 100 * weapon->hits / weapon->atts : 0;
-        stats.kills += weapon->kills;
+        stats->kills += weapon->kills;
 
         if (!CG_Q3AStatsNumber(arg++, 0, INT_MAX / WP_NUM_WEAPONS, &value)) {
-            return;
+            return -1;
         }
-        stats.deaths += (int)value;
+        weapon->deaths = (int)value;
+        stats->deaths += weapon->deaths;
     }
-    // The first two totals are armor and health taken.
-    for (i = 0; i < 2; i++) {
-        if (!CG_Q3AStatsNumber(arg++, INT_MIN, INT_MAX, &value)) {
+    return arg;
+}
+
+static void CG_ParseQ3AStatsInfo(void) {
+    q3aScoreStats_t stats = {0};
+    long long fields[22];
+    int i;
+
+    // Reliable replies are ordered but carry no client number. Discard older
+    // outstanding requests after a follow switch or the final request.
+    if (!cg.demoPlayback) {
+        if (!cg.wstats.pending) {
             return;
         }
+        cg.wstats.pending--;
+        if (cg.wstats.pending) {
+            return;
+        }
+    }
+    if (!strcmp(CG_Argv(1), "0")) {
+        cg.wstats.stats.valid = qfalse;
+        cg.wstats.unavailable = qtrue;
+        return;
+    }
+    for (i = 1; i <= 21; i++) {
+        if (!CG_Q3AStatsNumber(i, INT_MIN, i == 11 || i == 12 ? 4294967295LL : INT_MAX, &fields[i])) {
+            return;
+        }
+    }
+    if (CG_Q3AWeaponQuads(&stats, 22) < 0) {
+        return;
+    }
+    stats.kills = (int)fields[4];
+    stats.deaths = (int)fields[5];
+    stats.damageGiven = (int)fields[9];
+    stats.damageReceived = (int)fields[10];
+    // OSP packs armor/health above wins/losses. Freeze uses the health bits differently.
+    stats.armorTaken = (unsigned int)fields[11] >> 16;
+    stats.healthTaken = cgs.q3aFreeze ? 0 : (unsigned int)fields[12] >> 16;
+    stats.megaHealth = (int)fields[18];
+    stats.greenArmor = (int)fields[19];
+    stats.redArmor = (int)fields[20];
+    stats.yellowArmor = (int)fields[21];
+    stats.valid = qtrue;
+    cg.wstats.suicides = (int)fields[6];
+    cg.wstats.stats = stats;
+    cg.wstats.unavailable = qfalse;
+}
+
+void CG_Q3AUpdateWStats(void) {
+    const playerState_t* ps = &cg.snap->ps;
+    const qboolean final = cg.intermissionStarted || ps->pm_type == PM_INTERMISSION;
+    int target = ps->clientNum;
+    qboolean changed;
+    int elapsed;
+
+    if (final && cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR) {
+        target = cg.clientNum;
+    }
+    if (target < 0 || target >= MAX_CLIENTS) {
+        return;
+    }
+    if (final && !cg.wstats.final) {
+        cg.wstats.final = qtrue;
+        if (cg_wstatsAuto.integer && cgs.q3aPhysics.osp &&
+            !(cgs.gametype == GT_CA && cgs.clientinfo[target].team == TEAM_SPECTATOR)) {
+            cg.showWStats = qtrue;
+        }
+    } else if (final && cg.wstats.finalSent) {
+        return;
+    }
+    if (!cg.showWStats || (!final && ps->pm_type == PM_SPECTATOR && !(ps->pm_flags & PMF_FOLLOW))) {
+        cg.wstats.tracking = qfalse;
+        return;
+    }
+    changed = !cg.wstats.tracking || target != cg.wstats.target;
+    if (target != cg.wstats.target && !cg.demoPlayback) {
+        cg.wstats.stats.valid = qfalse;
+        cg.wstats.unavailable = qfalse;
+    }
+    cg.wstats.target = target;
+    if (cg.demoPlayback || !cgs.q3aPhysics.osp) {
+        return;
+    }
+    elapsed = cg.time - cg.wstats.lastSend;
+    if (!final && !changed && (elapsed < 1500 || (target == cg.clientNum && ps->pm_type == PM_DEAD))) {
+        return;
+    }
+    if (!final) {
+        if (!cg.wstats.refillTime) {
+            cg.wstats.tokens = 5;
+        } else {
+            cg.wstats.tokens += (cg.time - cg.wstats.refillTime) / 300.0f;
+        }
+        cg.wstats.refillTime = cg.time;
+        if (changed && (target != cg.clientNum || !cgs.q3aFrozenClients[cg.clientNum])) {
+            cg.wstats.tokens++;
+        }
+        if (cg.wstats.tokens > 5) {
+            cg.wstats.tokens = 5;
+        }
+        if (cg.wstats.tokens < 1) {
+            return;
+        }
+        cg.wstats.tokens--;
+    }
+    if (elapsed >= 1500 || elapsed < 0) {
+        cg.wstats.pending = 0;
+    }
+    cg.wstats.finalSent = final;
+    cg.wstats.pending++;
+    cg.wstats.tracking = qtrue;
+    cg.wstats.lastSend = cg.time;
+    trap_SendClientCommand("getstatsinfo");
+}
+
+static void CG_ParseQ3AXStats(void) {
+    q3aScoreStats_t stats = {0};
+    int i, client, arg = 1;
+    long long value;
+    int* totals[] = {&stats.armorTaken, &stats.healthTaken,
+                     &stats.damageGiven, &stats.damageReceived, &stats.megaHealth,
+                     &stats.greenArmor, &stats.redArmor, &stats.yellowArmor};
+
+    if (!CG_Q3AStatsNumber(arg++, 0, MAX_CLIENTS - 1, &value)) {
+        return;
+    }
+    client = (int)value;
+    if (!cgs.clientinfo[client].infoValid) {
+        return;
+    }
+    arg = CG_Q3AWeaponQuads(&stats, arg);
+    if (arg < 0) {
+        return;
     }
     for (i = 0; i < ARRAY_LEN(totals); i++) {
-        if (!CG_Q3AStatsNumber(arg++, 0, INT_MAX, &value)) {
+        // Keep accepting signed armor and health totals from OSP.
+        if (!CG_Q3AStatsNumber(arg++, i < 2 ? INT_MIN : 0, INT_MAX, &value)) {
             return;
         }
         *totals[i] = (int)value;
@@ -2052,6 +2178,8 @@ static void CG_MapRestart(void) {
     cgs.q3aStatsDeadline = cgs.q3aStatsNextRequest = cgs.q3aStatsTimeouts = 0;
     cgs.q3aFinalStatsRequested = cgs.q3aFinalScoreRequested = qfalse;
     memset(cgs.q3aScoreStats, 0, sizeof(cgs.q3aScoreStats));
+    memset(&cg.wstats, 0, sizeof(cg.wstats));
+    cg.showWStats = qfalse;
     memset(cg.q3mskOverbounceTimes, 0, sizeof(cg.q3mskOverbounceTimes));
 #endif
     if (cg_showmiss.integer) {
@@ -2362,6 +2490,10 @@ static void CG_ServerCommand(void) {
 #ifdef CGAME_Q3A
     // uvinfo also requests the OSP multiview state. QLA has no multiview yet.
     if (cgs.q3aOspUserInfo && (!strcmp(cmd, "viewlist") || !strcmp(cmd, "viewactive"))) {
+        return;
+    }
+    if (!strcmp(cmd, "statsinfo")) {
+        CG_ParseQ3AStatsInfo();
         return;
     }
     if (!strcmp(cmd, "xstats1")) {
