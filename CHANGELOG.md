@@ -2,7 +2,7 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
-## Unreleased
+## 0.0.1-alpha-12 (2026-12-21)
 
 - On Quake III Arena servers running OSP, hold `+wstats` to see weapon accuracy, kills, deaths, damage and pickups for yourself or the player you follow. Choose one of four positions under **HUD → Quake III Arena → Weapon Stats Position** (`cg_statsPosition 1–4`). The panel opens automatically at match end unless you set `cg_wstatsAuto 0`.
 - Q3A teammate health and armor now use the latest team overlay data. When those values are unavailable, player markers remain visible without stale health bars. Servers that omit starting health now default to 100 for the HUD.
