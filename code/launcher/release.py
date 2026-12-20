@@ -84,18 +84,20 @@ def prepare(source, out, version, serial, repo, previous=None):
     revision = os.getenv("GITHUB_SHA") or f"v{version}"
     artwork = f"https://raw.githubusercontent.com/{repo}/{revision}/docs/release"
 
+    launcher_download = "https://github.com/diwoq/QLA-Launcher/releases/latest/download/"
+
     def button(image, label, name, width):
         external = image.startswith("launcher")
         if (not external and not (out/name).is_file()) or not (Path(__file__).resolve().parents[2]/"docs/release"/image).is_file():
             raise ValueError(f"Missing download or artwork for {name}")
-        download = "https://github.com/diwoq/QLA-Launcher/releases/latest/download/" if external else prefix
+        download = launcher_download if external else prefix
         return (f'<a href="{download}{name}">'
                 f'<img src="{artwork}/{image}" width="{width}" alt="{label}"></a>')
 
     notes = ['<p align="center">',
-             button("launcher.svg", "Download Quake Live Arena Launcher · Windows x64 ZIP", "qla-launcher-win64.zip", 300),
-             button("launcher-linux-x64.svg", "QLA Launcher · Linux x64", "qla-launcher-linux-x64.tar.gz", 300),
-             button("launcher-linux-arm64.svg", "QLA Launcher · Linux ARM64", "qla-launcher-linux-arm64.tar.gz", 300),
+             button("launcher-windows.svg", "QLA Launcher · Windows x64", "qla-launcher-win64.zip", 187)
+             + button("launcher-linux.svg", "QLA Launcher · Linux x64", "qla-launcher-linux-x64.tar.gz", 187),
+             f'<br><a href="{launcher_download}qla-launcher-linux-arm64.tar.gz">Linux ARM64</a>',
              '</p>', '', '## Manual downloads', '', '<table>']
     for system, title, ext in [("windows","Windows","zip"), ("linux","Linux","tar.gz"), ("macos","macOS","zip")]:
         buttons = [button(f"{arch}.svg", f"{title} {label} · {ext}", f"qla-{system}-{arch}.{ext}", 94)

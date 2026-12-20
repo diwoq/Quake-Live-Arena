@@ -25,9 +25,8 @@
 <h2 align="center">Downloads</h2>
 
 <p align="center">
-  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher.svg" width="300" alt="Download Quake Live Arena Launcher for Windows x64, ZIP"></a>
-  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-x64.tar.gz"><img src="docs/release/launcher-linux-x64.svg" width="300" alt="QLA Launcher · Linux x64"></a>
-  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-arm64.tar.gz"><img src="docs/release/launcher-linux-arm64.svg" width="300" alt="QLA Launcher · Linux ARM64"></a>
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher-windows.svg" width="187" alt="QLA Launcher · Windows x64"></a><a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-x64.tar.gz"><img src="docs/release/launcher-linux.svg" width="187" alt="QLA Launcher · Linux x64"></a>
+  <br><a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-arm64.tar.gz">Linux ARM64</a>
 </p>
 
 <h3 align="center">Manual installation</h3>
