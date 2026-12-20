@@ -456,6 +456,8 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_SOUND, "3D Sound (HRTF)", "s_hrtf", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "3D sound for headphones: places sounds in front of you, behind, above and below. Works with any headphones (in-ear, over-ear, open-back). Turn it off for speakers, a soundbar or a home cinema. While it's on, turn off your headset's own virtual surround (7.1).", 1},
     {ST_TAB_SOUND, "End Game Buzzer", "cg_buzzersound", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play the buzzer sound at the end of the match.", 1},
     {ST_TAB_SOUND, "Voice Chat Indicator", "cg_voicechatindicator", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_voicechatindicator, 3, "Show who is talking on voice chat, on the right or the left of the screen.", 1},
+    {ST_TAB_SOUND, "Quake III Arena", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1, ST_ONLY_Q3A},
+    {ST_TAB_SOUND, "Freeze Sound Fix", "cg_freezeSoundFix", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Replace the Tank Jr. jump sound used for thawing on some Freeze Tag servers with a dedicated thaw sound.", 0, ST_ONLY_Q3A},
     {ST_TAB_SPECTATING, "Spectating", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1},
     {ST_TAB_SPECTATING, "Keep Spectating", "cg_keepSpec", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Skip the join menu when you stay a spectator across map changes.", 0},
     {ST_TAB_SPECTATING, "Overhead Names", "cg_specnames", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_specnames, 3, "Toggle the display of players' names drawn over their heads while free float spectating.", 0},
