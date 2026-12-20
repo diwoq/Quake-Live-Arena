@@ -95,9 +95,11 @@ def prepare(source, out, version, serial, repo, previous=None):
                 f'<img src="{artwork}/{image}" width="{width}" alt="{label}"></a>')
 
     notes = ['<p align="center">',
-             button("launcher-windows.svg", "QLA Launcher · Windows x64", "qla-launcher-win64.zip", 187)
-             + button("launcher-linux.svg", "QLA Launcher · Linux x64", "qla-launcher-linux-x64.tar.gz", 187),
-             f'<br><a href="{launcher_download}qla-launcher-linux-arm64.tar.gz">Linux ARM64</a>',
+             button("launcher-windows-x64-card.svg", "QLA Launcher · Windows x64", "qla-launcher-win64.zip", 240)
+             + button("launcher-linux-x64-card.svg", "QLA Launcher · Linux x64", "qla-launcher-linux-x64.tar.gz", 240)
+             + "<br>",
+             button("launcher-windows-arm64-card.svg", "QLA Launcher · Windows ARM64", "qla-launcher-win-arm64.zip", 240)
+             + button("launcher-linux-arm64-card.svg", "QLA Launcher · Linux ARM64", "qla-launcher-linux-arm64.tar.gz", 240),
              '</p>', '', '## Manual downloads', '', '<table>']
     for system, title, ext in [("windows","Windows","zip"), ("linux","Linux","tar.gz"), ("macos","macOS","zip")]:
         buttons = [button(f"{arch}.svg", f"{title} {label} · {ext}", f"qla-{system}-{arch}.{ext}", 94)

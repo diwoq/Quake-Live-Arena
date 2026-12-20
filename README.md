@@ -2,62 +2,48 @@
   <strong>Alpha</strong> · <strong>English</strong> / <a href="README.ru.md">Русский</a>
 </p>
 
-<p align="center">
-  <img src="docs/qla.png" width="112" alt="">
-</p>
+<p align="center"><img src="docs/qla.png" width="88" alt=""></p>
 
-<h1 align="center">Quake Live Arena</h1>
+<h1 align="center">QLA</h1>
 
 <p align="center">
   Connect to Quake III Arena servers from Quake Live with the interface and settings you already use.
 </p>
 
-<p align="center">
-  Quake Live Arena is based on <a href="https://github.com/foressssst/ioquakezero">Quake Zero</a>.<br>
-  Support for game modes and features varies by server.
-</p>
+<h3 align="center">Download the launcher</h3>
 
 <p align="center">
-  <strong>This is an unofficial, non-commercial fan project.</strong><br>
-  The project is not affiliated with Bethesda Softworks or id Software.
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher-windows-x64-card.svg" width="240" alt="QLA Launcher · Windows x64"></a><a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-x64.tar.gz"><img src="docs/release/launcher-linux-x64-card.svg" width="240" alt="QLA Launcher · Linux x64"></a><br>
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win-arm64.zip"><img src="docs/release/launcher-windows-arm64-card.svg" width="240" alt="QLA Launcher · Windows ARM64"></a><a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-arm64.tar.gz"><img src="docs/release/launcher-linux-arm64-card.svg" width="240" alt="QLA Launcher · Linux ARM64"></a>
 </p>
 
-<h2 align="center">Downloads</h2>
+<p align="center">Choose x64 for most Intel and AMD computers.</p>
 
-<p align="center">
-  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher-windows.svg" width="187" alt="QLA Launcher · Windows x64"></a><a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-x64.tar.gz"><img src="docs/release/launcher-linux.svg" width="187" alt="QLA Launcher · Linux x64"></a>
-  <br><a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-arm64.tar.gz">Linux ARM64</a>
-</p>
+You need legally acquired copies of both games. Game assets are not included.
 
-<h3 align="center">Manual installation</h3>
+## First launch
 
-<div align="center">
-<table align="center">
-<tr><th align="center">Windows</th><td align="center"><a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-windows-x64.zip"><img src="docs/release/x64.svg" width="94" alt="Windows x64 · zip"></a> &nbsp; <a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-windows-arm64.zip"><img src="docs/release/arm64.svg" width="94" alt="Windows arm64 · zip"></a></td></tr>
-<tr><th align="center">Linux</th><td align="center"><a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-linux-x64.tar.gz"><img src="docs/release/x64.svg" width="94" alt="Linux x64 · tar.gz"></a> &nbsp; <a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-linux-arm64.tar.gz"><img src="docs/release/arm64.svg" width="94" alt="Linux arm64 · tar.gz"></a></td></tr>
-<tr><th align="center">macOS</th><td align="center"><a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-macos-x64.zip"><img src="docs/release/x64.svg" width="94" alt="macOS x64 · zip"></a> &nbsp; <a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-macos-arm64.zip"><img src="docs/release/arm64.svg" width="94" alt="macOS arm64 · zip"></a></td></tr>
-</table>
-</div>
+1. Extract the archive. Run `qla-launcher.exe` on Windows or `./qla-launcher` on Linux without sudo.
+2. Confirm your Quake Live folder and click **Install**.
+3. Click **Play**. The launcher checks for updates on subsequent launches.
 
-<p align="center">
-  <a href="docs/Documentation.md#installation">Manual installation guide</a>
-</p>
+### Manual installation and macOS
 
-<p align="center">
-  You need legally acquired copies of both games. Game assets are not included.
-</p>
+| System | x64 | ARM64 |
+|---|---|---|
+| Windows | [Windows x64](https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-windows-x64.zip) | [Windows ARM64](https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-windows-arm64.zip) |
+| Linux | [Linux x64](https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-linux-x64.tar.gz) | [Linux ARM64](https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-linux-arm64.tar.gz) |
+| macOS | [macOS x64](https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-macos-x64.zip) | [macOS ARM64](https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-macos-arm64.zip) |
 
-<h2 align="center">Run the launcher</h2>
+<a href="docs/Documentation.md#installation">Manual installation guide</a>
 
-<p align="center">
-  1. On Windows extract the ZIP and run <code>qla-launcher.exe</code>. On Linux extract the tar.gz and run <code>./qla-launcher</code> without sudo.<br>
-  2. Confirm the path to your Quake Live folder.<br>
-  3. Click <strong>Install</strong>.
-</p>
-
-<hr>
+---
 
 <p align="center">
   <a href="docs/Documentation.md">Documentation</a> · <a href="https://github.com/diwoq/Quake-Live-Arena/releases">All releases</a> · <a href="docs/Development.md">Development</a><br>
   <a href="docs/Development.md#compatibility">Compatibility</a> · <a href="docs/Development.md#roadmap">Roadmap</a> · <a href="https://github.com/diwoq/Quake-Live-Arena/issues">Report a bug</a> · <a href="COPYING.txt">GPL-2.0</a>
 </p>
+
+Quake Live Arena is based on <a href="https://github.com/foressssst/ioquakezero">Quake Zero</a>. Support for game modes and features varies by server.
+
+<strong>This is an unofficial, non-commercial fan project.</strong> The project is not affiliated with Bethesda Softworks or id Software.
