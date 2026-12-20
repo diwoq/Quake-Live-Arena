@@ -1,3 +1,0 @@
-#include "../sys/win_resource.h"
-
-IDI_ICON1 ICON "qla.ico"

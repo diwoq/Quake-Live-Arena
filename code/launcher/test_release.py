@@ -41,8 +41,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert notes.count("<img ") == 7 and notes.count("<tr>") == 3
     assert notes.index("launcher.svg") < notes.index("Manual downloads") < notes.index("<details>")
     assert notes.index("</details>") < notes.index("SHA256SUMS.txt")
+    assert "https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip" in notes
     for asset in out.iterdir():
-        if asset.name != "manifest.json":
+        if asset.name != "manifest.json" and not asset.name.startswith("qla-launcher-"):
             assert f"/releases/download/v1/{asset.name}" in notes, asset.name
     checks = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
                      for p in sorted(out.iterdir(),key=lambda p:p.name))

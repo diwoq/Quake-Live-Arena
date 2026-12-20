@@ -117,12 +117,21 @@ jobs:
       run: |
         export PKG_CONFIG_PATH="$GITHUB_WORKSPACE/sdl3-local/lib/pkgconfig"
         make release -j$(nproc)
+    - name: Fetch the compatibility launcher for legacy clients
+      if: vars.QLA_PUBLIC_KEY != ''
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: diwoq/QLA-Launcher
+        ref: 300b991a0d5e03496a8e393163db9bc70ac79ec4
+        path: bridge
+        persist-credentials: false
+        submodules: recursive
     - name: Build Linux update launcher
       if: vars.QLA_PUBLIC_KEY != ''
       env:
         QLA_PUBLIC_KEY: ${{ vars.QLA_PUBLIC_KEY }}
       run: |
-        cmake -S code/launcher -B build/launcher -DCMAKE_BUILD_TYPE=Release -DQLA_PUBLIC_KEY="$QLA_PUBLIC_KEY"
+        cmake -S bridge/code/launcher -B build/launcher -DCMAKE_BUILD_TYPE=Release -DQLA_PUBLIC_KEY="$QLA_PUBLIC_KEY"
         cmake --build build/launcher --target qla-launcher --parallel 4
         cp build/launcher/qla-launcher "qla-launcher-linux-$BIN_ARCH"
     - name: Package Linux archive
@@ -318,13 +327,22 @@ jobs:
     - name: Package Windows archive
       shell: pwsh
       run: ./code/tools/Build-QLA-Release.ps1 -PackageOnly -Platform ${{ matrix.dir }} -Destination .
+    - name: Fetch the compatibility launcher for legacy clients
+      if: vars.QLA_PUBLIC_KEY != ''
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        repository: diwoq/QLA-Launcher
+        ref: 300b991a0d5e03496a8e393163db9bc70ac79ec4
+        path: bridge
+        persist-credentials: false
+        submodules: recursive
     - name: Package standalone Windows launcher
       if: vars.QLA_PUBLIC_KEY != ''
       shell: pwsh
       env:
         QLA_PUBLIC_KEY: ${{ vars.QLA_PUBLIC_KEY }}
       run: |
-        cmake -S code/launcher -B build/launcher -A ${{ matrix.platform }} "-DQLA_PUBLIC_KEY=$env:QLA_PUBLIC_KEY"
+        cmake -S bridge/code/launcher -B build/launcher -A ${{ matrix.platform }} "-DQLA_PUBLIC_KEY=$env:QLA_PUBLIC_KEY"
         if ($LASTEXITCODE) { exit 1 }
         cmake --build build/launcher --target qla-launcher --config Release --parallel 4
         if ($LASTEXITCODE) { exit 1 }
@@ -393,7 +411,7 @@ jobs:
           exit 1
         fi
         options=()
-        if [[ "$RESOURCES_ONLY" == "$VERSION" ]]; then
+        if [[ "$RESOURCES_ONLY" == "$VERSION" && "$VERSION" != "0.0.1-alpha-10" ]]; then
           python -m pip install 'cryptography>=41'
           gh release download --dir previous -p 'manifest.json*' -p 'qla-windows-*.zip' -p 'qla-linux-*.tar.gz' -p 'qla-launcher-windows-*.exe' -p 'qla-launcher-linux-*'
           options+=(--previous previous)

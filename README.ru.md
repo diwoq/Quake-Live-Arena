@@ -25,7 +25,7 @@
 <h2 align="center">Скачать</h2>
 
 <p align="center">
-  <a href="https://github.com/diwoq/Quake-Live-Arena/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher.svg" width="374" alt="Скачать лаунчер Quake Live Arena для Windows x64, ZIP"></a><br>
+  <a href="https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip"><img src="docs/release/launcher.svg" width="374" alt="Скачать лаунчер Quake Live Arena для Windows x64, ZIP"></a><br>
   Автоматическая установка и обновления для Windows x64
 </p>
 

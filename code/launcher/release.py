@@ -87,7 +87,8 @@ def prepare(source, out, version, serial, repo, previous=None):
     def button(image, label, name, width):
         if not (out/name).is_file() or not (Path(__file__).resolve().parents[2]/"docs/release"/image).is_file():
             raise ValueError(f"Missing download or artwork for {name}")
-        return (f'<a href="{prefix}{name}">'
+        download = "https://github.com/diwoq/QLA-Launcher/releases/latest/download/" if image == "launcher.svg" else prefix
+        return (f'<a href="{download}{name}">'
                 f'<img src="{artwork}/{image}" width="{width}" alt="{label}"></a>')
 
     notes = ['<p align="center">',
@@ -105,7 +106,7 @@ def prepare(source, out, version, serial, repo, previous=None):
         system, arch = target.split("-")
         links = [link(label, parts[name]["asset"]) for name, label in
                  [("engine","Engine"), ("vm","VM"), ("renderers","Renderers"),
-                  ("dependencies","SDL3"), ("launcher","Launcher")]]
+                  ("dependencies","SDL3")]]
         notes.append(f"| {system.title()} | {'x64' if arch=='x86_64' else 'ARM64'} | {' · '.join(links)} |")
     notes += ["", "</details>", "", f"[SHA-256 checksums]({prefix}SHA256SUMS.txt)", ""]
     (out.parent/"release-notes.md").write_text("\n".join(notes), encoding="utf8")
