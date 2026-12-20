@@ -2,6 +2,12 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## Unreleased
+
+- Freeze Tag scoreboards now show each team's total scores and thaws in the header during play and at match end.
+- OSP frozen bodies now use the same teammate and enemy ice colors as Quake Live.
+- Fixed portal camera roll on Quake III Arena servers.
+
 ## 0.0.1-alpha-10 (2026-12-20)
 
 - Added the redesigned QLA Launcher 1.0.0 and refreshed game icons. Existing launchers receive the transition build through the regular game update. Future launcher updates come from [QLA Launcher](https://github.com/diwoq/QLA-Launcher/releases/latest).
