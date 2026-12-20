@@ -2079,12 +2079,37 @@ static void CG_PlayerSplash(centity_t* cent) {
 
 static void Color_UnpackScale(refEntity_t* ent, int packed, int scale);
 
+static void CG_AddFrozenOverlay(const refEntity_t* ent, int viewerTeam, int team, int stageFlags) {
+    refEntity_t ice = *ent;
+    qboolean teammate = (viewerTeam == TEAM_RED || viewerTeam == TEAM_BLUE) && viewerTeam == team;
+    unsigned int color = teammate ? cg_teamFrozenColor.integer : cg_enemyFrozenColor.integer;
+    qhandle_t tintedShader;
+
+    if (stageFlags & 2) {
+        ice.customShader = cgs.media.iceShardShader1;
+        tintedShader = cgs.media.tintedIceShardShader1;
+    } else if (stageFlags & 1) {
+        ice.customShader = cgs.media.iceShardShader2;
+        tintedShader = cgs.media.tintedIceShardShader2;
+    } else {
+        ice.customShader = cgs.media.iceShardShader3;
+        tintedShader = cgs.media.tintedIceShardShader3;
+    }
+
+    if (color != 0xFFFFFFFFu && tintedShader) {
+        ice.customShader = tintedShader;
+        Color_UnpackScale(&ice, color, 1);
+    }
+    trap_R_AddRefEntityToScene(&ice);
+}
+
 void CG_AddRefEntityWithPowerups(refEntity_t* ent, entityState_t* state, int team) {
 #ifdef CGAME_Q3A
-    if (CG_Q3AFrozenBodyOwner(state) >= 0) {
+    int owner = CG_Q3AFrozenBodyOwner(state);
+    if (owner >= 0) {
         trap_R_AddRefEntityToScene(ent);
-        ent->customShader = cgs.media.iceShardShader3;
-        trap_R_AddRefEntityToScene(ent);
+        // OSP uses the suit bit for ice and has no QL thaw stages.
+        CG_AddFrozenOverlay(ent, CG_MarkerTeam(&cg.snap->ps), cgs.clientinfo[owner].team, 0);
         return;
     }
 #endif
@@ -2125,28 +2150,7 @@ void CG_AddRefEntityWithPowerups(refEntity_t* ent, entityState_t* state, int tea
     }
 
     if (state->powerups & (1 << PW_FREEZE)) {
-        refEntity_t ice = *ent;
-        int viewerTeam = cgs.clientinfo[cg.predictedPlayerState.clientNum].team;
-        qboolean teammate = (viewerTeam == TEAM_RED || viewerTeam == TEAM_BLUE) && viewerTeam == team;
-        unsigned int color = teammate ? cg_teamFrozenColor.integer : cg_enemyFrozenColor.integer;
-        qhandle_t tintedShader;
-
-        if (state->generic1 & 2) {
-            ice.customShader = cgs.media.iceShardShader1;
-            tintedShader = cgs.media.tintedIceShardShader1;
-        } else if (state->generic1 & 1) {
-            ice.customShader = cgs.media.iceShardShader2;
-            tintedShader = cgs.media.tintedIceShardShader2;
-        } else {
-            ice.customShader = cgs.media.iceShardShader3;
-            tintedShader = cgs.media.tintedIceShardShader3;
-        }
-
-        if (color != 0xFFFFFFFFu && tintedShader) {
-            ice.customShader = tintedShader;
-            Color_UnpackScale(&ice, color, 1);
-        }
-        trap_R_AddRefEntityToScene(&ice);
+        CG_AddFrozenOverlay(ent, cgs.clientinfo[cg.predictedPlayerState.clientNum].team, team, state->generic1);
     }
 }
 
