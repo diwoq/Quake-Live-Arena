@@ -1048,7 +1048,7 @@ static void CG_ParseQ3ATeamScores(void) {
 }
 
 static qboolean CG_Q3ACanQueryFreezeStatus(void) {
-    return cgs.q3aFreeze && cgs.q3aPhysics.q3msk && cg_freezeGetDstatus.integer &&
+    return cgs.q3aFreeze && cgs.q3aPhysics.q3msk &&
            cg.snap && !cg.demoPlayback && !cg.warmup && !cg.intermissionStarted &&
            cg.snap->ps.pm_type != PM_INTERMISSION;
 }

@@ -2440,7 +2440,6 @@ extern vmCvar_t cg_q3aMaxPackets;
 extern vmCvar_t cg_q3aTimeNudge;
 extern vmCvar_t cg_statsPosition, cg_wstatsAuto;
 void CG_Q3AUpdateWStats(void);
-extern vmCvar_t cg_freezeGetDstatus;
 extern vmCvar_t cg_smoothClients;
 void CG_Q3ARequestFreezeStatus(void);
 void CG_Q3ARequestScoreStats(void);
