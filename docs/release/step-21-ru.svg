@@ -1,3 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="22" viewBox="0 0 760 22" role="img">
-  <text x="0" y="16" font-family="Segoe UI, Arial, sans-serif" font-size="14" fill="#9198a1">2.1 При необходимости нажмите Import Q3A packs и выберите папку с установленной Quake III Arena.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="424" height="46" viewBox="0 0 424 46" role="img">
+  <style>
+    text { fill: #59636e }
+    @media (prefers-color-scheme: dark) { text { fill: #9198a1 } }
+  </style>
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="15">
+    <text x="0" y="17" font-family="monospace" font-size="14">2.1</text>
+    <text x="34" y="17">При необходимости нажмите <tspan font-weight="600">Import Q3A packs</tspan></text>
+    <text x="34" y="39">и выберите папку с установленной Quake III Arena.</text>
+  </g>
 </svg>
