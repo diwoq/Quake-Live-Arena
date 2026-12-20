@@ -139,11 +139,10 @@ static int CG_Q3AObituaryTeam(int clientNum) {
     if (ci->team == TEAM_RED || ci->team == TEAM_BLUE) {
         return ci->team;
     }
-    if (ci->q3aLastPlayTeam == TEAM_RED || ci->q3aLastPlayTeam == TEAM_BLUE) {
-        return ci->q3aLastPlayTeam;
-    }
-    if (ci->q3aSessionTeam == TEAM_RED || ci->q3aSessionTeam == TEAM_BLUE) {
-        return ci->q3aSessionTeam;
+    // OSP CA publishes t=spectator after death and keeps the side in rt.
+    if (cgs.gametype == GT_CA &&
+        (ci->q3aRealTeam == TEAM_RED || ci->q3aRealTeam == TEAM_BLUE)) {
+        return ci->q3aRealTeam;
     }
     return TEAM_FREE;
 }
