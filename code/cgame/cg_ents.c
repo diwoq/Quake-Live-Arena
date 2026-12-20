@@ -1136,7 +1136,12 @@ static void CG_Portal(centity_t* cent) {
     ent.reType = RT_PORTALSURFACE;
     ent.oldframe = s1->powerups;
     ent.frame = s1->frame;
+#ifdef CGAME_Q3A
+    // Quake III encodes portal roll as a fraction of a turn in clientNum.
+    ent.skinNum = s1->clientNum * 360 / 256;
+#else
     ent.skinNum = (int)s1->angles2[ROLL];
+#endif
 
     trap_R_AddRefEntityToScene(&ent);
 }
