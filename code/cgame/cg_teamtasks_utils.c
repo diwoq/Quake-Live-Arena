@@ -331,6 +331,27 @@ void CG_TeamTaskFilterSaveFile(const char* filename)
 	trap_FS_FCloseFile(filterFileHandle);
 }
 
+static qboolean CG_TaskOwnLiveState(const playerState_t* ps)
+{
+	return ps->clientNum == cg.clientNum && ps->pm_type == PM_NORMAL
+	       && !(ps->pm_flags & PMF_FOLLOW) && ps->stats[STAT_HEALTH] > 0
+	       && ps->persistant[PERS_TEAM] != TEAM_SPECTATOR;
+}
+
+void CG_UpdateDeathTaskPosition(const playerState_t* previous)
+{
+	const playerState_t* ps = &cg.snap->ps;
+	cgs_teamMarkers_t* tm = &cg.teamMarkers;
+
+	if (cgs.gametype < GT_TEAM)
+		return;
+	if (CG_TaskOwnLiveState(ps) && !CG_TaskOwnLiveState(previous))
+	{
+		tm->deathPositionValid = qfalse;
+		tm->pendingDeathTask = 0;
+	}
+}
+
 /*
 =================
 CG_HandlePlayerDeathTeamTask
@@ -343,7 +364,15 @@ void CG_HandlePlayerDeathTeamTask(int target, const vec3_t origin, qboolean isUn
 {
 	vec3_t position;
 
-	if (target != cg.clientNum || cgs.gametype < GT_TEAM || isUnfreezeEvent)
+	if (target != cg.clientNum || cgs.gametype < GT_TEAM)
+		return;
+	cg.teamMarkers.pendingDeathTask = 0;
+	if (isUnfreezeEvent)
+	{
+		cg.teamMarkers.deathPositionValid = qfalse;
+		return;
+	}
+	if (cg.intermissionStarted)
 		return;
 
 	/* The camera may already be following a teammate when the obituary arrives. */
@@ -646,7 +675,7 @@ qboolean CG_TeamTaskShouldUseDeadHereWarn(void)
 	/* Follow snapshots describe the viewed player, including their health. */
 	return !CG_IS_LOCAL_CLIENT_ON_SCREEN() || CG_IS_LOCAL_CLIENT_SPECTATOR()
 	       || (cg.snap->ps.pm_flags & PMF_FOLLOW) || cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR
-	       || CG_IsClientFreeFloat() || cg.predictedPlayerState.pm_type == PM_SPECTATOR
+	       || CG_IsClientFreeFloat()
 	       || CG_IS_DEAD() || CG_IS_LOCAL_CLIENT_1STPOS_FROZEN()
 	       || (cgs.gametype == GT_CA && local->infoValid && !CG_Q3ACAAlive(local))
 	       || CG_GetDeadInFreeze(cg.clientNum);

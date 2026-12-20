@@ -36,6 +36,16 @@ static void CG_ResetEntity(centity_t* cent) {
     }
 }
 
+#ifdef CGAME_Q3A
+// Index only bodies in the current snapshot, including those outside the view.
+static void CG_CacheFrozenBody(centity_t* cent) {
+    int owner = CG_Q3AFrozenBodyOwner(&cent->currentState);
+    if (owner >= 0) {
+        cg.frozenBodies[owner] = cent;
+    }
+}
+#endif
+
 static void CG_TransitionEntity(centity_t* cent) {
     int i;
 
@@ -55,6 +65,11 @@ static void CG_TransitionEntity(centity_t* cent) {
 
     cent->currentState = cent->nextState;
     cent->currentValid = qtrue;
+#ifdef CGAME_Q3A
+    if (cgs.q3aFreeze) {
+        CG_CacheFrozenBody(cent);
+    }
+#endif
 
     if (!cent->interpolate) {
         CG_ResetEntity(cent);
@@ -124,6 +139,9 @@ void CG_SetInitialSnapshot(snapshot_t* snap) {
     entityState_t* state;
 
     cg.snap = snap;
+#ifdef CGAME_Q3A
+    memset(cg.frozenBodies, 0, sizeof(cg.frozenBodies));
+#endif
 
     BG_PlayerStateToEntityState(&snap->ps, &cg_entities[snap->ps.clientNum].currentState, qfalse);
 
@@ -145,6 +163,11 @@ void CG_SetInitialSnapshot(snapshot_t* snap) {
         memcpy(&cent->currentState, state, sizeof(entityState_t));
         cent->interpolate = qfalse;
         cent->currentValid = qtrue;
+#ifdef CGAME_Q3A
+        if (cgs.q3aFreeze) {
+            CG_CacheFrozenBody(cent);
+        }
+#endif
 
         CG_ResetEntity(cent);
 
@@ -176,6 +199,10 @@ static void CG_TransitionSnapshot(void) {
 
     oldFrame = cg.snap;
     cg.snap = cg.nextSnap;
+#ifdef CGAME_Q3A
+    memset(cg.frozenBodies, 0, sizeof(cg.frozenBodies));
+    CG_UpdateDeathTaskPosition(&oldFrame->ps);
+#endif
 
     BG_PlayerStateToEntityState(&cg.snap->ps, &cg_entities[cg.snap->ps.clientNum].currentState, qfalse);
     cg_entities[cg.snap->ps.clientNum].interpolate = qfalse;

@@ -114,6 +114,8 @@ typedef struct cgs_teamMarkers_s {
 
     vec3_t deathPosition;
     qboolean deathPositionValid;
+    int pendingDeathTask;
+    int pendingDeathTime;
     vec3_t allyDeathPosition[MAX_CLIENTS];
     qboolean allyDeathPositionValid[MAX_CLIENTS];
 
@@ -191,6 +193,8 @@ extern vmCvar_t sensitivity;
 extern vmCvar_t m_pitch;
 
 void CG_TeamTaskUpdateFrame(void);
+void CG_UpdateDeathTaskPosition(const playerState_t* previous);
+void CG_FlushPendingDeathTask(void);
 qboolean CG_HasTeamTaskSkull(int clientNum);
 void CG_DrawTeamTaskMarks(void);
 void CG_DrawTeamTaskSentMarks(void);

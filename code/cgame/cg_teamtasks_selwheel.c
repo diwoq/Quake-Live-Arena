@@ -1511,7 +1511,8 @@ void CG_SelwheelMarkStart(void)
 	//  return;
 	// }
 	/* Check if local player is spectator */
-	if (CG_IS_LOCAL_CLIENT_SPECTATOR())
+	if (CG_IS_LOCAL_CLIENT_SPECTATOR() && !cg.teamMarkers.deathPositionValid
+	        && !CG_Q3AFrozenBodyForClient(cg.clientNum))
 	{
 		return;
 	}

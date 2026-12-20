@@ -588,6 +588,7 @@ void CG_TeamTaskUpdateFrame(void)
 
 	tm->teamTaskFlags = cg_teamTask.integer;
 	tm->teamTaskEnabled = cg_teamTask.integer != 0 && !CG_Q3AUnfreezeGamename();
+	CG_FlushPendingDeathTask();
 	tm->drawTeamTasks = tm->teamTaskEnabled && cgs.gametype >= GT_TEAM && !CG_IS_LOCAL_CLIENT_SPECTATOR();
 	Vector4Set(cgs.beRedTeamColor, 1.0f, 0.0f, 0.0f, 1.0f);
 	Vector4Set(cgs.beBlueTeamColor, 0.0f, 0.0f, 1.0f, 1.0f);

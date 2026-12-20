@@ -883,6 +883,10 @@ static qboolean CG_BuildClientInfo(int clientNum, const char* configstring, clie
     newInfo.team = CG_ValidTeam(newInfo.team);
 #ifdef CGAME_Q3A
     Q_strncpyz(newInfo.originalHeadModel, Info_ValueForKey(configstring, "hmodel"), sizeof(newInfo.originalHeadModel));
+    // Server capability survives a temporary spectator config without tt.
+    if (clientNum == cg.clientNum && strstr(configstring, "\\tt\\")) {
+        cg.teamMarkers.supportedServer = qtrue;
+    }
     newInfo.q3aTeamTaskPacked = atoi(Info_ValueForKey(configstring, "tt"));
     if (newInfo.q3aTeamTaskPacked >= 0 && newInfo.q3aTeamTaskPacked <= 7) {
         newInfo.teamTask = newInfo.q3aTeamTaskPacked;
@@ -1018,16 +1022,14 @@ void CG_NewClientInfo(int clientNum) {
 #ifdef CGAME_Q3A
     /* tt is not in tinfo. Replacing clientinfo here zeroes health and the overlay draws dead.
        Same early-out as OSP: a valid player whose only change is tt keeps the old record. */
-    if (ci->infoValid && newInfo.q3aTeamTaskPacked != ci->q3aTeamTaskPacked) {
+    if (ci->infoValid && newInfo.team == ci->team && newInfo.q3aSessionTeam == ci->q3aSessionTeam &&
+        newInfo.q3aTeamTaskPacked != ci->q3aTeamTaskPacked) {
         ci->teamTask = newInfo.teamTask;
         ci->q3aTeamTaskPacked = newInfo.q3aTeamTaskPacked;
         Q_strncpyz(ci->originalHeadModel, newInfo.originalHeadModel, sizeof(ci->originalHeadModel));
         Q_strncpyz(ci->name, newInfo.name, sizeof(ci->name));
         ci->team = newInfo.team;
         CG_Q3AReceiveTeamTask(clientNum, newInfo.q3aTeamTaskPacked);
-        if (clientNum == cg.clientNum) {
-            cg.teamMarkers.supportedServer = strstr(configstring, "\\tt\\") != NULL;
-        }
         return;
     }
 #endif
@@ -1054,9 +1056,6 @@ void CG_NewClientInfo(int clientNum) {
         ci->team = newInfo.team;
         ci->infoValid = qtrue;
         CG_Q3AReceiveTeamTask(clientNum, newInfo.q3aTeamTaskPacked);
-    }
-    if (clientNum == cg.clientNum) {
-        cg.teamMarkers.supportedServer = strstr(configstring, "\\tt\\") != NULL;
     }
 #endif
     *ci = newInfo;

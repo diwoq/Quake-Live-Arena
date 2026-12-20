@@ -361,19 +361,15 @@ void CG_HudBorderMarker(vec3_t origin, vec4_t color, float radius, qhandle_t sha
 }
 centity_t* CG_Q3AFrozenBodyForClient(int clientNum)
 {
-	int i;
+	centity_t* body;
 
 	if (!cgs.q3aFreeze || clientNum < 0 || clientNum >= MAX_CLIENTS)
 		return NULL;
-	for (i = MAX_CLIENTS; i < MAX_GENTITIES; i++)
-	{
-		centity_t* cent;
 
-		cent = &cg_entities[i];
-		if (cent->currentValid && CG_Q3AFrozenBodyOwner(&cent->currentState) == clientNum)
-			return cent;
-	}
-	return NULL;
+	body = cg.frozenBodies[clientNum];
+	if (!body || !body->currentValid || CG_Q3AFrozenBodyOwner(&body->currentState) != clientNum)
+		return NULL;
+	return body;
 }
 
 void CG_DrawRotatedPic(float x, float y, float w, float h, qhandle_t shader, float angle, const vec4_t color)
@@ -950,6 +946,42 @@ void CG_UnMuteTasks_f(void)
 	}
 }
 
+/* Check all limits before spending any token. In particular PLAYERDEAD can
+ * occupy the fast slot just before a manual tHere or tWarn. */
+static qboolean CG_TakeTaskSlot(int type)
+{
+	cgs_teamMarkers_t* tm = &cg.teamMarkers;
+	tokenBucket_t* cooldown = NULL;
+	int wait;
+
+	if (type == OSPTASK_HERE_ALIVE || type == OSPTASK_HERE_FLAG || type == OSPTASK_HERE_DEAD)
+		cooldown = &tm->sendCommandBucketHere;
+	else if (type == OSPTASK_WARN_DEAD)
+		cooldown = &tm->sendCommandBucketWarn;
+
+	if ((cooldown && TokenBucket_TimeToNext(cooldown, cg.time))
+	        || TokenBucket_TimeToNext(&tm->sendCommandBucket, cg.time)
+	        || TokenBucket_TimeToNext(&tm->sendCommandBucketFlood, cg.time))
+		return qfalse;
+
+	wait = TokenBucket_TimeToNext(&tm->sendCommandBucketFast, cg.time);
+	if (wait)
+	{
+		if (type == OSPTASK_HERE_DEAD || type == OSPTASK_WARN_DEAD)
+		{
+			tm->pendingDeathTask = type;
+			tm->pendingDeathTime = cg.time + wait;
+		}
+		return qfalse;
+	}
+	TokenBucket_Consume(&tm->sendCommandBucketFast, cg.time);
+	TokenBucket_Consume(&tm->sendCommandBucket, cg.time);
+	TokenBucket_Consume(&tm->sendCommandBucketFlood, cg.time);
+	if (cooldown)
+		TokenBucket_Consume(cooldown, cg.time);
+	return qtrue;
+}
+
 void CG_SendTeamTaskMark(int toClient, int templateID)
 {
 	int packed;
@@ -986,21 +1018,8 @@ void CG_SendTeamTaskMark(int toClient, int templateID)
 		return;
 	}
 
-	/* Anti-flood check 1: fast limit (not more than once per 150ms) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFast, cg.time))
-	{
-		return; /* anti-flood: too many commands sent in short time */
-	}
-	/* Anti-flood check 2: bucket limit (6 tokens, 800ms refill) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucket, cg.time))
-	{
-		return; /* anti-flood: bucket limit exceeded */
-	}
-	/* Anti-flood check 3: flood protection (16 tokens, 1100ms refill) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFlood, cg.time))
-	{
-		return; /* anti-flood: flood protection activated */
-	}
+	if (!CG_TakeTaskSlot(templateID))
+		return;
 
 	/* Use view direction for positioning (like original) */
 	VectorCopy(cg.refdef.vieworg, start);
@@ -1056,21 +1075,8 @@ void CG_SendTeamTaskMarkOverhead(int toClient, int templateID)
 		return;
 	}
 
-	/* Anti-flood check 1: fast limit (not more than once per 150ms) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFast, cg.time))
-	{
-		return; /* anti-flood: too many commands sent in short time */
-	}
-	/* Anti-flood check 2: bucket limit (6 tokens, 800ms refill) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucket, cg.time))
-	{
-		return; /* anti-flood: bucket limit exceeded */
-	}
-	/* Anti-flood check 3: flood protection (16 tokens, 1100ms refill) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFlood, cg.time))
-	{
-		return; /* anti-flood: flood protection activated */
-	}
+	if (!CG_TakeTaskSlot(templateID))
+		return;
 
 	/* Get local player position and add offset above head */
 	VectorCopy(cg.predictedPlayerState.origin, playerPos);
@@ -1117,23 +1123,10 @@ void CG_SendTeamTaskMarkAtPosition(int toClient, int templateID, vec3_t position
 	{
 		return;
 	}
-	if (CG_IS_LOCAL_CLIENT_SPECTATOR() || (!ignoreDead && CG_TeamTaskShouldUseDeadHereWarn()))
+	if (!ignoreDead && CG_TeamTaskShouldUseDeadHereWarn())
 		return;
-	/* Anti-flood check 1: fast limit (not more than once per 150ms) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFast, cg.time))
-	{
-		return; /* anti-flood: too many commands sent in short time */
-	}
-	/* Anti-flood check 2: bucket limit (6 tokens, 800ms refill) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucket, cg.time))
-	{
-		return; /* anti-flood: bucket limit exceeded */
-	}
-	/* Anti-flood check 3: flood protection (16 tokens, 1100ms refill) */
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketFlood, cg.time))
-	{
-		return; /* anti-flood: flood protection activated */
-	}
+	if (!CG_TakeTaskSlot(templateID))
+		return;
 
 	// x = Quantize(position[0], cg_teamTaskVersion.integer == 1 ? OSPTASK_COORD_MIN : -3000, cg_teamTaskVersion.integer == 1 ? OSPTASK_COORD_MAX : 3000, 7);
 	// y = Quantize(position[1], cg_teamTaskVersion.integer == 1 ? OSPTASK_COORD_MIN : -3000, cg_teamTaskVersion.integer == 1 ? OSPTASK_COORD_MAX : 3000, 7);
@@ -1190,7 +1183,7 @@ void CG_TeamTaskMarkLocation(void)
 
 static void CG_SendDeadTeamTask(int type)
 {
-	centity_t* body;
+	const centity_t* body;
 	vec3_t position;
 
 	if (cg.teamMarkers.deathPositionValid)
@@ -1198,15 +1191,26 @@ static void CG_SendDeadTeamTask(int type)
 		CG_SendTeamTaskMarkAtPosition(0, type, cg.teamMarkers.deathPosition, qtrue);
 		return;
 	}
+
 	body = CG_Q3AFrozenBodyForClient(cg.clientNum);
 	if (!body)
-	{
-		CG_Printf("^3No death position available\n");
 		return;
-	}
 	VectorCopy(body->lerpOrigin, position);
 	position[2] += 24.0f;
 	CG_SendTeamTaskMarkAtPosition(0, type, position, qtrue);
+}
+
+void CG_FlushPendingDeathTask(void)
+{
+	cgs_teamMarkers_t* tm = &cg.teamMarkers;
+	int type = tm->pendingDeathTask;
+
+	if (!type || cg.time < tm->pendingDeathTime)
+		return;
+	tm->pendingDeathTask = 0;
+	if (cg.time - tm->pendingDeathTime <= tm->sendCommandBucketFast.refillTime
+	        && CG_TeamTaskShouldUseDeadHereWarn())
+		CG_SendDeadTeamTask(type);
 }
 
 void CG_TeamTaskMarkHere(void)
@@ -1217,9 +1221,6 @@ void CG_TeamTaskMarkHere(void)
 		CG_PrintOnce("^3There are no teams\n");
 		return;
 	}
-	if (!TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketHere, cg.time))
-		return;
-
 	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
 		CG_SendDeadTeamTask(OSPTASK_HERE_DEAD);
@@ -1240,8 +1241,7 @@ void CG_TeamTaskMarkWarn(void)
 	}
 	if (CG_TeamTaskShouldUseDeadHereWarn())
 	{
-		if (TokenBucket_Consume(&cg.teamMarkers.sendCommandBucketWarn, cg.time))
-			CG_SendDeadTeamTask(OSPTASK_WARN_DEAD);
+		CG_SendDeadTeamTask(OSPTASK_WARN_DEAD);
 		return;
 	}
 	CG_SendTeamTaskMark(0, OSPTASK_WARN_ALIVE);

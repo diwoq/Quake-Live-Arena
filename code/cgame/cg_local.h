@@ -752,6 +752,9 @@ typedef struct {
     qboolean autoActionLive;
     qboolean autoActionEnded;
     centity_t* hookEntities[CG_NET_INDEXES];
+#ifdef CGAME_Q3A
+    centity_t* frozenBodies[MAX_CLIENTS];
+#endif
 
     int followKillerTime;
 
