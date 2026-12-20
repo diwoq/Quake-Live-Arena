@@ -34,7 +34,7 @@
 
 <samp>1.&nbsp;&nbsp;</samp>Скачайте архив и запустите `qla-launcher`.<br>
 <samp>2.&nbsp;&nbsp;</samp>Проверьте путь к папке Quake Live и нажмите **Install**.<br>
-<img src="docs/release/step-21-ru.svg" alt="2.1 При необходимости нажмите Import Q3A packs и выберите папку с установленной Quake III Arena."><br>
+<samp>2.1&nbsp;</samp>*При необходимости нажмите **Import Q3A packs** и выберите папку с установленной Quake III Arena.*<br>
 <samp>3.&nbsp;&nbsp;</samp>Нажмите **Play**.
 
 ---
@@ -45,5 +45,5 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/foressssst/ioquakezero"><img src="docs/release/disclaimer-ru.svg" width="570" alt="Quake Live Arena — неофициальный некоммерческий фанатский проект на базе Quake Zero. Проект не связан с Bethesda Softworks или id Software."></a>
+  <sub>Quake Live Arena — неофициальный некоммерческий фанатский проект на базе <a href="https://github.com/foressssst/ioquakezero">Quake Zero</a>. Проект не связан с Bethesda Softworks или id Software.</sub>
 </p>

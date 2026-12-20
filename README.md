@@ -34,7 +34,7 @@ Quake Live and Quake III Arena are required to play.
 
 <samp>1.&nbsp;&nbsp;</samp>Download the archive and run `qla-launcher`.<br>
 <samp>2.&nbsp;&nbsp;</samp>Confirm the Quake Live folder and click **Install**.<br>
-<img src="docs/release/step-21-en.svg" alt="2.1 If needed, click Import Q3A packs and select your Quake III Arena installation folder."><br>
+<samp>2.1&nbsp;</samp>*If needed, click **Import Q3A packs** and select your Quake III Arena installation folder.*<br>
 <samp>3.&nbsp;&nbsp;</samp>Click **Play**.
 
 ---
@@ -45,5 +45,5 @@ Quake Live and Quake III Arena are required to play.
 </p>
 
 <p align="center">
-  <a href="https://github.com/foressssst/ioquakezero"><img src="docs/release/disclaimer-en.svg" width="570" alt="Quake Live Arena is an unofficial non-commercial fan project based on Quake Zero. The project is not affiliated with Bethesda Softworks or id Software."></a>
+  <sub>Quake Live Arena is an unofficial non-commercial fan project based on <a href="https://github.com/foressssst/ioquakezero">Quake Zero</a>. The project is not affiliated with Bethesda Softworks or id Software.</sub>
 </p>
