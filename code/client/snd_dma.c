@@ -773,58 +773,46 @@ void S_Base_VoiceSamples(int client, int samples, int rate, const short* data, f
     float scale;
     int buffered;
     int count;
-    int num;
     int i;
 
-    for (num = 0; num < MAX_VOICE_CHANNELS; num++) {
-        if (s_voiceChannels[num].client == client) {
-            break;
-        }
-    }
-    if (num == MAX_VOICE_CHANNELS) {
-        for (num = 0; num < MAX_VOICE_CHANNELS; num++) {
-            if (dma.samples * 0.5 <= (double)(s_soundtime - s_voiceChannels[num].end)) {
-                s_voiceChannels[num].client = client;
-                Com_DPrintf("client %d: using voice %d\n", client, num);
-                break;
-            }
-        }
-        if (num == MAX_VOICE_CHANNELS) {
-            Com_DPrintf("client %d silenced: no voices left\n", client);
-            return;
-        }
-    }
-    ch = &s_voiceChannels[num];
+    if (client < 0 || client >= MAX_VOICE_CHANNELS || samples <= 0 || rate <= 0 || dma.speed <= 0)
+        return;
+    ch = &s_voiceChannels[client];
     ch->volume = volume;
 
     if (ch->end <= ch->start) {
         ch->start = (int)((double)s_voiceStep->value * dma.speed) + S_PreStepSamples() + s_soundtime;
         ch->end = ch->start;
-        Com_DPrintf("voice channel %d: start samples at time %d\n", num, ch->start);
+        Com_DPrintf("voice channel %d: start samples at time %d\n", client, ch->start);
     }
 
     buffered = ch->end - ch->start;
     if (buffered > 0) {
-        Com_DPrintf("voice channel %d: %d samples already in buffer\n", num, buffered);
+        Com_DPrintf("voice channel %d: %d samples already in buffer\n", client, buffered);
     }
 
     scale = (float)rate / dma.speed;
     count = (int)(samples / scale);
     if (count > MAX_VOICE_SAMPLES - buffered) {
-        Com_DPrintf("voice channel %d: overflow %d voice samples with room for only %d\n", num, count,
+        Com_DPrintf("voice channel %d: overflow %d voice samples with room for only %d\n", client, count,
                     MAX_VOICE_SAMPLES - buffered);
         count = MAX_VOICE_SAMPLES - buffered;
     }
-    Com_DPrintf("voice channel %d: add %d samples to voice buffer\n", num, count);
+    Com_DPrintf("voice channel %d: add %d samples to voice buffer\n", client, count);
 
     for (i = 0; i < count; i++) {
-        int src = (int)(i * scale);
+        float pos = i * scale;
+        int src = (int)pos;
+        float sample;
 
         if (src >= samples) {
             count = i;
             break;
         }
-        ch->samples[(ch->end + i) & (MAX_VOICE_SAMPLES - 1)] = data[src];
+        sample = data[src];
+        if (src + 1 < samples)
+            sample += (data[src + 1] - data[src]) * (pos - src);
+        ch->samples[(ch->end + i) & (MAX_VOICE_SAMPLES - 1)] = (short)sample;
     }
     ch->end += count;
 }

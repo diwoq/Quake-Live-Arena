@@ -33,6 +33,7 @@ cvar_t* s_musicVolume;
 cvar_t* s_doppler;
 cvar_t* s_announcerVolume;
 cvar_t* s_voiceVolume;
+cvar_t* cl_voipGameVolume;
 cvar_t* s_voiceStep;
 cvar_t* s_muteBackground;
 cvar_t* s_device;
@@ -362,6 +363,9 @@ void S_Init(void) {
     Cvar_CheckRange(s_musicVolume, 0.0f, 2.0f, qfalse);
     s_pvs = Cvar_Get("s_pvs", "0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE);
     Cvar_CheckRange(s_pvs, 0, 1, qtrue);
+    cl_voipGameVolume = Cvar_Get("cl_voipGameVolume", "1", CVAR_ARCHIVE);
+    Cvar_CheckRange(cl_voipGameVolume, 0, 1, qfalse);
+    Cvar_SetDescription(cl_voipGameVolume, "Game and music volume multiplier while receiving voice.");
     s_voiceVolume = Cvar_Get("s_voiceVolume", "1.0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE);
     Cvar_CheckRange(s_voiceVolume, 0.0f, 2.0f, qfalse);
     s_voiceStep = Cvar_Get("s_voiceStep", "0.02", CVAR_ARCHIVE | CVAR_REPLICATE);

@@ -746,7 +746,9 @@ static void CL_ParseVoip(msg_t* msg, qboolean ignoreData) {
 
     (void)flags;
 
-    if (sender < 0 || generation < 0 || sequence < 0 || frames < 0 || packetsize < 0)
+    // Consume the entire payload even if other header fields are invalid.
+    // Otherwise its bytes would be read as the next server command.
+    if (packetsize < 0)
         return;
 
     if (packetsize > (int)sizeof(encoded)) {
@@ -766,47 +768,39 @@ static void CL_ParseVoip(msg_t* msg, qboolean ignoreData) {
     MSG_ReadData(msg, encoded, packetsize);
 
 #ifdef USE_VOIP
-    if (ignoreData || !clc.voipEnabled || !clc.voipCodecInitialized)
+    if (msg->readcount > msg->cursize || ignoreData || !clc.voipEnabled || !clc.voipCodecInitialized)
         return;
-    if (sender >= MAX_CLIENTS)
+    if (sender < 0 || sender >= MAX_CLIENTS || sender == clc.clientNum || generation < 0 ||
+        sequence < 0 || sequence > INT_MAX - VOIP_MAX_PACKET_FRAMES ||
+        frames < 1 || frames > VOIP_MAX_PACKET_FRAMES || !packetsize)
+        return;
+    if (CL_VoicePlayerMuted(sender) || CL_VoipGain(sender) <= 0.0f)
+        return;
+    if (opus_packet_get_nb_samples(encoded, packetsize, 48000) != frames * VOIP_MAX_FRAME_SAMPLES)
         return;
 
+    // Sequence numbers count 20 ms frames. Reserve space for the actual packet.
     seqdiff = sequence - clc.voipIncomingSequence[sender];
-    written = 0;
-
-    if (generation != clc.voipIncomingGeneration[sender]) {
+    if (generation != clc.voipIncomingGeneration[sender] || seqdiff < 0 ||
+        seqdiff > ((int)ARRAY_LEN(decoded) - VOIP_MAX_PACKET_SAMPLES) / VOIP_MAX_FRAME_SAMPLES) {
         opus_decoder_ctl((OpusDecoder*)clc.opusDecoder[sender], OPUS_RESET_STATE);
         clc.voipIncomingGeneration[sender] = (byte)generation;
         seqdiff = 0;
-    } else if (seqdiff < 0 || seqdiff * VOIP_MAX_PACKET_SAMPLES * 2 >= (int)sizeof(decoded)) {
-        opus_decoder_ctl((OpusDecoder*)clc.opusDecoder[sender], OPUS_RESET_STATE);
-        seqdiff = 0;
     }
 
+    written = 0;
     for (i = 0; i < seqdiff; i++) {
-        int numSamples;
-
-        if ((written + VOIP_MAX_PACKET_SAMPLES) * (int)sizeof(short) > (int)sizeof(decoded))
-            break;
-        numSamples = opus_decode((OpusDecoder*)clc.opusDecoder[sender], NULL, 0, decoded + written, VOIP_MAX_PACKET_SAMPLES, 0);
-        if (numSamples <= 0)
-            continue;
-        written += numSamples;
+        int n = opus_decode((OpusDecoder*)clc.opusDecoder[sender], NULL, 0, decoded + written,
+                            VOIP_MAX_FRAME_SAMPLES, 0);
+        if (n > 0)
+            written += n;
     }
+    if (opus_decode((OpusDecoder*)clc.opusDecoder[sender], encoded, packetsize, decoded + written,
+                    frames * VOIP_MAX_FRAME_SAMPLES, 0) != frames * VOIP_MAX_FRAME_SAMPLES)
+        return;
 
-    {
-        int numSamples = opus_decode((OpusDecoder*)clc.opusDecoder[sender], encoded, packetsize, decoded + written,
-                                      (int)(ARRAY_LEN(decoded) - written), 0);
-
-        if (numSamples > 0)
-            written += numSamples;
-    }
-
-    if (written > 0) {
-        S_VoiceSamples(sender, written, 48000, decoded, 1.0f);
-        CL_VoiceTalking(sender, qtrue);
-    }
-
+    S_VoiceSamples(sender, written + frames * VOIP_MAX_FRAME_SAMPLES, 48000, decoded, CL_VoipGain(sender));
+    CL_VoiceTalking(sender, qtrue);
     clc.voipIncomingSequence[sender] = sequence + frames;
 #else
     (void)ignoreData;

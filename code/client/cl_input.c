@@ -1000,26 +1000,8 @@ void CL_WritePacket(void) {
     }
 
 #ifdef USE_VOIP
-    if (q3a && clc.protocol == Q3A_MODERN_PROTOCOL_VERSION && clc.voipOutgoingDataSize > 0) {
-        if (!(clc.voipFlags & VOIP_SPATIAL) &&
-            !Com_IsVoipTarget((uint8_t*)clc.voipTargets, sizeof(clc.voipTargets), -1)) {
-            clc.voipOutgoingDataSize = 0;
-            clc.voipOutgoingDataFrames = 0;
-        } else {
-        MSG_WriteByte(&buf, clc_voipOpus);
-        MSG_WriteByte(&buf, clc.voipOutgoingGeneration);
-        MSG_WriteLong(&buf, clc.voipOutgoingSequence);
-        MSG_WriteByte(&buf, clc.voipOutgoingDataFrames);
-        MSG_WriteData(&buf, clc.voipTargets, sizeof(clc.voipTargets));
-        MSG_WriteByte(&buf, clc.voipFlags);
-        MSG_WriteShort(&buf, clc.voipOutgoingDataSize);
-        MSG_WriteData(&buf, clc.voipOutgoingData, clc.voipOutgoingDataSize);
-
-        clc.voipOutgoingSequence += clc.voipOutgoingDataFrames;
-        clc.voipOutgoingDataSize = 0;
-        clc.voipOutgoingDataFrames = 0;
-        }
-    }
+    if (q3a && clc.protocol == Q3A_MODERN_PROTOCOL_VERSION)
+        CL_WriteVoip(&buf);
 #endif
 
     if (cl_packetdup->integer < 0) {

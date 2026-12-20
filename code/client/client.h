@@ -215,12 +215,15 @@ typedef struct {
     byte voipIncomingGeneration[MAX_CLIENTS];
     int voipIncomingSequence[MAX_CLIENTS];
     void* opusEncoder;
-    int voipOutgoingDataSize;
-    int voipOutgoingDataFrames;
-    int voipOutgoingSequence;
-    byte voipOutgoingGeneration;
-    byte voipOutgoingData[1024];
+    qboolean voipServerOpus;
+    qboolean voipMuteAll;
+    struct {
+        char name[MAX_INFO_STRING];
+        qboolean ignored;
+        float gain;
+    } voipPlayers[MAX_CLIENTS];
     byte voipTargets[(MAX_CLIENTS + 7) / 8];
+    qboolean voipTeam;
     byte voipFlags;
 #endif
 
@@ -492,6 +495,8 @@ void CL_VoiceTalking(int clientNum, qboolean talking);
 #ifdef USE_VOIP
 void CL_VoipSetEnabled(qboolean enable);
 void CL_VoipShutdown(void);
+void CL_WriteVoip(msg_t* msg);
+float CL_VoipGain(int clientNum);
 void CL_VoipResetMap(void);
 #endif
 void CL_MatchReportFrame(void);

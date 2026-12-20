@@ -174,11 +174,10 @@ extern dma_t dma;
 extern portable_samplepair_t s_rawsamples[MAX_RAW_STREAMS][MAX_RAW_SAMPLES];
 extern int s_rawend[MAX_RAW_STREAMS];
 
-#define MAX_VOICE_CHANNELS 5
-#define MAX_VOICE_SAMPLES 16384
+#define MAX_VOICE_CHANNELS MAX_CLIENTS
+#define MAX_VOICE_SAMPLES 65536
 
 typedef struct {
-    int client;
     int start;
     int end;
     short samples[MAX_VOICE_SAMPLES];
@@ -190,6 +189,7 @@ extern voiceChannel_t s_voiceChannels[MAX_VOICE_CHANNELS];
 extern cvar_t* s_volume;
 extern cvar_t* s_musicVolume;
 extern cvar_t* s_voiceVolume;
+extern cvar_t* cl_voipGameVolume;
 extern cvar_t* s_voiceStep;
 extern cvar_t* s_muted;
 extern cvar_t* s_doppler;

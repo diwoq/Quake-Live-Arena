@@ -306,6 +306,83 @@ static void S_PaintChannelFrom16(channel_t* ch, const sfx_t* sc, int count, int 
     S_PaintChannelFrom16_scalar(ch, sc, count, sampleOffset, bufferOffset);
 }
 
+static int S_MixVoiceSample(int game, float volume, int64_t voice) {
+    int64_t mixed = (int64_t)(game * (double)volume) + voice;
+
+    if (mixed > INT_MAX)
+        return INT_MAX;
+    if (mixed < INT_MIN)
+        return INT_MIN;
+    return (int)mixed;
+}
+
+// Apply the envelope to game audio and music before adding received speech.
+static void S_PaintVoice(int end) {
+    static int64_t voice[PAINTBUFFER_SIZE];
+    static int64_t attackStart, releaseStart;
+    static int previousStart;
+    int attack = dma.speed / 10;
+    int release = dma.speed / 2;
+    int count = end - s_paintedtime;
+    int first = end, last = s_paintedtime;
+    int i, slot;
+
+    Com_Memset(voice, 0, count * sizeof(voice[0]));
+    for (slot = 0; slot < MAX_VOICE_CHANNELS; slot++) {
+        voiceChannel_t* vc = &s_voiceChannels[slot];
+        int from, to, gain;
+
+        if (vc->start >= vc->end || vc->start >= end)
+            continue;
+        from = vc->start > s_paintedtime ? vc->start : s_paintedtime;
+        to = vc->end < end ? vc->end : end;
+        // Successive DMA mix windows overlap. Keep the samples we may paint again.
+        vc->start = from;
+        gain = (int)(s_voiceVolume->value * vc->volume * 256.0f);
+        if (from >= to || gain <= 0)
+            continue;
+        if (from < first)
+            first = from;
+        if (vc->end > last)
+            last = vc->end;
+        for (i = from; i < to; i++)
+            voice[i - s_paintedtime] += vc->samples[i & (MAX_VOICE_SAMPLES - 1)] * gain;
+    }
+
+    // Use sample timestamps so repainting a window cannot speed up the envelope.
+    if (s_paintedtime < previousStart)
+        releaseStart = 0;
+    previousStart = s_paintedtime;
+    if (first < last) {
+        if (!releaseStart || first >= releaseStart + release)
+            attackStart = first;
+        else if (first >= releaseStart)
+            attackStart = first - (releaseStart + release - first) * attack / release;
+        if ((int64_t)last + dma.speed * 3 / 10 > releaseStart)
+            releaseStart = (int64_t)last + dma.speed * 3 / 10;
+    } else if (!releaseStart || s_paintedtime >= releaseStart + release) {
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        int time = s_paintedtime + i;
+        float duck, volume;
+
+        if (time < attackStart)
+            continue;
+        if (time < releaseStart)
+            duck = (float)(time - attackStart) / attack;
+        else
+            duck = 1 - (float)(time - releaseStart) / release;
+        if (duck < 0)
+            break;
+        if (duck > 1)
+            duck = 1;
+        volume = 1 - duck * (1 - cl_voipGameVolume->value);
+        paintbuffer[i].left = S_MixVoiceSample(paintbuffer[i].left, volume, voice[i]);
+        paintbuffer[i].right = S_MixVoiceSample(paintbuffer[i].right, volume, voice[i]);
+    }
+}
+
 void S_PaintChannels(int endtime) {
     int i;
     int end;
@@ -332,37 +409,6 @@ void S_PaintChannels(int endtime) {
                     const int s = i & (MAX_RAW_SAMPLES - 1);
                     paintbuffer[i - s_paintedtime].left += rawsamples[s].left;
                     paintbuffer[i - s_paintedtime].right += rawsamples[s].right;
-                }
-            }
-        }
-
-        if (s_voiceVolume->value > 0.0f) {
-            voiceChannel_t* vc = s_voiceChannels;
-
-            for (stream = 0; stream < MAX_VOICE_CHANNELS; stream++, vc++) {
-                const int gain = (int)(s_voiceVolume->value * vc->volume * 256.0);
-                int from;
-                int to;
-
-                if (vc->start >= vc->end) {
-                    continue;
-                }
-                from = (vc->start < s_paintedtime) ? s_paintedtime : vc->start;
-                to = (vc->end > end) ? end : vc->end;
-                if (from < to) {
-                    for (i = from; i < to; i++) {
-                        const int v = vc->samples[i & (MAX_VOICE_SAMPLES - 1)] * gain;
-                        paintbuffer[i - s_paintedtime].left += v;
-                        paintbuffer[i - s_paintedtime].right += v;
-                    }
-                } else {
-                    Com_DPrintf("voice channel %d: no data in the paint window\n", stream);
-                }
-                if (vc->start < s_paintedtime) {
-                    vc->start = s_paintedtime;
-                    if (vc->end <= s_paintedtime) {
-                        Com_DPrintf("voice channel %d: consumed all buffered voice samples\n", stream);
-                    }
                 }
             }
         }
@@ -418,6 +464,7 @@ void S_PaintChannels(int endtime) {
             } while (ltime < end);
         }
 
+        S_PaintVoice(end);
         S_TransferPaintBuffer(end);
         s_paintedtime = end;
     }

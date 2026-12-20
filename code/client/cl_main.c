@@ -128,7 +128,11 @@ static cvar_t* cl_voipCaptureMult;
 static void CL_VoipRecordDown(void);
 static void CL_VoipRecordUp(void);
 static void CL_VoipSendTo_f(void);
-static qboolean voipCapturing;
+static cvar_t* cl_voipReleaseDelay;
+static cvar_t* cl_voipUseVAD;
+static cvar_t* cl_voipVADThreshold;
+static cvar_t* cl_voipVADPreRoll;
+static void CL_Voip_f(void);
 #endif
 
 cvar_t* cl_steamId;
@@ -3065,7 +3069,7 @@ static void CL_Q3AUserinfo(char info[MAX_INFO_STRING]) {
     Info_SetValueForKey(info, "cg_damagePlums", clc.q3aSentDamagePlums ? "1" : "0");
     Info_SetValueForKey(info, "cg_damagePlumsWeapons", va("%d", clc.q3aSentDamagePlumsWeapons));
 #ifdef USE_VOIP
-    if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION && cl_voip->integer)
+    if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION && cl_voip->integer && clc.voipCodecInitialized)
         Info_SetValueForKey(info, "cl_voipProtocol", "opus");
 #endif
     if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION)
@@ -5183,11 +5187,23 @@ void CL_Init(void) {
     Cvar_CheckRange(cl_rate, 8000, 25000, qtrue);
 #ifdef USE_VOIP
     cl_voip = Cvar_Get("cl_voip", "1", CVAR_ARCHIVE);
-    cl_voipSend = Cvar_Get("cl_voipSend", "0", 0);
+    cl_voipSend = Cvar_Get("cl_voipSend", "0", CVAR_PROTECTED);
     cl_voipSendTarget = Cvar_Get("cl_voipSendTarget", "all", CVAR_ARCHIVE);
     Cvar_SetDescription(cl_voipSendTarget,
                         "Who hears you on an ioquake3 server: all, team, spatial, attacker, crosshair, none, or client numbers (0,1,2).");
     cl_voipCaptureMult = Cvar_Get("cl_voipCaptureMult", "1", CVAR_ARCHIVE);
+    cl_voipReleaseDelay = Cvar_Get("cl_voipReleaseDelay", "0.5", CVAR_ARCHIVE);
+    Cvar_CheckRange(cl_voipReleaseDelay, 0, 5, qfalse);
+    Cvar_SetDescription(cl_voipReleaseDelay, "Seconds to send after releasing push-to-talk or falling below the threshold.");
+    cl_voipUseVAD = Cvar_Get("cl_voipUseVAD", "0", CVAR_ARCHIVE | CVAR_PROTECTED);
+    Cvar_CheckRange(cl_voipUseVAD, 0, 1, qtrue);
+    Cvar_SetDescription(cl_voipUseVAD, "Keep the microphone open and transmit automatically when you speak.");
+    cl_voipVADThreshold = Cvar_Get("cl_voipVADThreshold", "0.25", CVAR_ARCHIVE);
+    Cvar_CheckRange(cl_voipVADThreshold, 0, 100, qfalse);
+    Cvar_SetDescription(cl_voipVADThreshold, "Microphone power threshold in percent before capture gain.");
+    cl_voipVADPreRoll = Cvar_Get("cl_voipVADPreRoll", "0.3", CVAR_ARCHIVE);
+    Cvar_CheckRange(cl_voipVADPreRoll, 0, 1, qfalse);
+    Cvar_SetDescription(cl_voipVADPreRoll, "Seconds of microphone audio to include before voice activation.");
 #endif
     Cvar_Get("model", "sarge", CVAR_USERINFO | CVAR_ARCHIVE);
     Cvar_Get("headmodel", "sarge", CVAR_USERINFO | CVAR_ARCHIVE);
@@ -5265,6 +5281,7 @@ void CL_Init(void) {
 #ifdef USE_VOIP
     Cmd_AddCommand("+voiprecord", CL_VoipRecordDown);
     Cmd_AddCommand("-voiprecord", CL_VoipRecordUp);
+    Cmd_AddCommand("voip", CL_Voip_f);
     Cmd_AddCommand("voipSendTo", CL_VoipSendTo_f);
 #endif
     Cmd_AddCommand("showip", CL_ShowIP_f);
@@ -5356,6 +5373,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
 #ifdef USE_VOIP
     Cmd_RemoveCommand("+voiprecord");
     Cmd_RemoveCommand("-voiprecord");
+    Cmd_RemoveCommand("voip");
     Cmd_RemoveCommand("voipSendTo");
 #endif
 
@@ -6032,8 +6050,92 @@ static uint64_t CL_ClientSteamID(int clientNum) {
     return steamId;
 }
 
+#ifdef USE_VOIP
+static const char* CL_VoipName(int slot) {
+    int index;
+
+    if (slot < 0 || slot >= MAX_CLIENTS)
+        return "";
+    index = Q3A_CS_PLAYERS + slot;
+    if (!cl.gameState.stringOffsets[index])
+        return "";
+    return Info_ValueForKey(cl.gameState.stringData + cl.gameState.stringOffsets[index], "n");
+}
+
+static void CL_VoipCheckPlayer(int slot) {
+    if (clc.voipPlayers[slot].name[0] && strcmp(clc.voipPlayers[slot].name, CL_VoipName(slot))) {
+        if (clc.voipPlayers[slot].ignored && !clc.demoplaying)
+            CL_AddReliableCommand(va("voip unignore %d", slot), qfalse);
+        Com_Memset(&clc.voipPlayers[slot], 0, sizeof(clc.voipPlayers[slot]));
+    }
+}
+
+float CL_VoipGain(int slot) {
+    return clc.voipPlayers[slot].name[0] ? clc.voipPlayers[slot].gain : 1.0f;
+}
+
+static void CL_VoipSetGain(int slot, float gain) {
+    Q_strncpyz(clc.voipPlayers[slot].name, CL_VoipName(slot), sizeof(clc.voipPlayers[slot].name));
+    clc.voipPlayers[slot].gain = gain >= 0.0f ? Com_Clamp(0, 10, gain) : 0.0f;
+}
+
+static void CL_Voip_f(void) {
+    const char* cmd = Cmd_Argv(1);
+    const char* arg = Cmd_Argv(2);
+    char* end;
+    long slot;
+    qboolean ignore;
+
+    if (clc.protocol != Q3A_MODERN_PROTOCOL_VERSION || clc.state < CA_PRIMED || clc.demoplaying) {
+        Com_Printf("Voice controls require a live protocol 71 connection.\n");
+        return;
+    }
+    if (!Q_stricmp(cmd, "muteall") || !Q_stricmp(cmd, "unmuteall")) {
+        clc.voipMuteAll = !Q_stricmp(cmd, "muteall");
+        CL_AddReliableCommand(clc.voipMuteAll ? "voip muteall" : "voip unmuteall", qfalse);
+        return;
+    }
+    slot = strtol(arg, &end, 10);
+    if (!*arg || *end || slot < 0 || slot >= MAX_CLIENTS || !*CL_VoipName((int)slot)) {
+        Com_Printf("voip <ignore|unignore|toggle|gain> <player number> [gain 0..10], voip <muteall|unmuteall>\n");
+        return;
+    }
+    CL_VoipCheckPlayer((int)slot);
+    if (!Q_stricmp(cmd, "gain")) {
+        if (Cmd_Argc() > 3)
+            CL_VoipSetGain((int)slot, (float)atof(Cmd_Argv(3)));
+        Com_Printf("Voice gain for %ld: %.2f\n", slot, CL_VoipGain((int)slot));
+        return;
+    }
+    if (!Q_stricmp(cmd, "toggle"))
+        ignore = !clc.voipPlayers[slot].ignored;
+    else if (!Q_stricmp(cmd, "ignore") || !Q_stricmp(cmd, "unignore"))
+        ignore = !Q_stricmp(cmd, "ignore");
+    else {
+        Com_Printf("Unknown voip command: %s\n", cmd);
+        return;
+    }
+    CL_VoipSetGain((int)slot, CL_VoipGain((int)slot));
+    clc.voipPlayers[slot].ignored = ignore;
+    CL_AddReliableCommand(va("voip %s %ld", ignore ? "ignore" : "unignore", slot), qfalse);
+    Com_Printf("%s" S_COLOR_WHITE " %s.\n", CL_VoipName((int)slot), ignore ? "muted" : "unmuted");
+}
+#endif
+
 int CL_VoicePlayerVolume(int clientNum, int percent) {
-    uint64_t steamId = CL_ClientSteamID(clientNum);
+    uint64_t steamId;
+
+#ifdef USE_VOIP
+    if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION) {
+        if (clientNum < 0 || clientNum >= MAX_CLIENTS || !*CL_VoipName(clientNum))
+            return -1;
+        CL_VoipCheckPlayer(clientNum);
+        if (percent >= 0)
+            CL_VoipSetGain(clientNum, percent / 100.0f);
+        return (int)(CL_VoipGain(clientNum) * 100 + 0.5f);
+    }
+#endif
+    steamId = CL_ClientSteamID(clientNum);
 
     if (!steamId) {
         return -1;
@@ -6045,8 +6147,15 @@ int CL_VoicePlayerVolume(int clientNum, int percent) {
 }
 
 qboolean CL_VoicePlayerMuted(int clientNum) {
-    uint64_t steamId = CL_ClientSteamID(clientNum);
+    uint64_t steamId;
 
+#ifdef USE_VOIP
+    if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION && clientNum >= 0 && clientNum < MAX_CLIENTS) {
+        CL_VoipCheckPlayer(clientNum);
+        return clc.voipMuteAll || clc.voipPlayers[clientNum].ignored;
+    }
+#endif
+    steamId = CL_ClientSteamID(clientNum);
     return steamId ? CL_VoiceIsIgnored(steamId) : qfalse;
 }
 
@@ -6244,11 +6353,45 @@ static qboolean CL_VoipQ3A(void) {
     return clc.protocol == Q3A_MODERN_PROTOCOL_VERSION;
 }
 
+// Queue 20 ms PCM frames so even a partial pre-roll can start a fresh Opus stream.
+#define VOIP_QUEUE_FRAMES 96
+typedef struct {
+    opus_int16 pcm[VOIP_MAX_FRAME_SAMPLES];
+    byte targets[(MAX_CLIENTS + 7) / 8];
+    byte flags;
+    byte generation; // zero for untriggered microphone history
+    qboolean team;
+} voipFrame_t;
+
+static struct {
+    voipFrame_t frames[VOIP_QUEUE_FRAMES];
+    int head, count, history;
+    byte generation, sending;
+    int sequence;
+    qboolean capturing, transmitting, releasing, shown;
+    unsigned int releaseStart, lastSample, lastSent;
+    int quietFrames;
+} tx;
+
+static void CL_VoipStop(void) {
+    byte generation = tx.generation;
+
+    if (tx.capturing)
+        S_StopCapture();
+    if (tx.shown)
+        CL_VoiceTalking(clc.clientNum, qfalse);
+    Com_Memset(&tx, 0, sizeof(tx));
+    tx.generation = generation;
+    if (cl_voipSend && cl_voipSend->integer)
+        Cvar_Set("cl_voipSend", "0");
+}
+
 void CL_VoipShutdown(void) {
     int i;
 
-    S_StopCapture();
-    voipCapturing = qfalse;
+    CL_VoipStop();
+    if (clc.voipCodecInitialized)
+        cvar_modifiedFlags |= CVAR_USERINFO;
     if (clc.opusEncoder) {
         opus_encoder_destroy((OpusEncoder*)clc.opusEncoder);
         clc.opusEncoder = NULL;
@@ -6261,28 +6404,28 @@ void CL_VoipShutdown(void) {
     }
     clc.voipCodecInitialized = qfalse;
     clc.voipEnabled = qfalse;
-    clc.voipOutgoingDataSize = 0;
-    clc.voipOutgoingDataFrames = 0;
 }
 
 void CL_VoipResetMap(void) {
     int i;
+
+    CL_VoipStop();
 
     for (i = 0; i < MAX_CLIENTS; i++) {
         clc.voipIncomingGeneration[i] = 0;
         clc.voipIncomingSequence[i] = 0;
         CL_VoiceTalking(i, qfalse);
     }
-    clc.voipOutgoingDataSize = 0;
-    clc.voipOutgoingDataFrames = 0;
 }
 
 void CL_VoipSetEnabled(qboolean enable) {
     int i;
     int error;
 
+    clc.voipServerOpus = enable;
     if (!enable || !CL_VoipQ3A() || !cl_voip->integer) {
-        clc.voipEnabled = qfalse;
+        if (clc.voipEnabled)
+            CL_VoipShutdown();
         return;
     }
 
@@ -6309,9 +6452,10 @@ void CL_VoipSetEnabled(qboolean enable) {
         clc.voipIncomingSequence[i] = 0;
     }
 
+    opus_encoder_ctl((OpusEncoder*)clc.opusEncoder, OPUS_SET_BITRATE(24000));
+    opus_encoder_ctl((OpusEncoder*)clc.opusEncoder, OPUS_SET_MAX_BANDWIDTH(OPUS_BANDWIDTH_WIDEBAND));
     clc.voipCodecInitialized = qtrue;
-    Com_Memset(clc.voipTargets, 0xff, sizeof(clc.voipTargets));
-    clc.voipFlags = 0;
+    cvar_modifiedFlags |= CVAR_USERINFO;
     Com_Printf("VoIP: opus ready\n");
 }
 
@@ -6327,7 +6471,8 @@ static int CL_VoipClientTeam(int clientNum) {
     info = cl.gameState.stringData + cl.gameState.stringOffsets[index];
     if (!info[0])
         return -1;
-    return atoi(Info_ValueForKey(info, "t"));
+    info = Info_ValueForKey(info, "t");
+    return info[0] ? atoi(info) : -1;
 }
 
 static void CL_VoipAddTarget(int clientNum) {
@@ -6351,16 +6496,16 @@ static qboolean CL_VoipWord(const char** target, const char* word) {
 
 static void CL_VoipParseTargets(void) {
     const char* target = cl_voipSendTarget->string;
-    int localTeam;
+    qboolean warned = qfalse;
 
     Com_Memset(clc.voipTargets, 0, sizeof(clc.voipTargets));
+    clc.voipTeam = qfalse;
     clc.voipFlags = 0;
     if (!target[0] || !Q_stricmp(target, "all")) {
         Com_Memset(clc.voipTargets, 0xff, sizeof(clc.voipTargets));
         return;
     }
 
-    localTeam = CL_VoipClientTeam(clc.clientNum);
     while (*target) {
         int val = -1;
 
@@ -6380,14 +6525,7 @@ static void CL_VoipParseTargets(void) {
         if (CL_VoipWord(&target, "none"))
             continue;
         if (CL_VoipWord(&target, "team")) {
-            int i;
-
-            if (localTeam < 0)
-                continue;
-            for (i = 0; i < MAX_CLIENTS; i++) {
-                if (CL_VoipClientTeam(i) == localTeam)
-                    CL_VoipAddTarget(i);
-            }
+            clc.voipTeam = qtrue;
             continue;
         }
         if (CL_VoipWord(&target, "attacker")) {
@@ -6396,11 +6534,23 @@ static void CL_VoipParseTargets(void) {
         } else if (CL_VoipWord(&target, "crosshair")) {
             if (cgvm)
                 val = VM_Call(cgvm, CG_CROSSHAIR_PLAYER);
-        } else if (*target >= '0' && *target <= '9') {
+        } else if ((*target >= '0' && *target <= '9') || *target == '-') {
             char* end = NULL;
 
-            val = (int)strtol(target, &end, 10);
-            target = end ? end : target + 1;
+            long number = strtol(target, &end, 10);
+
+            if (end == target) {
+                target++;
+                continue;
+            }
+            target = end;
+            if (number < 0 || number >= MAX_CLIENTS) {
+                if (!warned)
+                    Com_Printf("Voice target outside 0..%d\n", MAX_CLIENTS - 1);
+                warned = qtrue;
+                continue;
+            }
+            val = (int)number;
         } else {
             while (*target && *target != ',' && *target != ' ')
                 target++;
@@ -6411,121 +6561,230 @@ static void CL_VoipParseTargets(void) {
     }
 }
 
-static void CL_VoipNewGeneration(void) {
-    clc.voipOutgoingGeneration++;
-    if (!clc.voipOutgoingGeneration)
-        clc.voipOutgoingGeneration = 1;
-    clc.voipOutgoingSequence = 0;
-    opus_encoder_ctl((OpusEncoder*)clc.opusEncoder, OPUS_RESET_STATE);
-    CL_VoipParseTargets();
-    if (!(clc.voipFlags & VOIP_SPATIAL) && !Com_IsVoipTarget((uint8_t*)clc.voipTargets, sizeof(clc.voipTargets), -1))
-        Com_Printf("Voice target \"%s\" has nobody to send to.\n", cl_voipSendTarget->string);
+static voipFrame_t* CL_VoipFrameAt(int offset) {
+    return &tx.frames[(tx.head + offset) % VOIP_QUEUE_FRAMES];
+}
+
+static void CL_VoipMarkFrame(voipFrame_t* frame) {
+    frame->generation = tx.generation;
+    frame->flags = clc.voipFlags;
+    frame->team = clc.voipTeam;
+    Com_Memcpy(frame->targets, clc.voipTargets, sizeof(frame->targets));
+}
+
+static void CL_VoipQueueFrame(void) {
+    voipFrame_t* frame;
+    float power = 0;
+    int i;
+    int preRoll = (int)(cl_voipVADPreRoll->value * 50 + 0.5f);
+
+    if (tx.count == VOIP_QUEUE_FRAMES) {
+        tx.head = (tx.head + 1) % VOIP_QUEUE_FRAMES;
+        tx.count--;
+    }
+    frame = CL_VoipFrameAt(tx.count);
+    S_Capture(VOIP_MAX_FRAME_SAMPLES, (byte*)frame->pcm);
+    for (i = 0; i < VOIP_MAX_FRAME_SAMPLES; i++) {
+        float sample = frame->pcm[i];
+
+        power += sample * sample;
+        frame->pcm[i] = (opus_int16)Com_Clamp(-32768, 32767, sample * cl_voipCaptureMult->value);
+    }
+    power *= 100.0f / (32768.0f * 32768.0f * VOIP_MAX_FRAME_SAMPLES);
+    if (cl_voipUseVAD->integer && power < cl_voipVADThreshold->value) {
+        if (!tx.transmitting || ++tx.quietFrames > cl_voipReleaseDelay->value * 50) {
+            tx.transmitting = qfalse;
+            frame->generation = 0;
+            tx.count++;
+            if (tx.history < preRoll)
+                tx.history++;
+            return;
+        }
+    } else {
+        tx.quietFrames = 0;
+    }
+
+    if (!tx.transmitting) {
+        tx.transmitting = qtrue;
+        if (!++tx.generation)
+            tx.generation = 1;
+        CL_VoipParseTargets();
+        if (!clc.voipTeam && !(clc.voipFlags & VOIP_SPATIAL) &&
+            !Com_IsVoipTarget(clc.voipTargets, sizeof(clc.voipTargets), -1))
+            Com_Printf("Voice target \"%s\" has nobody to send to.\n", cl_voipSendTarget->string);
+
+        // Only promote consecutive, unsent silence immediately before this trigger.
+        for (i = 1; i <= tx.history && i <= preRoll; i++)
+            CL_VoipMarkFrame(CL_VoipFrameAt(tx.count - i));
+        tx.history = 0;
+    }
+    CL_VoipMarkFrame(frame);
+    tx.count++;
+}
+
+static qboolean CL_VoipCanSend(void) {
+    return clc.state == CA_ACTIVE && clc.voipEnabled && cl_voip->integer && !clc.demoplaying &&
+           cl_voipCaptureMult->value > 0 && cl_rate->integer >= 25000;
+}
+
+void CL_WriteVoip(msg_t* msg) {
+    opus_int16 pcm[VOIP_MAX_PACKET_SAMPLES];
+    byte encoded[1024];
+    byte targets[sizeof(clc.voipTargets)];
+    voipFrame_t* first;
+    int frames, bytes, i;
+
+    if (!CL_VoipCanSend() || cl_voipUseVAD->modified || !tx.count)
+        return;
+
+    // Keep untriggered history at the tail. Skip gaps between queued talks.
+    while (tx.count > tx.history && !CL_VoipFrameAt(0)->generation) {
+        tx.head = (tx.head + 1) % VOIP_QUEUE_FRAMES;
+        tx.count--;
+    }
+    if (tx.count == tx.history)
+        return;
+    first = CL_VoipFrameAt(0);
+    for (frames = 0; frames < tx.count && frames < VOIP_MAX_PACKET_FRAMES; frames++) {
+        voipFrame_t* f = CL_VoipFrameAt(frames);
+
+        if (f->generation != first->generation)
+            break;
+        Com_Memcpy(pcm + frames * VOIP_MAX_FRAME_SAMPLES, f->pcm, sizeof(f->pcm));
+    }
+    // Batch up to 60 ms while the microphone is live, flush short tails on release.
+    if (frames == tx.count && frames < VOIP_MAX_PACKET_FRAMES && tx.transmitting)
+        return;
+    tx.head = (tx.head + frames) % VOIP_QUEUE_FRAMES;
+    tx.count -= frames;
+
+    Com_Memcpy(targets, first->targets, sizeof(targets));
+    if (first->team) {
+        int team = CL_VoipClientTeam(clc.clientNum);
+
+        for (i = 0; team >= 0 && i < MAX_CLIENTS; i++) {
+            if (i != clc.clientNum && CL_VoipClientTeam(i) == team)
+                targets[i / 8] |= 1 << (i % 8);
+        }
+    }
+    if (!(first->flags & VOIP_SPATIAL) && !Com_IsVoipTarget(targets, sizeof(targets), -1))
+        return;
+
+    if (tx.sending != first->generation) {
+        tx.sending = first->generation;
+        tx.sequence = 0;
+        opus_encoder_ctl((OpusEncoder*)clc.opusEncoder, OPUS_RESET_STATE);
+    }
+    bytes = opus_encode((OpusEncoder*)clc.opusEncoder, pcm, frames * VOIP_MAX_FRAME_SAMPLES, encoded, sizeof(encoded));
+    if (bytes <= 0) {
+        Com_DPrintf("VoIP: encode failed (%d)\n", bytes);
+        return;
+    }
+    MSG_WriteByte(msg, clc_voipOpus);
+    MSG_WriteByte(msg, tx.sending);
+    MSG_WriteLong(msg, tx.sequence);
+    MSG_WriteByte(msg, frames);
+    MSG_WriteData(msg, targets, sizeof(targets));
+    MSG_WriteByte(msg, first->flags);
+    MSG_WriteShort(msg, bytes);
+    MSG_WriteData(msg, encoded, bytes);
+    tx.sequence += frames;
+    tx.lastSent = cls.realtime;
+    tx.shown = qtrue;
+    CL_VoiceTalking(clc.clientNum, qtrue);
 }
 
 static void CL_VoipRefuse(const char* reason) {
     static int lastPrint;
 
-    if (cls.realtime - lastPrint < 1000 && cls.realtime >= lastPrint)
+    if ((unsigned int)cls.realtime - (unsigned int)lastPrint < 1000)
         return;
     lastPrint = cls.realtime;
     Com_Printf("%s\n", reason);
 }
 
 static void CL_CaptureVoip(void) {
-    qboolean can;
-    qboolean finalFrame = qfalse;
-    float audioMult;
+    unsigned int now = cls.realtime;
+    int i;
 
-    if (!CL_VoipQ3A() || !cl_voip->integer) {
-        if (voipCapturing) {
+    if (cl_voip->modified) {
+        cl_voip->modified = qfalse;
+        CL_VoipSetEnabled(clc.voipServerOpus);
+        cvar_modifiedFlags |= CVAR_USERINFO;
+    }
+    if (cl_voipUseVAD->modified) {
+        cl_voipUseVAD->modified = qfalse;
+        if (tx.capturing || tx.count || tx.shown || tx.releasing)
+            CL_VoipStop();
+    }
+    if (clc.state >= CA_PRIMED) {
+        for (i = 0; i < MAX_CLIENTS; i++)
+            CL_VoipCheckPlayer(i);
+    }
+    if (!CL_VoipCanSend()) {
+        if (cl_voipSend->integer && !cl_voipUseVAD->integer) {
+            if (cl_rate->integer < 25000)
+                CL_VoipRefuse("Voice needs rate 25000.");
+            else if (clc.demoplaying)
+                CL_VoipRefuse("Voice is off while a demo is playing.");
+            else if (!clc.voipEnabled)
+                CL_VoipRefuse("Voice: this server has not enabled opus.");
+            else if (cl_voipCaptureMult->value <= 0)
+                CL_VoipRefuse("Voice capture is off (cl_voipCaptureMult 0).");
+        }
+        if (tx.capturing || tx.count || tx.shown || tx.releasing || cl_voipSend->integer)
+            CL_VoipStop();
+        return;
+    }
+    if (tx.releasing && now - tx.releaseStart >= cl_voipReleaseDelay->value * 1000) {
+        tx.releasing = qfalse;
+        Cvar_Set("cl_voipSend", "0");
+    }
+    if (cl_voipUseVAD->integer && !cl_voipSend->integer)
+        Cvar_Set("cl_voipSend", "1");
+    if (cl_voipSend->integer && !tx.capturing) {
+        S_StartCapture();
+        tx.capturing = qtrue;
+        tx.lastSample = now;
+    }
+    if (tx.capturing) {
+        int available = S_AvailableCaptureSamples();
+
+        if (now - tx.lastSample >= 500) {
+            tx.transmitting = qfalse;
+            tx.history = 0;
+        }
+        while (available >= VOIP_MAX_FRAME_SAMPLES) {
+            CL_VoipQueueFrame();
+            available -= VOIP_MAX_FRAME_SAMPLES;
+            tx.lastSample = now;
+        }
+        if (!cl_voipSend->integer) {
             S_StopCapture();
-            voipCapturing = qfalse;
-        }
-        return;
-    }
-    if (!clc.voipCodecInitialized) {
-        if (cl_voipSend->integer)
-            CL_VoipRefuse("Voice: this server has not enabled opus.");
-        return;
-    }
-    if (clc.voipOutgoingDataSize > 0)
-        return;
-
-    audioMult = cl_voipCaptureMult->value;
-    can = clc.state == CA_ACTIVE && clc.voipEnabled && !clc.demoplaying && audioMult != 0.0f &&
-          cl_rate->integer >= 25000;
-
-    if (cl_voipSend->integer && !can) {
-        if (cl_rate->integer < 25000)
-            CL_VoipRefuse("Voice needs rate 25000.");
-        else if (!clc.voipEnabled)
-            CL_VoipRefuse("Voice: this server has not enabled opus.");
-        else if (clc.demoplaying)
-            CL_VoipRefuse("Voice is off while a demo is playing.");
-        else if (audioMult == 0.0f)
-            CL_VoipRefuse("Voice capture is off (cl_voipCaptureMult 0).");
-    }
-
-    if (cl_voipSend->integer && can) {
-        if (!voipCapturing) {
-            S_StartCapture();
-            CL_VoipNewGeneration();
-            voipCapturing = qtrue;
-        }
-    } else if (voipCapturing) {
-        finalFrame = qtrue;
-        voipCapturing = qfalse;
-    } else {
-        return;
-    }
-
-    {
-        int samples = S_AvailableCaptureSamples();
-        const int packetSamples = finalFrame ? VOIP_MAX_FRAME_SAMPLES : VOIP_MAX_PACKET_SAMPLES;
-
-        if (samples >= packetSamples) {
-            static opus_int16 sampbuffer[VOIP_MAX_PACKET_SAMPLES];
-            int frames;
-            int bytes;
-            int i;
-
-            if (samples > VOIP_MAX_PACKET_SAMPLES)
-                samples = VOIP_MAX_PACKET_SAMPLES;
-            samples -= samples % VOIP_MAX_FRAME_SAMPLES;
-            if (samples != VOIP_MAX_FRAME_SAMPLES && samples != VOIP_MAX_FRAME_SAMPLES * 2 &&
-                samples != VOIP_MAX_PACKET_SAMPLES) {
-                Com_DPrintf("VoIP: bad number of samples %d\n", samples);
-                samples = 0;
-            }
-
-            frames = samples / VOIP_MAX_FRAME_SAMPLES;
-            if (samples > 0) {
-                S_Capture(samples, (byte*)sampbuffer);
-                for (i = 0; i < samples; i++)
-                    sampbuffer[i] = (opus_int16)((float)sampbuffer[i] * audioMult);
-
-                bytes = opus_encode((OpusEncoder*)clc.opusEncoder, sampbuffer, samples, clc.voipOutgoingData,
-                                     (opus_int32)sizeof(clc.voipOutgoingData));
-                if (bytes <= 0) {
-                    Com_DPrintf("VoIP: encode failed for %d samples\n", samples);
-                    bytes = 0;
-                }
-                clc.voipOutgoingDataSize = bytes;
-                clc.voipOutgoingDataFrames = frames;
-            }
+            tx.capturing = tx.transmitting = qfalse;
         }
     }
-
-    if (finalFrame)
-        S_StopCapture();
+    if (tx.shown && (now - tx.lastSent >= 500 || (!tx.transmitting && tx.count == tx.history))) {
+        tx.shown = qfalse;
+        CL_VoiceTalking(clc.clientNum, qfalse);
+    }
 }
 
 static void CL_VoipRecordDown(void) {
+    if (cl_voipUseVAD->integer)
+        return;
+    tx.releasing = qfalse;
     Cvar_Set("cl_voipSend", "1");
 }
 
 static void CL_VoipRecordUp(void) {
-    Cvar_Set("cl_voipSend", "0");
+    if (cl_voipUseVAD->integer || !cl_voipSend->integer)
+        return;
+    tx.releaseStart = cls.realtime;
+    if (cl_voipReleaseDelay->value > 0)
+        tx.releasing = qtrue;
+    else
+        Cvar_Set("cl_voipSend", "0");
 }
 
 static void CL_VoipSendTo_f(void) {
@@ -6544,7 +6803,7 @@ static void CL_VoiceOn_f(void) {
         return;
     }
     if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION) {
-        Cvar_Set("cl_voipSend", "1");
+        CL_VoipRecordDown();
         return;
     }
 #endif
@@ -6562,7 +6821,7 @@ static void CL_VoiceOff_f(void) {
         return;
     }
     if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION) {
-        Cvar_Set("cl_voipSend", "0");
+        CL_VoipRecordUp();
         return;
     }
 #endif
@@ -6587,15 +6846,6 @@ void CL_VoiceFrame(void) {
     }
 
 #ifdef USE_VOIP
-    {
-        static qboolean voipShown;
-        qboolean want = clc.protocol == Q3A_MODERN_PROTOCOL_VERSION && cl_voipSend->integer && clc.state == CA_ACTIVE;
-
-        if (want != voipShown) {
-            voipShown = want;
-            CL_VoiceTalking(clc.clientNum, want);
-        }
-    }
     if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION) {
         if (Steam_VoiceRecording())
             Steam_VoiceStop();

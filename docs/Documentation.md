@@ -33,3 +33,18 @@ If `qlaconfig.cfg` is missing, QLA copies `qzconfig.cfg` from the same folder on
 QLA stores settings in `baseq3/qlaconfig.cfg` and `baseq3/repconfig.cfg` under the game directory. To use a separate profile, add `+set fs_homepath "path"` to the launch command.
 
 QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
+
+## Voice chat
+
+On a protocol 71 server with Opus enabled, use `bind v +voiprecord` for push-to-talk. Everyone is targeted by default. Use `voipSendTo team` to follow your current team and `voipSendTo all` to switch back. The server may restrict who can hear you.
+
+| Setting | Effect |
+|---|---|
+| `cl_voip 0` | Disables incoming and outgoing Opus voice. Set to `1` to enable it. |
+| `cl_voipReleaseDelay 0.5` | Keeps sending after key release or silence for 0 to 5 seconds. |
+| `cl_voipUseVAD 1` | Keeps the microphone open during play and sends speech automatically. Push-to-talk keys have no effect in this mode. Off by default. |
+| `cl_voipVADThreshold 0.25` | Sets the activation threshold as a percentage of full-scale power before gain. Raise it if background noise triggers transmission. |
+| `cl_voipVADPreRoll 0.3` | Includes up to one second of audio before activation. Set to `0` to disable pre-roll. |
+| `cl_voipGameVolume 0.2` | Lowers game and music volume to 20% while others speak, including Steam Voice. The default of `1` keeps the volume unchanged. |
+
+Use `voip gain 3 0.5` to halve player 3’s volume. Gain ranges from 0 to 10. Use `clientmute 3` to toggle mute or use `voip ignore 3`, `voip unignore 3`, `voip muteall` and `voip unmuteall`. Individual settings reset when the player changes name, the slot becomes empty or you reconnect.

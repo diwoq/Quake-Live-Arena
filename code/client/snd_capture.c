@@ -29,14 +29,20 @@ static SDL_AudioStream* captureStream;
 static qboolean captureOwnsAudio;
 static qboolean captureFailed;
 static qboolean capturing;
+static qboolean captureRequested;
+static unsigned int lastAttempt;
 
 static void S_CaptureOpen(void) {
     SDL_AudioSpec want;
     SDL_AudioSpec got;
     SDL_AudioSpec dst;
 
-    if (captureStream || captureFailed)
+    unsigned int now = Sys_Milliseconds();
+
+    if (captureStream || (captureFailed && now - lastAttempt < 2000))
         return;
+    captureFailed = qfalse;
+    lastAttempt = now;
 
     if (!SDL_WasInit(SDL_INIT_AUDIO)) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
@@ -90,6 +96,7 @@ static void S_CaptureOpen(void) {
 }
 
 void S_StartCapture(void) {
+    captureRequested = qtrue;
     S_CaptureOpen();
     if (!captureStream)
         return;
@@ -102,6 +109,8 @@ void S_StartCapture(void) {
 int S_AvailableCaptureSamples(void) {
     int bytes;
 
+    if (captureRequested && !capturing)
+        S_StartCapture();
     if (!captureStream || !capturing)
         return 0;
 
@@ -129,6 +138,7 @@ void S_Capture(int samples, byte* data) {
 }
 
 void S_StopCapture(void) {
+    captureRequested = qfalse;
     if (!capturing)
         return;
 
@@ -140,7 +150,8 @@ void S_StopCapture(void) {
 }
 
 void S_CaptureShutdown(void) {
-    S_StopCapture();
+    // A sound restart closes the device while the talk key can still be held.
+    capturing = qfalse;
 
     if (captureStream) {
         SDL_DestroyAudioStream(captureStream);

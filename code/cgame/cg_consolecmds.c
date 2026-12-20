@@ -992,7 +992,11 @@ static void CG_ClientMute_f(void) {
         return;
     }
     if (!cgs.clientinfo[clientNum].steamId) {
+#ifdef CGAME_Q3A
+        trap_SendConsoleCommand(va("voip toggle %i\n", clientNum));
+#else
         CG_Printf("%s" S_COLOR_WHITE " has no Steam ID and can't be muted.\n", cgs.clientinfo[clientNum].name);
+#endif
         return;
     }
     trap_VoiceToggleIgnore(cgs.clientinfo[clientNum].steamId);
