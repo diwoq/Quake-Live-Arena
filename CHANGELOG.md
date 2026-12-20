@@ -1,0 +1,69 @@
+# QLA changelog
+
+Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
+
+## Unreleased
+
+- Fixed a protocol 71 voice packet parsing bug that could cause the client to interpret audio data as server commands.
+- Added optional voice activation with pre-roll and a configurable delay after speech ends or you release the push-to-talk key. Use `bind v +voice` for both QL and Q3A protocol 71.
+- Added per-player mute and volume controls for Opus voice chat. Team voice now follows team changes while you speak.
+- Improved microphone recovery after sound restarts and playback during packet loss. The mixer now supports up to 64 simultaneous voices and can lower game and music volume while others speak.
+
+## 0.0.1-alpha-9 (2026-12-19)
+
+- Fixed death markers and team pings while frozen or following another player. A team ping marking a death no longer overlaps the teammate's skull icon.
+- Fixed the missing spectator HUD when following a player on a Q3A server.
+
+## 0.0.1-alpha-8 (2026-12-19)
+
+- When no local `qlaconfig.cfg` exists, QLA can now import missing settings from the most recently updated Steam profile.
+- Updated the launcher's download links to follow the repository rename.
+- Automated signed releases when the QLA version changes.
+
+## 0.0.1-alpha-7 (2026-12-18)
+
+- Added support for joining Excessive Plus servers and downloading their packages.
+- Verified Q3A map downloads now go into the profile's `q3a` folder.
+- The launcher now keeps updates and imports in one window and asks before upgrading a local installation.
+- Added launcher and platform download buttons to the release notes.
+- Updated the Quake Zero base to `4.0.0-preview-4`, including additional checks for map and image data.
+
+## 0.0.1-alpha-6 (2026-12-18)
+
+- Added a Windows x64 launcher that installs QLA and checks for updates.
+- The launcher verifies a signed release manifest before installing updates.
+
+## 0.0.1-alpha-5 (2026-12-18)
+
+- Added a team ping wheel for Q3A. Teammates using OSP2-BE can see the same marks, and the camera stays still while the wheel is open.
+- Added support for apostrophes in Q3A map download names.
+- Fixed HUD stretching while the join menu captures input.
+- Removed the gray placeholder shown when a Q3A round icon was missing.
+
+## 0.0.1-alpha-4 (2026-12-17)
+
+- QLA now connects using the protocol the Q3A server responds with.
+- Added outgoing Opus voice chat on Q3A protocol 71.
+- Restored server name colors in the server browser.
+- Stopped playing Quake Live item pickup announcements on Q3A servers.
+- Split Windows and Linux downloads into separate versioned archives and included Q3A setup instructions.
+
+## 0.0.1-alpha-3 (2026-12-16)
+
+- Moved client settings to `qlaconfig.cfg`. On first use, QLA copies settings from `qzconfig.cfg` if available and leaves the original intact.
+- Disabled hitscan and missile prediction by default on Q3A servers.
+- Fixed local team tracking in Freeze Tag and limited frozen status icons to frozen players.
+- Added support for plus signs in Q3A map download names.
+
+## 0.0.1-alpha-2 (2026-12-16)
+
+- Combined Quake Live and Q3A servers in one browser with saved game filters, game icons and separate map previews.
+- Added a dedicated Q3A connection and loading screen and enabled team changes from the Escape menu.
+- Moved Q3A packages into a separate `q3a` folder and added startup checks for the stock game files.
+- Fixed connections to pure Q3A servers that send an empty `sv_paks` list.
+- Excluded classic OSP archives from automatic downloads. Maps available only in those archives must be installed locally.
+
+## 0.0.1-alpha-1 (2026-12-16)
+
+- Introduced the QLA client name and independent version numbering. The client also records its Quake Zero revision for diagnostics.
+- Kept compatibility with existing server discovery and Quake Live links.

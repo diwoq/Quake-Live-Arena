@@ -36,7 +36,9 @@ QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded 
 
 ## Voice chat
 
-On a protocol 71 server with Opus enabled, use `bind v +voiprecord` for push-to-talk. Everyone is targeted by default. Use `voipSendTo team` to follow your current team and `voipSendTo all` to switch back. The server may restrict who can hear you.
+Use `bind v +voice` for push-to-talk. The same key works with Steam Voice on QL and with Opus on protocol 71 servers that support it.
+
+On protocol 71, the default target is everyone. Use `voipSendTo team` to follow your current team and `voipSendTo all` to switch back. The server may restrict who can hear you.
 
 | Setting | Effect |
 |---|---|
