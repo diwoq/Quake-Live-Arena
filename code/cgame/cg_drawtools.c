@@ -173,7 +173,7 @@ void CG_DrawPic(float x, float y, float width, float height, qhandle_t hShader) 
     trap_R_DrawStretchPic(x, y, width, height, 0, 0, 1, 1, hShader);
 }
 
-void CG_DrawChar(int x, int y, int width, int height, int ch) {
+static void CG_DrawChar(float x, float y, float width, float height, int ch) {
     int row, col;
     float frow, fcol;
     float size;
@@ -217,10 +217,10 @@ int CG_TextColorToken(const char* text, int* rgb) {
     return 2;
 }
 
-void CG_DrawStringExt(int x, int y, const char* string, const float* setColor, qboolean forceColor, qboolean shadow, int charWidth, int charHeight, int maxChars) {
+void CG_DrawStringExt(float x, float y, const char* string, const float* setColor, qboolean forceColor, qboolean shadow, float charWidth, float charHeight, int maxChars) {
     vec4_t color;
     const char* s;
-    int xx;
+    float xx;
     int cnt, token, rgb;
 #ifdef CGAME_Q3A
     int time = cgs.q3aPhysics.osp ? trap_Milliseconds() : 0;

@@ -3024,7 +3024,6 @@ static void CG_DrawTeammateNames(void) {
 				trap_R_SetColor(NULL);
 			}
 		}
-
 		iconY = cgs.glconfig.vidHeight - ny * cgs.glconfig.vidHeight - nameHeight * scale - scale;
 		if (count) {
 			iconX = nx * cgs.glconfig.vidWidth - count * 8 * 0.5f * scale - (count * 2 - 2) * 0.5f * scale;
@@ -4879,6 +4878,7 @@ void CG_DrawActive(stereoFrame_t stereoView) {
 
 	trap_R_BeginBloomScene();
 #ifdef CGAME_Q3A
+	CG_UpdateTeamTaskPositions();
 	CG_DrawTeamTaskBorderHudMarkers();
 	CG_AddTeamTaskOverheadSprites();
 	if (cg.ttwheelMarkActive && (cg_teamTaskWheel.integer & 8))

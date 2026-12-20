@@ -60,11 +60,13 @@ void CG_OSPDrawStringNew(float x, float y, const char* string, const vec4_t setC
 	(void)borderColor;
 	if (!string || !string[0])
 		return;
-	if ((flags & 0x8) && charWidth > 0.0f)
+	if (charWidth <= 0.0f)
+		charWidth = SMALLCHAR_WIDTH;
+	if (charHeight <= 0.0f)
+		charHeight = SMALLCHAR_HEIGHT;
+	if (flags & DS_HCENTER)
 		x -= CG_DrawStrlen(string) * charWidth * 0.5f;
-	CG_DrawStringExt((int)x, (int)y, string, setColor, qfalse, qtrue,
-	                 (int)charWidth > 0 ? (int)charWidth : SMALLCHAR_WIDTH,
-	                 (int)charHeight > 0 ? (int)charHeight : SMALLCHAR_HEIGHT, 0);
+	CG_DrawStringExt(x, y, string, setColor, qfalse, qtrue, charWidth, charHeight, 0);
 }
 
 void QDECL CG_PrintOnce(const char* msg, ...)
@@ -695,6 +697,9 @@ int CG_CrosshairTarget(vec3_t itemPos)
 	}
 	return 1;  // nothing
 }
+
+static qboolean CG_TeamTaskUsesAimPoint(int templateID);
+
 void CG_TeamTaskMark(vec3_t coord, int markType, int clientNum, int toClient)
 {
 	teamTaskMark_t* mark;
@@ -782,6 +787,8 @@ void CG_TeamTaskMark(vec3_t coord, int markType, int clientNum, int toClient)
 
 	/* Store markType directly (no overhead flag anymore) */
 	mark->markType = markType;
+	mark->needsPosition = !isTopSlotMark && markType != OSPTASK_PLAYERDEAD && !CG_TeamTaskUsesAimPoint(markType);
+	mark->overheadVisible = qfalse;
 
 	/* Check if this is an overhead mark type (YES, NO, THANKS, MEDIC, or HERE_ALIVE) - if so, track player dynamically */
 	/* Also check for pickup marks (isPickup=true) - they should track player if available */

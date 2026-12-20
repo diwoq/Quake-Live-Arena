@@ -65,6 +65,8 @@ typedef struct {
     int clientNum;
     qboolean isOverhead;
     qboolean isPickup;
+    qboolean needsPosition;
+    qboolean overheadVisible;
 } teamTaskMark_t;
 
 typedef struct {
@@ -193,6 +195,7 @@ extern vmCvar_t sensitivity;
 extern vmCvar_t m_pitch;
 
 void CG_TeamTaskUpdateFrame(void);
+void CG_UpdateTeamTaskPositions(void);
 void CG_UpdateDeathTaskPosition(const playerState_t* previous);
 void CG_FlushPendingDeathTask(void);
 qboolean CG_HasTeamTaskSkull(int clientNum);

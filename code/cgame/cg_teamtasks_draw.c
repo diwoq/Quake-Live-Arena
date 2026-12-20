@@ -517,8 +517,7 @@ void CG_GetTeamTaskMarkerShaderAndColor(int markType, qhandle_t* shader, vec4_t 
 =================
 CG_TeamTaskUpdateFrame
 
-Single place per frame: pack (expired + event flags), then all per-frame caches for hot paths.
-- drawTeamTasks, teamTaskFlags, clientHasOverhead, markHasPickupNear, numFrozenAllyMarks, clientHasFrozenAllyMarkNear
+Pack expired marks and cache settings before prediction. Resolve positions after interpolation.
 - markDurationMs (cvar clamp 500–5000)
 - Draw constants: teamTaskFade, teamTaskFadeRadius, teamTaskScale, teamTaskIconMinSize, teamTaskOpaque
   (CG_InitTeamTaskMarkConstants uses these; avoids 5 cvar reads per frame in draw path)
@@ -530,10 +529,8 @@ Registration (add) is only in CG_TeamTaskMark; removal is only here. Hot paths o
 void CG_TeamTaskUpdateFrame(void)
 {
 	int i;
-	int j;
 	int w;
 	teamTaskMark_t* mark;
-	teamTaskMark_t* other;
 	cgs_teamMarkers_t* tm;
 	qboolean roundMark;
 	qboolean localDeathMark;
@@ -643,8 +640,142 @@ void CG_TeamTaskUpdateFrame(void)
 	tm->hudMarkerMaxScale = cg_teamTaskHudMarkerMaxScale.value;
 	tm->hudMarkerMinScale = cg_teamTaskHudMarkerMinScale.value;
 	tm->hudMarkerSize = cg_teamTaskHudMarkerSize.value;
+}
 
-	/* One pass: clientHasOverhead + markHasPickupNear (no separate loops) */
+static qboolean CG_ProcessHereAliveMark(teamTaskMark_t* mark);
+static void CG_ProcessHereDeadMark(teamTaskMark_t* mark);
+
+static int CG_TaskItemType(const entityState_t* state)
+{
+	const char* name;
+	if (state->eType != ET_ITEM || (state->eFlags & EF_NODRAW) ||
+	        state->modelindex < 1 || state->modelindex >= bg_numItems)
+		return OSPTASK_NONE;
+	name = bg_itemlist[state->modelindex].classname;
+	if (!name)
+		return OSPTASK_NONE;
+	if (!Q_stricmp(name, "item_armor_body")) return OSPTASK_REDARMOR;
+	if (!Q_stricmp(name, "item_armor_combat")) return OSPTASK_YELLOWARMOR;
+	if (!Q_stricmp(name, "item_health_mega")) return OSPTASK_MEGAHEALTH;
+	if (!Q_stricmp(name, "item_health") || !Q_stricmp(name, "item_health_large")) return OSPTASK_HEALTH;
+	if (!Q_stricmp(name, "item_quad")) return OSPTASK_QUADDAMAGE;
+	if (!Q_stricmp(name, "item_regen")) return OSPTASK_REGENERATION;
+	if (!Q_stricmp(name, "item_enviro")) return OSPTASK_BATTLESUIT;
+	if (!Q_stricmp(name, "item_haste")) return OSPTASK_HASTE;
+	if (cgs.gametype == GT_CTF)
+	{
+		if (!Q_stricmp(name, "team_CTF_redflag")) return OSPTASK_REDFLAG;
+		if (!Q_stricmp(name, "team_CTF_blueflag")) return OSPTASK_BLUEFLAG;
+	}
+	return OSPTASK_NONE;
+}
+
+/* OSP2-BE CG_ClientInfoUpdateTeamTask: first matching client, lowest matching item
+ * number. Only unresolved world marks need another pass when the PVS changes. */
+static void CG_ResolveTaskPosition(teamTaskMark_t* mark)
+{
+	int type = mark->markType;
+	int i;
+	const centity_t* cent;
+	const centity_t* item = NULL;
+
+	switch (type)
+	{
+		case OSPTASK_TARGET:
+		case OSPTASK_REDFLAG_CARRIER:
+		case OSPTASK_BLUEFLAG_CARRIER:
+			for (i = 0; i < MAX_CLIENTS; ++i)
+			{
+				cent = &cg_entities[i];
+				if (!cent->currentValid || cent->currentState.eType != ET_PLAYER)
+					continue;
+				if (type == OSPTASK_TARGET)
+				{
+					int num = cent->currentState.clientNum;
+					if (num < 0 || num >= MAX_CLIENTS || !CG_IS_ENEMY_SIMPLE(&cgs.clientinfo[num]) ||
+					        DistanceSquared(cent->lerpOrigin, mark->origin) > 128 * 128)
+						continue;
+				}
+				else
+				{
+					int flag = type == OSPTASK_REDFLAG_CARRIER ? PW_REDFLAG : PW_BLUEFLAG;
+					if (!(cent->currentState.powerups & (1 << flag)) ||
+					        DistanceSquared(cent->lerpOrigin, mark->origin) > 256 * 256)
+						continue;
+				}
+				VectorCopy(cent->lerpOrigin, mark->origin);
+				mark->origin[2] += 24.0f;
+				mark->needsPosition = qfalse;
+				return;
+			}
+			return;
+
+		case OSPTASK_FROZEN_ALLY:
+		case OSPTASK_FROZEN_ENEMY:
+			for (i = 0; i < MAX_CLIENTS; ++i)
+			{
+				cent = CG_Q3AFrozenBodyForClient(i);
+				if (!cent || !cgs.clientinfo[i].infoValid ||
+				        CG_IS_ENEMY_SIMPLE(&cgs.clientinfo[i]) != (type == OSPTASK_FROZEN_ENEMY) ||
+				        DistanceSquared(cent->lerpOrigin, mark->origin) > 128 * 128)
+					continue;
+				VectorCopy(cent->lerpOrigin, mark->origin);
+				mark->origin[2] += 24.0f;
+				mark->needsPosition = qfalse;
+				return;
+			}
+			return;
+
+		case OSPTASK_REDARMOR:
+		case OSPTASK_YELLOWARMOR:
+		case OSPTASK_MEGAHEALTH:
+		case OSPTASK_HEALTH:
+		case OSPTASK_QUADDAMAGE:
+		case OSPTASK_REGENERATION:
+		case OSPTASK_BATTLESUIT:
+		case OSPTASK_HASTE:
+		case OSPTASK_REDFLAG:
+		case OSPTASK_BLUEFLAG:
+			for (i = 0; i < cg.snap->numEntities; ++i)
+			{
+				cent = &cg_entities[cg.snap->entities[i].number];
+				if (!cent->currentValid || CG_TaskItemType(&cent->currentState) != type ||
+				        DistanceSquared(cent->lerpOrigin, mark->origin) > 128 * 128)
+					continue;
+				if (!item || cent->currentState.number < item->currentState.number)
+					item = cent;
+			}
+			if (item)
+			{
+				VectorCopy(item->lerpOrigin, mark->origin);
+				mark->origin[2] += 4.0f;
+				mark->needsPosition = qfalse;
+			}
+			return;
+		default:
+			mark->needsPosition = qfalse;
+	}
+}
+
+/* Resolve after CG_AddPacketEntities, before border, sprite and 2D passes. */
+void CG_UpdateTeamTaskPositions(void)
+{
+	cgs_teamMarkers_t* tm = &cg.teamMarkers;
+	teamTaskMark_t *mark, *other;
+	int i, j;
+	if (!tm->drawTeamTasks)
+		return;
+	for (i = 0; i < tm->numTeamTaskMarks; ++i)
+	{
+		mark = &tm->teamTaskMarks[i];
+		if (mark->isOverhead || mark->isPickup || mark->markType == OSPTASK_HERE_FLAG)
+			mark->overheadVisible = CG_ProcessHereAliveMark(mark);
+		else if (mark->markType == OSPTASK_HERE_DEAD || mark->markType == OSPTASK_WARN_DEAD)
+			CG_ProcessHereDeadMark(mark);
+		else if (mark->needsPosition)
+			CG_ResolveTaskPosition(mark);
+	}
+
 	/* Any mark above player's head (YES/NO/MEDIC, HERE_ALIVE, HERE_FLAG, pickup) hides foe arrow for that client */
 	memset(tm->clientHasOverhead, 0, sizeof(tm->clientHasOverhead));
 	for (i = 0; i < tm->numTeamTaskMarks; i++)
@@ -734,7 +865,7 @@ void CG_DrawTeamTaskBorderHudMarkers(void)
 			continue;
 		}
 
-		/* Skip item marks that have pickup nearby (precomputed in CG_TeamTaskUpdateFrame) */
+		/* Skip item marks that have pickup nearby (precomputed in CG_UpdateTeamTaskPositions) */
 		if (tm->markHasPickupNear[i])
 			continue;
 
@@ -1233,20 +1364,6 @@ static void CG_ProcessHereDeadMark(teamTaskMark_t* mark)
 
 /*
 =================
-CG_ProcessStandardMark
-
-Process standard marks (OFFENSE, DEFENCE, WATCH, LOCATION, TARGET, REDARMOR, MEGAHEALTH)
-Static coordinates - no position updates needed
-=================
-*/
-static void CG_ProcessStandardMark(teamTaskMark_t* mark)
-{
-	/* Standard marks use static coordinates set when mark was created */
-	/* No position updates needed */
-}
-
-/*
-=================
 CG_ProcessCommonMarkData
 
 Process common mark data (fade, hover, spawn effects, name fade)
@@ -1474,7 +1591,6 @@ static qboolean CG_ProcessTeamTaskMark(teamTaskMark_t* mark, int markIndex,
 	qboolean shouldDisplayAsOverhead;
 	qboolean isOwnHereDead;
 	qboolean isOutsideScreen;
-	qboolean overheadPlayerFound;
 	refdef_t* refdef;
 	cg_t* cgP;
 
@@ -1503,7 +1619,7 @@ static qboolean CG_ProcessTeamTaskMark(teamTaskMark_t* mark, int markIndex,
 	if (mark->markType == OSPTASK_PLAYERDEAD && !CG_ShowTaskDeath(mark->clientNum))
 		return qfalse;
 
-	/* Skip item marks that have pickup nearby (precomputed in CG_TeamTaskUpdateFrame) */
+	/* Skip item marks that have pickup nearby (precomputed in CG_UpdateTeamTaskPositions) */
 	if (cg.teamMarkers.markHasPickupNear[markIndex])
 		return qfalse;
 
@@ -1526,53 +1642,8 @@ static qboolean CG_ProcessTeamTaskMark(teamTaskMark_t* mark, int markIndex,
 	   ============================================ */
 	else
 	{
-		overheadPlayerFound = qfalse;
-		/* Process mark position based on type */
-		if (mark->markType == OSPTASK_HERE_ALIVE && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* HERE_ALIVE: Update position above player's head */
-			overheadPlayerFound = CG_ProcessHereAliveMark(mark);
-		}
-		else if (mark->markType == OSPTASK_HERE_FLAG && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* HERE_FLAG: Update position above player's head (same as HERE_ALIVE, but player has flag) */
-			overheadPlayerFound = CG_ProcessHereAliveMark(mark);
-		}
-		else if (mark->markType == OSPTASK_HERE_DEAD && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* HERE_DEAD: Use death coordinates or frozen entity position */
-			CG_ProcessHereDeadMark(mark);
-		}
-		else if (mark->markType == OSPTASK_WARN_ALIVE && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* WARN_ALIVE: Always use static position (coordinates sent from view direction trace) */
-			/* Position is where player was looking at (CONTENT_SOLID hit), no dynamic update */
-			CG_ProcessStandardMark(mark);
-		}
-		else if (mark->markType == OSPTASK_WARN_DEAD && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* WARN_DEAD: Use death coordinates or frozen entity position (same as HERE_DEAD) */
-			CG_ProcessHereDeadMark(mark);
-		}
-		else if (mark->isPickup && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* Pickup marks: Update position above player's head if player is available, otherwise use static coordinates */
-			overheadPlayerFound = CG_ProcessHereAliveMark(mark);
-		}
-		else if (mark->isOverhead && mark->clientNum >= 0 && mark->clientNum < MAX_CLIENTS)
-		{
-			/* Overhead marks (YES, NO, MEDIC): update position above player's head */
-			overheadPlayerFound = CG_ProcessHereAliveMark(mark);
-		}
-		else
-		{
-			/* Standard marks: Use static coordinates */
-			CG_ProcessStandardMark(mark);
-		}
-
-		/* Any overhead-style mark on another player: drawn as 3D sprite in CG_AddTeamTaskOverheadSprites (before RenderScene); skip 2D here */
-		if (mark->clientNum != cgP->clientNum && overheadPlayerFound &&
-		        (mark->markType == OSPTASK_HERE_ALIVE || mark->markType == OSPTASK_HERE_FLAG || mark->isPickup || mark->isOverhead))
+		/* Visible overhead marks already have a world sprite. */
+		if (mark->clientNum != cgP->clientNum && mark->overheadVisible)
 			return qfalse;
 
 		/* Calculate distance from camera to mark */
@@ -1786,7 +1857,6 @@ void CG_AddTeamTaskOverheadSprites(void)
 	teamTaskMark_t* mark;
 	cgs_teamMarkers_t* tm;
 	float opaque;
-	qboolean playerFound;
 
 	tm = &cg.teamMarkers;
 	if (!tm->drawTeamTasks || tm->numTeamTaskMarks == 0)
@@ -1799,12 +1869,7 @@ void CG_AddTeamTaskOverheadSprites(void)
 		mark = &tm->teamTaskMarks[i];
 		if (mark->clientNum == cg.clientNum || mark->clientNum < 0 || mark->clientNum >= MAX_CLIENTS)
 			continue;
-		if (mark->markType != OSPTASK_HERE_ALIVE && mark->markType != OSPTASK_HERE_FLAG &&
-		        !mark->isPickup && !mark->isOverhead)
-			continue;
-
-		playerFound = CG_ProcessHereAliveMark(mark);
-		if (!playerFound)
+		if (!mark->overheadVisible)
 			continue;
 
 		{

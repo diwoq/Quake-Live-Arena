@@ -2146,7 +2146,7 @@ void CG_FillRect(float x, float y, float width, float height, const float* color
 void CG_DrawPic(float x, float y, float width, float height, qhandle_t hShader);
 void CG_DrawString(float x, float y, const char* string, float charWidth, float charHeight, const float* modulate);
 
-void CG_DrawStringExt(int x, int y, const char* string, const float* setColor, qboolean forceColor, qboolean shadow, int charWidth, int charHeight, int maxChars);
+void CG_DrawStringExt(float x, float y, const char* string, const float* setColor, qboolean forceColor, qboolean shadow, float charWidth, float charHeight, int maxChars);
 void CG_DrawBigString(int x, int y, const char* s, float alpha);
 void CG_DrawBigStringColor(int x, int y, const char* s, vec4_t color);
 void CG_DrawSmallString(int x, int y, const char* s, float alpha);
