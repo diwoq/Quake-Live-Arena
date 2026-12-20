@@ -1393,6 +1393,13 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
 
         case EV_GENERAL_SOUND:
             DEBUGNAME("EV_GENERAL_SOUND");
+#ifdef CGAME_Q3A
+            if (cgs.q3aFreeze && cg_unfreezeFix.integer == 1 && cgs.media.unfreezeSound &&
+                !Q_stricmp(CG_ConfigString(CS_SOUNDS + es->eventParm), "sound/player/tankjr/jump1.wav")) {
+                trap_S_StartSound(NULL, es->number, CHAN_VOICE, cgs.media.unfreezeSound);
+                break;
+            }
+#endif
             if (cgs.gameSounds[es->eventParm]) {
                 trap_S_StartSound(NULL, es->number, CHAN_VOICE, cgs.gameSounds[es->eventParm]);
             } else {

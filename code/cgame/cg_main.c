@@ -649,6 +649,7 @@ vmCvar_t cg_optimizePrediction;
 vmCvar_t cg_q3aMaxPackets;
 vmCvar_t cg_q3aTimeNudge;
 vmCvar_t cg_statsPosition, cg_wstatsAuto;
+vmCvar_t cg_unfreezeFix;
 vmCvar_t cg_smoothClients;
 vmCvar_t cg_teamTask;
 vmCvar_t cg_teamTaskMarkTime;
@@ -682,6 +683,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_q3aTimeNudge, "cl_timeNudge", "0", 0},
     {&cg_statsPosition, "cg_statsPosition", "1", CVAR_ARCHIVE, "1", "4"},
     {&cg_wstatsAuto, "cg_wstatsAuto", "1", CVAR_ARCHIVE},
+    {&cg_unfreezeFix, "cg_unfreezeFix", "0", CVAR_ARCHIVE},
     {&cg_smoothClients, "cg_smoothClients", "0", CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "1"},
     {&cg_teamTask, "cg_teamTask", "31", CVAR_ARCHIVE},
     {&cg_teamTaskMarkTime, "cg_teamTaskMarkTime", "5000", CVAR_ARCHIVE},
@@ -1622,6 +1624,9 @@ static void CG_RegisterSounds(void) {
 
     gorePack = trap_FS_GetFileList("dlc_gibs", "", fileList, sizeof(fileList));
 
+#ifdef CGAME_Q3A
+    cgs.media.unfreezeSound = trap_S_RegisterSound("sound/misc/unfreeze2.wav", qfalse);
+#endif
     cgs.media.voDefaultSound = trap_S_RegisterSound("sound/misc/vo_default.ogg", qfalse);
     cgs.media.voEvilSound = trap_S_RegisterSound("sound/misc/vo_evil.ogg", qfalse);
     cgs.media.voFemaleSound = trap_S_RegisterSound("sound/misc/vo_female.ogg", qfalse);

@@ -1253,6 +1253,9 @@ typedef struct {
     sfxHandle_t lowAmmoSound;
     sfxHandle_t noAmmoSound;
     sfxHandle_t talkSound;
+#ifdef CGAME_Q3A
+    sfxHandle_t unfreezeSound;
+#endif
     sfxHandle_t landSound;
     sfxHandle_t hitSounds[4];
     sfxHandle_t ospHitSounds[3][4];
@@ -2440,6 +2443,7 @@ extern vmCvar_t cg_q3aMaxPackets;
 extern vmCvar_t cg_q3aTimeNudge;
 extern vmCvar_t cg_statsPosition, cg_wstatsAuto;
 void CG_Q3AUpdateWStats(void);
+extern vmCvar_t cg_unfreezeFix;
 extern vmCvar_t cg_smoothClients;
 void CG_Q3ARequestFreezeStatus(void);
 void CG_Q3ARequestScoreStats(void);
