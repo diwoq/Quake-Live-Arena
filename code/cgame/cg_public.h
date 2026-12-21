@@ -41,6 +41,11 @@ typedef struct {
     int serverCommandSequence;
 } snapshot_t;
 
+typedef struct {
+    uint64_t steamId;
+    char name[MAX_QPATH];
+} followTarget_t;
+
 enum {
     CGAME_EVENT_NONE,
     CGAME_EVENT_TEAMMENU,
@@ -185,7 +190,9 @@ typedef enum {
     CG_R_PREFETCHSKIN,
     CG_STREAMER_PUBLISH,
     CG_CVAR_GENERATION,
-    CG_GETMOUSEGRAB
+    CG_GETMOUSEGRAB,
+    CG_GET_FOLLOW_TARGET,
+    CG_SET_FOLLOW_TARGET
 } cgameImport_t;
 
 // Frame result flags. Legacy modules return zero.

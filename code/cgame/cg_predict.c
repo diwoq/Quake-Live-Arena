@@ -881,6 +881,7 @@ void CG_SpecAutoFollow(int clientNum, int mode) {
         suffix = "";
     }
 
+    cg.pendingFollow = qfalse;
     trap_SendClientCommand(va("follow %d%s", clientNum, suffix));
 }
 

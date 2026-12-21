@@ -355,6 +355,7 @@ vmCvar_t cg_enemyUpperColor;
 vmCvar_t cg_teamOutline;
 vmCvar_t cg_teamOutlineColor;
 vmCvar_t cg_teamOutlineEdge;
+vmCvar_t cg_freezeTotals;
 vmCvar_t cg_enemyOutline;
 vmCvar_t cg_enemyOutlineColor;
 vmCvar_t cg_enemyOutlineEdge;
@@ -513,6 +514,7 @@ vmCvar_t cg_followPowerup;
 vmCvar_t cg_specDuelHealthArmor;
 vmCvar_t cg_specDuelHealthColor;
 vmCvar_t cg_keepSpec;
+vmCvar_t cg_specAutoFollow;
 vmCvar_t cg_specFov;
 vmCvar_t cg_specCrosshair;
 vmCvar_t cg_specItemTimers;
@@ -892,6 +894,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_teamOutline, "cg_teamOutline", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "3"},
     {&cg_teamOutlineColor, "cg_teamOutlineColor", "0x3090FFFF", CVAR_USERSAVE | CVAR_ARCHIVE},
     {&cg_teamOutlineEdge, "cg_teamOutlineEdge", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_freezeTotals, "cg_freezeTotals", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&cg_enemyOutline, "cg_enemyOutline", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "3"},
     {&cg_enemyOutlineColor, "cg_enemyOutlineColor", "0xFF3030FF", CVAR_USERSAVE | CVAR_ARCHIVE},
     {&cg_enemyOutlineEdge, "cg_enemyOutlineEdge", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
@@ -1052,6 +1055,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_specDuelHealthArmor, "cg_specDuelHealthArmor", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "3"},
     {&cg_specDuelHealthColor, "cg_specDuelHealthColor", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_keepSpec, "cg_keepSpec", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_specAutoFollow, "cg_specAutoFollow", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_specFov, "cg_specFov", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_specCrosshair, "cg_specCrosshair", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_specItemTimers, "cg_specItemTimers", "7", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "15"},
@@ -2319,6 +2323,15 @@ static void CG_RegisterGraphics(void) {
     cgs.media.ringFlashModel = trap_R_RegisterModel("models/weaphits/ring02.md3");
     cgs.media.dishFlashModel = trap_R_RegisterModel("models/weaphits/boom01.md3");
     cgs.media.teleportEffectModel = trap_R_RegisterModel("models/powerups/pop.md3");
+    {
+        qtime_t now;
+
+        trap_RealTime(&now);
+        cgs.media.santaHatModel = 0;
+        if (now.tm_mon == 11 && now.tm_mday >= 20 && now.tm_mday <= 28) {
+            cgs.media.santaHatModel = trap_R_RegisterModel("models/qz/gorro/gorro.md3");
+        }
+    }
 
     cgs.media.kamikazeEffectModel = trap_R_RegisterModel("models/weaphits/kamboom2.md3");
     cgs.media.kamikazeShockWave = trap_R_RegisterModel("models/weaphits/kamwave.md3");

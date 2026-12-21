@@ -139,6 +139,7 @@ typedef struct {
 
     int clientNum;
     qboolean wasSpectating;
+    followTarget_t followTarget;
     int lastPacketSentTime;
     int lastPacketTime;
 

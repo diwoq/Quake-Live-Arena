@@ -710,6 +710,12 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
         case CG_GETGAMESTATE:
             CL_GetGameState(VMA(1));
             return 0;
+        case CG_GET_FOLLOW_TARGET:
+            Com_Memcpy(VMA(1), &clc.followTarget, sizeof(clc.followTarget));
+            return 0;
+        case CG_SET_FOLLOW_TARGET:
+            Com_Memcpy(&clc.followTarget, VMA(1), sizeof(clc.followTarget));
+            return 0;
         case CG_GETCURRENTSNAPSHOTNUMBER:
             CL_GetCurrentSnapshotNumber(VMA(1), VMA(2));
             return 0;

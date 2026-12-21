@@ -44,6 +44,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_zoomSensitivity", "mouse sensitivity factor while zoomed"},
     {"cg_zoomOutOnDeath", "zooms back out when you die or freeze"},
     {"cg_keepSpec", "1 skips the join menu when you continue spectating after a map change on the same server"},
+    {"cg_specAutoFollow", "1 resumes following the same player after map changes and finds another player if they leave"},
     {"cg_specFov", "0 = own FOV, 1 = followed player's FOV, 2 = own FOV with the followed player's zoom"},
     {"cg_specCrosshair", "1 shows the crosshair of the player you follow or the demo you watch, when the server shares it; 0 keeps yours"},
     {"cg_weaponAvailability", "weapons the map hands out plus the ones you carry, as bits; the accuracy panels list only these (set by the game)"},
@@ -429,11 +430,17 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_playSoundVolume", "volume of the sounds a server plays on its own, like a plugin's; 0 turns them off"},
     {"s_ambient", "the maps' ambient sounds"},
 
+    {"cg_freezeTotals", "1 shows the total score and thaws of each team on the Freeze Tag scoreboard"},
     {"cg_forceEnemyModel", "model every enemy is drawn with; empty for their own"},
-    {"cg_forceEnemySkin", "skin every enemy is drawn with, over " HC("cg_forceEnemyModel") " or their own model\n"
-                          HV("bright") "A flat skin in your enemy colours\n"
-                          HV("sport") "The sport skin\n"
-                          "Empty leaves each of them their own."},
+    {"cg_forceEnemySkin", "Sets the skin for all enemies, with or without " HC("cg_forceEnemyModel") ".\n"
+                          HV("red") "Red team skin\n"
+                          HV("blue") "Blue team skin\n"
+                          HV("bright") "Flat skin in your chosen enemy colours\n"
+                          HV("sport") "Sport skin\n"
+                          HV("sport_red") "Red sport skin\n"
+                          HV("sport_blue") "Blue sport skin\n"
+                          HV("fb") "Single unlit colour (fullbright), as with " HC("cg_fullbright") " 1\n"
+                          "Leave empty to keep each enemy's own skin."},
     {"cg_fullbright", "1 uses the fullbright skin on enemy players"},
     {"cg_forceTeamModel", "model every teammate is drawn with; empty for their own"},
     {"cg_forceTeamSkin", "skin every teammate is drawn with, like " HC("cg_forceEnemySkin")},

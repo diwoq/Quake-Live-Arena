@@ -585,7 +585,7 @@ void SetTeam_Execute(gentity_t* ent, int team, spectatorState_t specState, int s
         ent->flags &= ~FL_GODMODE;
         ent->s.health = 0;
         ent->client->ps.stats[STAT_HEALTH] = ent->health = 0;
-        player_die(ent, ent, ent, 100000, MOD_SUICIDE);
+        player_die(ent, ent, ent, 100000, MOD_SWITCH_TEAMS);
     }
 
     if (team == TEAM_SPECTATOR) {

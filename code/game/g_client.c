@@ -1121,6 +1121,8 @@ void ClientBegin(int clientNum) {
     memset(&client->ps, 0, sizeof(client->ps));
     client->ps.eFlags = flags;
 
+    client->pers.complaintClient = -1;
+    client->pers.complaintEndTime = -1;
     client->lastkilled_client = -1;
     client->lastClientKilled = -1;
     client->lasthurt_client[0] = -1;

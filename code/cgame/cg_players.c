@@ -315,6 +315,52 @@ static qhandle_t CG_Q3APlayerIcon(const clientInfo_t* ci) {
 }
 #endif
 
+typedef struct {
+    const char* name;
+    vec3_t origin;
+    vec3_t scale;
+} santaHatFit_t;
+
+static const santaHatFit_t santaHatFits[] = {
+    {"anarki", {-0.19f, 0.07f, 6.75f}, {0.48f, 0.41f, 0.55f}},
+    {"biker", {0.94f, -0.21f, 5.45f}, {0.52f, 0.52f, 0.52f}},
+    {"bitterman", {0.87f, -0.35f, 4.80f}, {0.47f, 0.42f, 0.47f}},
+    {"bones", {1.04f, -0.03f, 4.38f}, {0.41f, 0.47f, 0.47f}},
+    {"crash", {0.91f, 0.02f, 6.04f}, {0.53f, 0.59f, 0.59f}},
+    {"doom", {0.93f, 0.02f, 7.89f}, {0.63f, 0.66f, 0.66f}},
+    {"grunt", {0.75f, -0.03f, 5.24f}, {0.47f, 0.41f, 0.47f}},
+    {"hunter", {0.56f, -0.09f, 8.53f}, {0.73f, 0.62f, 0.73f}},
+    {"james", {1.71f, 0.02f, 5.96f}, {0.42f, 0.45f, 0.45f}},
+    {"janet", {0.12f, 0.14f, 4.94f}, {0.45f, 0.50f, 0.50f}},
+    {"keel", {2.46f, -0.38f, 5.09f}, {0.48f, 0.46f, 0.48f}},
+    {"klesk", {0.50f, -0.06f, 4.06f}, {0.43f, 0.45f, 0.51f}},
+    {"lucy", {-0.53f, 0.37f, 8.38f}, {0.64f, 0.65f, 0.65f}},
+    {"major", {-0.63f, 0.05f, 5.68f}, {0.44f, 0.44f, 0.45f}},
+    {"mynx", {1.09f, -0.20f, 5.46f}, {0.65f, 0.61f, 0.65f}},
+    {"orbb", {0.13f, 0.14f, 6.89f}, {0.66f, 0.92f, 0.92f}},
+    {"ranger", {-0.17f, -0.42f, 7.40f}, {0.56f, 0.61f, 0.61f}},
+    {"razor", {0.87f, -0.35f, 4.80f}, {0.47f, 0.43f, 0.47f}},
+    {"santa", {0.94f, -0.21f, 5.45f}, {0.52f, 0.52f, 0.52f}},
+    {"sarge", {0.24f, -0.06f, 4.44f}, {0.43f, 0.43f, 0.68f}},
+    {"slash", {-0.20f, -0.58f, 6.09f}, {0.62f, 0.54f, 0.71f}},
+    {"sorlag", {0.23f, -0.05f, 2.97f}, {0.42f, 0.42f, 0.60f}},
+    {"tankjr", {0.64f, 0.09f, 4.74f}, {0.48f, 0.46f, 0.48f}},
+    {"uriel", {1.39f, 0.03f, 9.02f}, {0.56f, 0.50f, 0.56f}},
+    {"visor", {1.99f, -0.51f, 5.04f}, {0.49f, 0.46f, 0.55f}},
+    {"xaero", {1.10f, -0.09f, 5.13f}, {0.40f, 0.43f, 0.43f}},
+};
+
+static int CG_SantaHatFit(const char* headName) {
+    int i;
+
+    for (i = 0; i < (int)ARRAY_LEN(santaHatFits); i++) {
+        if (!Q_stricmp(santaHatFits[i].name, headName)) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
 static qboolean CG_RegisterClientModelname(clientInfo_t* ci, const char* modelName, const char* skinName, const char* headModelName, const char* headSkinName) {
     char filename[MAX_QPATH];
     const char* headName;
@@ -345,6 +391,7 @@ static qboolean CG_RegisterClientModelname(clientInfo_t* ci, const char* modelNa
         Com_Printf("Failed to load (head) model file %s\n", filename);
         return qfalse;
     }
+    ci->santaHat = CG_SantaHatFit(headName);
 
     if (!CG_RegisterClientSkin(ci, modelName, skinName, headName, headSkinName)) {
         Com_Printf("Failed to load skin %s/%s, head %s/%s\n", modelName, skinName, headName, headSkinName);
@@ -489,6 +536,7 @@ static void CG_CopyClientInfoModel(clientInfo_t* from, clientInfo_t* to) {
     to->torsoSkin = from->torsoSkin;
     to->headModel = from->headModel;
     to->headSkin = from->headSkin;
+    to->santaHat = from->santaHat;
     to->modelIcon = from->modelIcon;
 
     to->modelScale = from->modelScale;
@@ -2619,6 +2667,46 @@ static void CG_AddPlayerOutline(const refEntity_t* part, const centity_t* cent, 
     trap_R_AddRefEntityToScene(&outline);
 }
 
+static void CG_AddSantaHat(const refEntity_t* head, const clientInfo_t* ci, const centity_t* cent, int renderfx,
+                           float shadowPlane) {
+    refEntity_t hat;
+    vec3_t origin, scale, mins, maxs;
+    float k;
+    int i;
+
+    if (!cgs.media.santaHatModel || !ci->headModel || (cent->currentState.powerups & (1 << PW_INVIS))) {
+        return;
+    }
+    if (ci->santaHat > 0) {
+        VectorCopy(santaHatFits[ci->santaHat - 1].origin, origin);
+        VectorCopy(santaHatFits[ci->santaHat - 1].scale, scale);
+    } else {
+        trap_R_ModelBounds(ci->headModel, mins, maxs);
+        k = (maxs[1] - mins[1]) / 6.5f;
+        if (k < 0.75f) {
+            k = 0.75f;
+        } else if (k > 1.4f) {
+            k = 1.4f;
+        }
+        VectorSet(scale, 0.47f * k, 0.47f * k, 0.5f * k);
+        VectorSet(origin, (mins[0] + maxs[0]) * 0.5f, (mins[1] + maxs[1]) * 0.5f,
+                  maxs[2] - 2.5f * k + 1.09f * scale[2]);
+    }
+
+    memset(&hat, 0, sizeof(hat));
+    hat.hModel = cgs.media.santaHatModel;
+    hat.renderfx = renderfx;
+    hat.shadowPlane = shadowPlane;
+    VectorCopy(head->lightingOrigin, hat.lightingOrigin);
+    VectorCopy(head->origin, hat.origin);
+    for (i = 0; i < 3; i++) {
+        VectorMA(hat.origin, origin[i], head->axis[i], hat.origin);
+        VectorScale(head->axis[i], scale[i], hat.axis[i]);
+    }
+    hat.nonNormalizedAxes = qtrue;
+    trap_R_AddRefEntityToScene(&hat);
+}
+
 void CG_Player(centity_t* cent) {
     clientInfo_t* ci;
     refEntity_t legs;
@@ -2921,6 +3009,7 @@ void CG_Player(centity_t* cent) {
 
     CG_AddRefEntityWithPowerups(&head, &cent->currentState, ci->team);
     CG_AddPlayerOutline(&head, cent, enemy);
+    CG_AddSantaHat(&head, ci, cent, renderfx, shadowPlane);
 
     CG_DustTrail(cent);
 

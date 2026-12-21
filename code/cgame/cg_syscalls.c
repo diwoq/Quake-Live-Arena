@@ -380,6 +380,14 @@ void trap_GetGameState(gameState_t* gamestate) {
     syscall(CG_GETGAMESTATE, gamestate);
 }
 
+void trap_GetFollowTarget(followTarget_t* target) {
+    syscall(CG_GET_FOLLOW_TARGET, target);
+}
+
+void trap_SetFollowTarget(const followTarget_t* target) {
+    syscall(CG_SET_FOLLOW_TARGET, target);
+}
+
 void trap_GetCurrentSnapshotNumber(int* snapshotNumber, int* serverTime) {
     syscall(CG_GETCURRENTSNAPSHOTNUMBER, snapshotNumber, serverTime);
 }

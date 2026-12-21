@@ -477,6 +477,7 @@ typedef struct {
 
     qhandle_t headModel;
     qhandle_t headSkin;
+    int santaHat;
 
     qhandle_t modelIcon;
 
@@ -695,6 +696,10 @@ typedef struct {
 
     qboolean showJoinMenu;
     qboolean resumeSpectating;
+    followTarget_t followTarget;
+    qboolean pendingFollow;
+    int followRetryTime;
+    int followLostUntil;
 
     int complaintClient;
     int complaintEndTime;
@@ -1099,6 +1104,7 @@ typedef struct {
     qhandle_t bloodExplosionShader;
 
     qhandle_t teleportEffectModel;
+    qhandle_t santaHatModel;
     qhandle_t teleportEffectShader;
 
     qhandle_t kamikazeEffectModel;
@@ -1923,6 +1929,7 @@ extern vmCvar_t cg_screenDamage_Self;
 extern vmCvar_t cg_screenDamage_Team;
 extern vmCvar_t cg_spectating;
 extern vmCvar_t cg_keepSpec;
+extern vmCvar_t cg_specAutoFollow;
 extern vmCvar_t cg_specItemTimers;
 extern vmCvar_t cg_specItemTimersSize;
 extern vmCvar_t cg_specItemTimersX;
@@ -1979,6 +1986,7 @@ extern vmCvar_t cg_enemyUpperColor;
 extern vmCvar_t cg_teamOutline;
 extern vmCvar_t cg_teamOutlineColor;
 extern vmCvar_t cg_teamOutlineEdge;
+extern vmCvar_t cg_freezeTotals;
 extern vmCvar_t cg_enemyOutline;
 extern vmCvar_t cg_enemyOutlineColor;
 extern vmCvar_t cg_enemyOutlineEdge;
@@ -2607,6 +2615,8 @@ qboolean trap_R_inPVS(const vec3_t p1, const vec3_t p2);
 void trap_GetGlconfig(glconfig_t* glconfig);
 
 void trap_GetGameState(gameState_t* gamestate);
+void trap_GetFollowTarget(followTarget_t* target);
+void trap_SetFollowTarget(const followTarget_t* target);
 
 void trap_GetCurrentSnapshotNumber(int* snapshotNumber, int* serverTime);
 

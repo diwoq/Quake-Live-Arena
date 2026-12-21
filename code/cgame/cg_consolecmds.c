@@ -444,6 +444,8 @@ static void CG_Team_f(void) {
 
     trap_Args(message, 128);
     Com_sprintf(command, 128, "team %s", message);
+    cg.pendingFollow = cg_specAutoFollow.integer && cg.showJoinMenu &&
+                       (!Q_stricmp(message, "s") || !Q_stricmp(message, "spectator"));
     trap_SendClientCommand(command);
     CG_CloseMenus();
 }
@@ -1154,6 +1156,11 @@ qboolean CG_ConsoleCommand(void) {
     int i;
 
     cmd = CG_Argv(0);
+
+    if (cg.pendingFollow && (!Q_stricmp(cmd, "follow") || !Q_stricmp(cmd, "follownext") ||
+                             !Q_stricmp(cmd, "followprev"))) {
+        cg.pendingFollow = qfalse;
+    }
 
     for (i = 0; i < ARRAY_LEN(commands); i++) {
         if (!Q_stricmp(cmd, commands[i].cmd)) {

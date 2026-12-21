@@ -133,6 +133,135 @@ void CG_DemoRewind(int snapshotNum, int serverCommandSequence) {
     cgs.serverCommandSequence = serverCommandSequence;
 }
 
+static qboolean CG_FollowTargetMatches(const clientInfo_t* ci) {
+    const followTarget_t* target = &cg.followTarget;
+
+    if (!ci->infoValid || ci->team == TEAM_SPECTATOR) {
+        return qfalse;
+    }
+    if (target->steamId || ci->steamId) {
+        return target->steamId == ci->steamId;
+    }
+    return target->name[0] && !Q_stricmp(target->name, ci->name);
+}
+
+static void CG_SaveFollowTarget(const clientInfo_t* ci) {
+    uint64_t id = ci ? ci->steamId : 0;
+    const char* name = ci && !id ? ci->name : "";
+
+    if (cg.followTarget.steamId == id && !strcmp(cg.followTarget.name, name)) {
+        return;
+    }
+    cg.followTarget.steamId = id;
+    Q_strncpyz(cg.followTarget.name, name, sizeof(cg.followTarget.name));
+    trap_SetFollowTarget(&cg.followTarget);
+}
+
+static qboolean CG_TargetInRoster(void) {
+    int i;
+
+    if (!cg.followTarget.steamId && !cg.followTarget.name[0]) {
+        return qfalse;
+    }
+    for (i = 0; i < cgs.maxclients && i < MAX_CLIENTS; i++) {
+        if (CG_FollowTargetMatches(&cgs.clientinfo[i])) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+
+static qboolean CG_RestoringFollowTarget(void) {
+    return (cg.followTarget.steamId || cg.followTarget.name[0]) && cg.time - cg.joinMenuCloseTime < 3000;
+}
+
+static void CG_FindSpectatorTarget(qboolean alreadyFollowing) {
+    int i;
+    qboolean available = qfalse;
+
+    if (cg.time < cg.followRetryTime || cg.autoFollowClient >= 0) {
+        return;
+    }
+    for (i = 0; i < cg.snap->numEntities; i++) {
+        const entityState_t* es = &cg.snap->entities[i];
+        int n = es->number;
+
+        if (es->eType != ET_PLAYER || (unsigned)n >= MAX_CLIENTS || n == cg.clientNum ||
+            !cgs.clientinfo[n].infoValid || cgs.clientinfo[n].team == TEAM_SPECTATOR) {
+            continue;
+        }
+        if (CG_FollowTargetMatches(&cgs.clientinfo[n])) {
+            trap_SendClientCommand(va("follow %d", n));
+            cg.followRetryTime = cg.time + 1000;
+            return;
+        }
+        available = qtrue;
+    }
+    if (alreadyFollowing || !available || CG_RestoringFollowTarget()) {
+        return;
+    }
+    trap_SendClientCommand("follownext");
+    cg.followRetryTime = cg.time + 1000;
+}
+
+static void CG_ClearPendingFollow(void) {
+    cg.pendingFollow = qfalse;
+    cg.followLostUntil = 0;
+    cg.followRetryTime = 0;
+}
+
+static void CG_UpdateFollowTarget(const snapshot_t* previous) {
+    const playerState_t* ps = &cg.snap->ps;
+
+    if (cg.demoPlayback) {
+        return;
+    }
+    if (!previous && cg.resumeSpectating) {
+        trap_GetFollowTarget(&cg.followTarget);
+    }
+    if (!cg_specAutoFollow.integer || cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR) {
+        CG_ClearPendingFollow();
+        CG_SaveFollowTarget(NULL);
+        return;
+    }
+    if (ps->pm_type == PM_INTERMISSION || cg.showJoinMenu || !cg.joinMenuCloseTime) {
+        return;
+    }
+
+    if ((ps->pm_flags & PMF_FOLLOW) && (unsigned)ps->clientNum < MAX_CLIENTS) {
+        const clientInfo_t* target = &cgs.clientinfo[ps->clientNum];
+
+        if (!target->infoValid || target->team == TEAM_SPECTATOR) {
+            return;
+        }
+        if (previous && (previous->ps.pm_flags & PMF_FOLLOW) && previous->ps.clientNum != ps->clientNum) {
+            cg.pendingFollow = qfalse;
+        }
+        if (cg.pendingFollow && CG_RestoringFollowTarget() && cg.autoFollowClient < 0 &&
+            !CG_FollowTargetMatches(target)) {
+            CG_FindSpectatorTarget(qtrue);
+            return;
+        }
+        CG_SaveFollowTarget(target);
+        CG_ClearPendingFollow();
+        return;
+    }
+    if (previous && (previous->ps.pm_flags & PMF_FOLLOW)) {
+        cg.followLostUntil = cg.time + 500;
+    }
+    if (cg.followLostUntil) {
+        cg.pendingFollow = !CG_TargetInRoster();
+        if (!cg.pendingFollow && cg.time < cg.followLostUntil) {
+            return;
+        }
+        cg.followLostUntil = 0;
+        CG_SaveFollowTarget(NULL);
+    }
+    if (cg.pendingFollow && ps->pm_type == PM_SPECTATOR) {
+        CG_FindSpectatorTarget(qfalse);
+    }
+}
+
 void CG_SetInitialSnapshot(snapshot_t* snap) {
     int i;
     centity_t* cent;
@@ -152,8 +281,10 @@ void CG_SetInitialSnapshot(snapshot_t* snap) {
     if (cg_keepSpec.integer && cg.resumeSpectating && !cg.demoPlayback &&
         cgs.clientinfo[cg.clientNum].team == TEAM_SPECTATOR) {
         CG_CloseMenus();
+        cg.pendingFollow = cg_specAutoFollow.integer;
     }
 
+    CG_UpdateFollowTarget(NULL);
     CG_Respawn();
 
     for (i = 0; i < cg.snap->numEntities; i++) {
@@ -203,6 +334,7 @@ static void CG_TransitionSnapshot(void) {
     memset(cg.frozenBodies, 0, sizeof(cg.frozenBodies));
     CG_UpdateDeathTaskPosition(&oldFrame->ps);
 #endif
+    CG_UpdateFollowTarget(oldFrame);
 
     BG_PlayerStateToEntityState(&cg.snap->ps, &cg_entities[cg.snap->ps.clientNum].currentState, qfalse);
     cg_entities[cg.snap->ps.clientNum].interpolate = qfalse;

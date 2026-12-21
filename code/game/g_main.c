@@ -1870,6 +1870,7 @@ void CalculateAwards(void) {
         expandedStatObj_t* st = &cl->expandedStats;
         int accuracy = 0;
         int score = cl->ps.persistant[PERS_SCORE];
+        int damage = st->totalDamageDealt + cl->pers.teamCarry.damageDealt;
 
         if (cl->pers.connected != CON_CONNECTED || cl->sess.sessionTeam == TEAM_SPECTATOR) {
             continue;
@@ -1885,8 +1886,8 @@ void CalculateAwards(void) {
             mostAccurate = i;
         }
 
-        if (st->totalDamageDealt == bestDamage ? cl->accuracy_shots < damageShots : st->totalDamageDealt > bestDamage) {
-            bestDamage = st->totalDamageDealt;
+        if (damage == bestDamage ? cl->accuracy_shots < damageShots : damage > bestDamage) {
+            bestDamage = damage;
             damageShots = cl->accuracy_shots;
             mostDamage = i;
         }
