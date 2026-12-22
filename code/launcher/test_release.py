@@ -38,10 +38,17 @@ with tempfile.TemporaryDirectory() as tmp:
         (root/f"qla-1-macos-{arch}.zip").write_bytes(pack({"app":b"app"}))
     prepare(root,out,"1",9,"test/QLA")
     notes = (root/"release-notes.md").read_text(encoding="utf8")
-    assert notes.count("<img ") == 10 and notes.count("<tr>") == 3
-    assert notes.index("launcher-windows-x64-card.svg") < notes.index("Manual downloads") < notes.index("<details>")
-    assert notes.count('width="240"') == 4 and '</a><a href="https://github.com/diwoq/QLA-Launcher/' in notes
-    assert notes.index("</details>") < notes.index("SHA256SUMS.txt")
+    header, archives, components = notes.split("<details>")
+    assert "Quake Live Arena" in header and "qla-logo-dark.png" in header
+    assert "Play on Quake III Arena servers" not in header
+    assert header.count('width="187"') == 2 and '</a><a href="https://github.com/diwoq/QLA-Launcher/' in header
+    assert "launcher-windows-split-en.svg" in header and "launcher-linux-split-en.svg" in header
+    assert "<img " not in archives + components
+    assert "<summary>Download without the launcher</summary>" in archives
+    assert "Apple Silicon" in archives and "Documentation.md#installation" in archives
+    assert "<summary>Individual components</summary>" in components
+    assert "pak01.pk3" in components and components.count(">Engine</a>") == len(targets)
+    assert components.index("</details>") < components.index("SHA256SUMS.txt")
     assert "https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win64.zip" in notes
     assert "https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win-arm64.zip" in notes
     for arch in ("x64", "arm64"):

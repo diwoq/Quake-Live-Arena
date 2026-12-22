@@ -73,49 +73,80 @@ def prepare(source, out, version, serial, repo, previous=None):
     for arch in ("x86_64", "arm64"):
         shutil.copyfile(source/f"qla-{version}-macos-{arch}.zip",
                         out/f"qla-macos-{arch.replace('x86_64', 'x64')}.zip")
+    write_release_notes(out, version, repo, manifest)
+
+
+def write_release_notes(out, version, repo, manifest):
     prefix = f"https://github.com/{repo}/releases/download/v{version}/"
+    revision = os.getenv("GITHUB_SHA") or f"v{version}"
+    docs = f"https://raw.githubusercontent.com/{repo}/{revision}/docs"
+    guide = f"https://github.com/{repo}/blob/{revision}/docs/Documentation.md#installation"
+    launcher = "https://github.com/diwoq/QLA-Launcher/releases/latest/download/"
 
     def link(label, name):
         if not (out/name).is_file():
             raise ValueError(name)
-        return f"[{label}]({prefix}{name})"
+        return f'<a href="{prefix}{name}">{label}</a>'
 
-    # Pin artwork to the build commit so it also resolves before the tag exists.
-    revision = os.getenv("GITHUB_SHA") or f"v{version}"
-    artwork = f"https://raw.githubusercontent.com/{repo}/{revision}/docs/release"
+    def button(system, name):
+        image = f"launcher-{system.lower()}-split-en.svg"
+        if not (Path(__file__).resolve().parents[2]/"docs/release"/image).is_file():
+            raise ValueError(f"Missing launcher artwork for {system}")
+        return (f'<a href="{launcher}{name}">'
+                f'<img src="{docs}/release/{image}" width="187" alt="Launcher · {system} x64"></a>')
 
-    launcher_download = "https://github.com/diwoq/QLA-Launcher/releases/latest/download/"
+    archives = []
+    for system, ext in [("Windows", "zip"), ("Linux", "tar.gz"), ("macOS", "zip")]:
+        x64, arm = ("Intel", "Apple Silicon") if system == "macOS" else ("x64", "ARM64")
+        base = f"qla-{system.lower()}"
+        archives.append(f'<strong>{system}</strong>{"&nbsp;" * (10-len(system))}'
+                        f'{link(x64, base+"-x64."+ext)}{"&nbsp;" * (7-len(x64))}'
+                        f'{link(arm, base+"-arm64."+ext)}{"&nbsp;" * (13-len(arm))}')
 
-    def button(image, label, name, width):
-        external = image.startswith("launcher")
-        if (not external and not (out/name).is_file()) or not (Path(__file__).resolve().parents[2]/"docs/release"/image).is_file():
-            raise ValueError(f"Missing download or artwork for {name}")
-        download = launcher_download if external else prefix
-        return (f'<a href="{download}{name}">'
-                f'<img src="{artwork}/{image}" width="{width}" alt="{label}"></a>')
-
-    notes = ['<p align="center">',
-             button("launcher-windows-x64-card.svg", "QLA Launcher · Windows x64", "qla-launcher-win64.zip", 240)
-             + button("launcher-linux-x64-card.svg", "QLA Launcher · Linux x64", "qla-launcher-linux-x64.tar.gz", 240)
-             + "<br>",
-             button("launcher-windows-arm64-card.svg", "QLA Launcher · Windows ARM64", "qla-launcher-win-arm64.zip", 240)
-             + button("launcher-linux-arm64-card.svg", "QLA Launcher · Linux ARM64", "qla-launcher-linux-arm64.tar.gz", 240),
-             '</p>', '', '## Manual downloads', '', '<table>']
-    for system, title, ext in [("windows","Windows","zip"), ("linux","Linux","tar.gz"), ("macos","macOS","zip")]:
-        buttons = [button(f"{arch}.svg", f"{title} {label} · {ext}", f"qla-{system}-{arch}.{ext}", 94)
-                   for arch, label in [("x64","x64"), ("arm64","ARM64")]]
-        notes.append(f'<tr><th align="left">{title}</th><td>{" &nbsp; ".join(buttons)}</td></tr>')
-    notes += ["</table>", "", "<details>", "<summary>Individual components</summary>", "",
-              link("Shared resources · pak01.pk3", "pak01.pk3"), "",
-              "| Platform | Architecture | Downloads |", "|---|---|---|"]
+    components = []
     for target, parts in manifest["platforms"].items():
         system, arch = target.split("-")
+        arch = "x64" if arch == "x86_64" else "ARM64"
         links = [link(label, parts[name]["asset"]) for name, label in
-                 [("engine","Engine"), ("vm","VM"), ("renderers","Renderers"),
-                  ("dependencies","SDL3")]]
-        notes.append(f"| {system.title()} | {'x64' if arch=='x86_64' else 'ARM64'} | {' · '.join(links)} |")
-    notes += ["", "</details>", "", f"[SHA-256 checksums]({prefix}SHA256SUMS.txt)", ""]
-    (out.parent/"release-notes.md").write_text("\n".join(notes), encoding="utf8")
+                 [("engine", "Engine"), ("vm", "VM"), ("renderers", "Renderers"),
+                  ("dependencies", "SDL3")]]
+        components.append(f'{system.title()}{"&nbsp;" * (10-len(system))}'
+                          f'{arch}{"&nbsp;" * (8-len(arch))}{" · ".join(links)}')
+
+    notes = f"""<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="{docs}/qla-logo.png"><img src="{docs}/qla-logo-dark.png" width="44" align="absmiddle" alt=""></picture> Quake Live Arena</h1>
+
+<p align="center">
+  {button("Windows", "qla-launcher-win64.zip")}{button("Linux", "qla-launcher-linux-x64.tar.gz")}<br>
+  <sub>ARM64　<a href="{launcher}qla-launcher-win-arm64.zip">Windows</a>　·　<a href="{launcher}qla-launcher-linux-arm64.tar.gz">Linux</a></sub>
+</p>
+
+<div align="center">
+<details>
+<summary>Download without the launcher</summary>
+
+<p align="center"><samp>
+{"<br>".join(archives)}
+</samp></p>
+
+<p align="center"><a href="{guide}">How to install the archive</a></p>
+</details>
+
+<details>
+<summary>Individual components</summary>
+
+<p align="center">Shared resources · {link("pak01.pk3", "pak01.pk3")}</p>
+
+<p align="center"><samp>
+{"<br>".join(components)}
+</samp></p>
+</details>
+</div>
+
+---
+
+<p align="center"><a href="{prefix}SHA256SUMS.txt">SHA-256 checksums</a></p>
+"""
+    (out.parent/"release-notes.md").write_text(notes, encoding="utf8")
 
 
 def sign_prepared(version, folder, public, unlock):
