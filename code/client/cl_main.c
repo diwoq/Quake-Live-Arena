@@ -187,6 +187,8 @@ static int cl_steamServersTaken;
 static qboolean cl_steamServersPending;
 static int cl_steamServerSlot[MAX_GLOBAL_SERVERS];
 static int cl_q3aMasterDeadline;
+static int cl_q3aLanDeadline;
+static void CL_BroadcastServerQuery(void);
 static netadr_t cl_q3aMasters[2];
 static int cl_numQ3AMasters;
 static cvar_t* cl_q3aMaster[2];
@@ -5126,6 +5128,8 @@ void CL_Init(void) {
     cl_allowDownload = Cvar_Get("cl_allowDownload", "0", CVAR_ARCHIVE);
     Cvar_Get("cl_q3aAllowDownload", "1", CVAR_ARCHIVE | CVAR_PROTECTED);
     cl_followRedirect = Cvar_Get("cl_followRedirect", "1", CVAR_ARCHIVE);
+    Cvar_Get("cl_q3aFavorites", "", CVAR_ARCHIVE | CVAR_NORESTART);
+    Cvar_Get("cl_q3aHistory", "", CVAR_ARCHIVE | CVAR_NORESTART);
     cl_autoReconnect = Cvar_Get("cl_autoReconnect", "1", CVAR_ARCHIVE);
     Cvar_Get("cl_redirectButtons", "", CVAR_ROM);
     CL_UpdateInit();
@@ -5489,6 +5493,20 @@ void CL_ServerInfoPacket(netadr_t from, msg_t* msg) {
         }
     }
 
+    if (q3a && Sys_Milliseconds() < cl_q3aLanDeadline && Sys_IsLANAddress(from) &&
+        !strcmp(Info_ValueForKey(infoString, "challenge"), "xxx")) {
+        for (i = 0; i < cls.numglobalservers; i++) {
+            if (cls.globalServers[i].q3a && NET_CompareAdr(from, cls.globalServers[i].adr)) {
+                return;
+            }
+        }
+        if (cls.numglobalservers < MAX_GLOBAL_SERVERS) {
+            serverInfo_t* server = &cls.globalServers[cls.numglobalservers++];
+            CL_InitServerInfo(server, &from);
+            server->q3a = qtrue;
+        }
+        return;
+    }
     if (cls.pingUpdateSource != AS_LOCAL) {
         return;
     }
@@ -5837,6 +5855,68 @@ static void CL_RequestQ3AServers(void) {
     }
 }
 
+// Store complete endpoints, newest first. Only history may evict older entries.
+static qboolean CL_UpdateQ3AList(const char* name, netadr_t adr, qboolean add, qboolean history) {
+    char address[128], list[MAX_STRING_CHARS - 64];
+    char* cursor = Cvar_VariableString(name);
+    const char* entry;
+
+    Q_strncpyz(address, NET_AdrToStringwPort(adr), sizeof(address));
+    Q_strncpyz(list, add ? address : "", sizeof(list));
+    while (*(entry = COM_Parse(&cursor))) {
+        if (!Q_stricmp(entry, address)) {
+            continue;
+        }
+        if (strlen(list) + strlen(entry) + 2 > sizeof(list)) {
+            if (!history) {
+                Com_Printf("Q3A favorites list is full.\n");
+                return qfalse;
+            }
+            break;
+        }
+        if (*list) {
+            Q_strcat(list, sizeof(list), " ");
+        }
+        Q_strcat(list, sizeof(list), entry);
+    }
+    Cvar_Set(name, list);
+    return qtrue;
+}
+
+qboolean CL_SetQ3AFavorite(const char* address, qboolean add) {
+    netadr_t adr;
+    if (!NET_StringToAdr(address, &adr, NA_UNSPEC) || (adr.type != NA_IP && adr.type != NA_IP6)) {
+        return qfalse;
+    }
+    return CL_UpdateQ3AList("cl_q3aFavorites", adr, add, qfalse);
+}
+
+void CL_RecordServerHistory(void) {
+    netadr_t adr = clc.serverAddress;
+    if (adr.type != NA_IP && adr.type != NA_IP6) {
+        return;
+    }
+    if (CL_UsesQ3A()) {
+        CL_UpdateQ3AList("cl_q3aHistory", adr, qtrue, qtrue);
+    } else if (adr.type == NA_IP) {
+        unsigned int ip = ((unsigned int)adr.ip[0] << 24) | (adr.ip[1] << 16) | (adr.ip[2] << 8) | adr.ip[3];
+        Steam_AddHistory(ip, BigShort(adr.port));
+    }
+}
+
+static void CL_LoadQ3AList(const char* name) {
+    char* cursor = Cvar_VariableString(name);
+    const char* entry;
+    while (cls.numglobalservers < MAX_GLOBAL_SERVERS && *(entry = COM_Parse(&cursor))) {
+        netadr_t adr;
+        if (NET_StringToAdr(entry, &adr, NA_UNSPEC) && (adr.type == NA_IP || adr.type == NA_IP6)) {
+            serverInfo_t* server = &cls.globalServers[cls.numglobalservers++];
+            CL_InitServerInfo(server, &adr);
+            server->q3a = qtrue;
+        }
+    }
+}
+
 void CL_GlobalServers_f(void) {
     int source;
     int i;
@@ -5848,7 +5928,7 @@ void CL_GlobalServers_f(void) {
 
     source = atoi(Cmd_Argv(1));
     if (source == GLOBAL_SOURCE_Q3A && !Q_stricmp(Cmd_Argv(2), "stop")) {
-        cl_q3aMasterDeadline = 0;
+        cl_q3aMasterDeadline = cl_q3aLanDeadline = 0;
         return;
     }
     if (source < 0 || source > GLOBAL_SOURCE_Q3A) {
@@ -5869,14 +5949,26 @@ void CL_GlobalServers_f(void) {
     cls.numglobalservers = 0;
     cls.numGlobalServerAddresses = 0;
     cls.pingUpdateSource = AS_GLOBAL;
+    cl_q3aMasterDeadline = cl_q3aLanDeadline = 0;
     if (cls.q3aBrowser) {
-        CL_RequestQ3AServers();
+        source = atoi(Cmd_Argv(3));
+        if (source == 0) {
+            CL_RequestQ3AServers();
+        } else if (source == 1) {
+            cl_q3aLanDeadline = Sys_Milliseconds() + Q3A_LAN_TIMEOUT;
+            CL_BroadcastServerQuery();
+        } else if (source == 3 || source == 4) {
+            CL_LoadQ3AList(source == 3 ? "cl_q3aFavorites" : "cl_q3aHistory");
+        }
         if (!cls.mixedBrowser) {
             Steam_StopServerList();
             cl_steamServersPending = qfalse;
             return;
         }
-        source = (int)Com_Clamp(0, GLOBAL_SOURCE_Q3A - 1, atoi(Cmd_Argv(3)));
+        // Quake Club uses the Steam internet list with a UI verification filter.
+        if (source == GLOBAL_SOURCE_Q3A) {
+            source = 0;
+        }
     }
     cl_steamServersTaken = 0;
     Com_Memset(cl_steamServerSlot, 0xff, sizeof(cl_steamServerSlot));
@@ -7005,9 +7097,7 @@ void CL_SteamServersFrame(void) {
 }
 
 void CL_LocalServers_f(void) {
-    char* message;
-    int i, j;
-    netadr_t to;
+    int i;
 
     Com_Printf("Scanning for servers on the local network...\n");
 
@@ -7019,9 +7109,15 @@ void CL_LocalServers_f(void) {
         Com_Memset(&cls.localServers[i], 0, sizeof(cls.localServers[i]));
         cls.localServers[i].visible = b;
     }
-    Com_Memset(&to, 0, sizeof(to));
+    CL_BroadcastServerQuery();
+}
 
-    message = "\377\377\377\377getinfo xxx";
+static void CL_BroadcastServerQuery(void) {
+    int i, j;
+    netadr_t to;
+    const char* message = "\377\377\377\377getinfo xxx";
+
+    Com_Memset(&to, 0, sizeof(to));
 
     for (i = 0; i < 2; i++) {
         for (j = 0; j < NUM_SERVER_PORTS; j++) {

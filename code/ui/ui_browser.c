@@ -370,6 +370,7 @@ static void BR_SaveFilters(void) {
     Info_SetValueForKey(info, "reverse", va("%i", brf.reverse));
     Info_SetValueForKey(info, "tags", tags);
     trap_Cvar_Set("ui_browserFilters", info);
+    trap_Cvar_Set("ui_browserSource", va("%i", brf.type));
 }
 
 static void BR_LoadFilters(void) {
@@ -380,10 +381,14 @@ static void BR_LoadFilters(void) {
     BR_DefaultFilters();
     trap_Cvar_Register(NULL, "ui_browserFilters", "", CVAR_ARCHIVE);
     trap_Cvar_VariableStringBuffer("ui_browserFilters", info, sizeof(info));
+    trap_Cvar_Register(NULL, "ui_browserSource", "-1", CVAR_ARCHIVE | CVAR_NORESTART);
+    brf.type = (int)trap_Cvar_VariableValue("ui_browserSource");
+    if (brf.type < 0 || brf.type >= ARRAY_LEN(brTypes)) {
+        brf.type = (int)Com_Clamp(0, BR_LEGACY_Q3A, atoi(Info_ValueForKey(info, "type")));
+    }
     if (!info[0]) {
         return;
     }
-    brf.type = (int)Com_Clamp(0, BR_LEGACY_Q3A, atoi(Info_ValueForKey(info, "type")));
     brf.games = atoi(Info_ValueForKey(info, "games")) & BR_BOTH;
     if (!brf.games) {
         brf.games = brf.type == BR_LEGACY_Q3A ? BR_Q3A : BR_BOTH;
@@ -435,7 +440,7 @@ static qboolean BR_Filtered(const brServer_t* s) {
     if (!(brf.games & (s->q3a ? BR_Q3A : BR_QL))) {
         return qtrue;
     }
-    if (!s->q3a && brf.type == BR_TYPE_CLUB && !s->verified) {
+    if (brf.type == BR_TYPE_CLUB && (s->q3a || !s->verified)) {
         return qtrue;
     }
     if (brf.empty && s->players == 0) {
@@ -1016,8 +1021,7 @@ static void BR_Collect(void) {
 }
 
 static void BR_SetSource(void) {
-    int source = brf.type == BR_TYPE_CLUB ? 0 : brf.type;
-    UI_Browser_SetSource(brf.games == BR_Q3A ? GLOBAL_SOURCE_Q3A : source, (brf.games & BR_Q3A) != 0);
+    UI_Browser_SetSource(brf.type, (brf.games & BR_Q3A) != 0, (brf.games & BR_QL) != 0);
 }
 
 static void BR_CancelQ3ADetails(void) {
@@ -1961,8 +1965,8 @@ static void BR_DrawList(float left, float top, float width, float height) {
     filtersY = sourceY + BR_SELECT_H + 20;
     SM_Fill(left, sourceY, inner, filtersY - sourceY, brSection, &clip);
     BR_TextIn(left + 10, sourceY + 10, BR_SELECT_H, 15, smText, "Source", qfalse, &clip);
-    BR_SelectBox(sourceX, sourceY + 10, 185, brTypes[brf.games == BR_Q3A ? 0 : brf.type],
-                 brf.games == BR_Q3A, BR_DROP_TYPE, &clip);
+    BR_SelectBox(sourceX, sourceY + 10, 185, brTypes[brf.type],
+                 qfalse, BR_DROP_TYPE, &clip);
 
     tableY = filtersY;
     if (br.showFilters) {
@@ -2483,7 +2487,7 @@ static const char* BR_MenuItem(int i) {
 }
 
 static void BR_DrawMenu(void) {
-    int count = br.menuServer.q3a ? 1 : 2;
+    int count = 2;
     float w = 0, h = count * (15 * 1.6f + 7.5f);
     int i;
 
@@ -2738,7 +2742,7 @@ void UI_Browser_Open(void) {
     trap_Cvar_Set("ui_netSource", "2");
     trap_Cvar_Update(&ui_netSource);
     BR_SetSource();
-    if (!brNumServers || trap_LAN_GetServerCount(AS_GLOBAL) <= 0) {
+    if (brf.type == 4 || !brNumServers || trap_LAN_GetServerCount(AS_GLOBAL) <= 0) {
         BR_RequestNewList();
     } else {
         UI_Home_ServerList(qfalse);
@@ -3080,7 +3084,10 @@ qboolean UI_Browser_HandleKey(int key) {
                 if (hit->index == 0) {
                     BR_ShowGameInfo(&br.menuServer);
                 } else {
-                    trap_LAN_SteamFavorite(br.menuServer.address, (qboolean)(brf.type != 3));
+                    const char* address = br.menuServer.q3a ? va("q3a:%s", br.menuServer.address) : br.menuServer.address;
+                    if (trap_LAN_SteamFavorite(address, (qboolean)(brf.type != 3)) && brf.type == 3) {
+                        BR_RequestNewList();
+                    }
                 }
             }
         }

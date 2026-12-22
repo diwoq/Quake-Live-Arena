@@ -479,6 +479,8 @@ void CL_ParseServerMessage(msg_t* msg);
 
 void CL_ServerInfoPacket(netadr_t from, msg_t* msg);
 void CL_LocalServers_f(void);
+qboolean CL_SetQ3AFavorite(const char* address, qboolean add);
+void CL_RecordServerHistory(void);
 void CL_GlobalServers_f(void);
 void CL_SteamServersFrame(void);
 void CL_WorkshopFrame(void);

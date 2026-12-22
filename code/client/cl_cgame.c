@@ -1132,6 +1132,9 @@ void CL_FirstSnapshot(void) {
     }
     Com_DPrintf("CL_FirstSnapshot: SUCCESS, transitioning to CA_ACTIVE\n");
     clc.state = CA_ACTIVE;
+    if (!clc.demoplaying) {
+        CL_RecordServerHistory();
+    }
 
     cl.mouseDx[0] = cl.mouseDy[0] = 0;
 

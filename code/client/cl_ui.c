@@ -763,6 +763,9 @@ intptr_t CL_UISystemCalls(intptr_t* args) {
             netadr_t adr;
             unsigned int ip;
 
+            if (args[0] == UI_LAN_STEAM_FAVORITE && !Q_stricmpn(VMA(1), "q3a:", 4)) {
+                return CL_SetQ3AFavorite((const char*)VMA(1) + 4, (qboolean)args[2]);
+            }
             if (args[0] == UI_LAN_STEAM_DETAILS) {
                 if (!Q_stricmpn(VMA(1), "steam:", 6) && NET_StringToAdr(VMA(1), &adr, NA_UNSPEC) && adr.type == NA_STEAM) {
                     return CL_P2PDetailsRequest(adr);
@@ -1100,6 +1103,7 @@ void CL_InitUI(void) {
     int v;
 
     // Keep filters across UI VM reloads when switching between QL and Q3A.
+    Cvar_Get("ui_browserSource", "-1", CVAR_ARCHIVE | CVAR_NORESTART);
     Cvar_Get("ui_browserFilters", "", CVAR_ARCHIVE | CVAR_NORESTART);
     uivm = VM_Create("ui", CL_UISystemCalls);
     if (!uivm) {

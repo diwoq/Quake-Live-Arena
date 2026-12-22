@@ -930,7 +930,7 @@ void UI_Browser_ShowGameInfo(const char* address, const char* name);
 void UI_Browser_Paint(void);
 qboolean UI_Browser_HandleKey(int key);
 void UI_Browser_Sort(int column);
-void UI_Browser_SetSource(int source, qboolean includeQ3A);
+void UI_Browser_SetSource(int source, qboolean includeQ3A, qboolean includeQL);
 void UI_Browser_StopQ3ARefresh(void);
 void UI_Browser_Reping(void);
 void UI_Home_ServerList(qboolean refresh);

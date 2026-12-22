@@ -1878,7 +1878,9 @@ static void Steam_ServerListAdd(void* request, int index) {
 }
 
 static void STEAM_CB Steam_CB_ServerResponded(STEAM_CB_SELF, void* request, int index) {
-    Steam_ServerListAdd(request, index);
+    if (request == st.listRequest) {
+        Steam_ServerListAdd(request, index);
+    }
 }
 
 static void STEAM_CB Steam_CB_ServerFailedToRespond(STEAM_CB_SELF, void* request, int index) {
@@ -1887,7 +1889,9 @@ static void STEAM_CB Steam_CB_ServerFailedToRespond(STEAM_CB_SELF, void* request
 }
 
 static void STEAM_CB Steam_CB_RefreshComplete(STEAM_CB_SELF, void* request, int response) {
-    (void)request;
+    if (request != st.listRequest) {
+        return;
+    }
     st.listRefreshing = qfalse;
     Com_DPrintf("Steam: the list ended with %i servers (response %i)\n", st.numServers, response);
 }
@@ -2149,6 +2153,12 @@ int Steam_ServerDetails(char* rules, int rulesSize, char* players, int playersSi
         Q_strncpyz(players, st.playersDone ? st.players : "", playersSize);
     }
     return st.detailsState;
+}
+
+void Steam_AddHistory(unsigned int ip, unsigned short port) {
+    if (st.clientUp && st.lobbies && st.AddFavoriteGame) {
+        st.AddFavoriteGame(st.lobbies, (unsigned int)atoi(STEAM_APP_ID), ip, port, port, 2, (unsigned int)time(NULL));
+    }
 }
 
 qboolean Steam_SetFavorite(unsigned int ip, unsigned short port, qboolean favorite) {

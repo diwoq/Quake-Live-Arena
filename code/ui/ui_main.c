@@ -3999,6 +3999,7 @@ static void UI_ServerRefreshComplete(void) {
 
 static int uiBrowserSource;
 static qboolean uiBrowserIncludeQ3A;
+static qboolean uiBrowserIncludeQL;
 static int uiQ3AMasterDeadline;
 
 static void UI_DoServerRefresh(void) {
@@ -4046,7 +4047,8 @@ void UI_Browser_StopQ3ARefresh(void) {
     UI_ServerRefreshComplete();
 }
 
-void UI_Browser_SetSource(int source, qboolean includeQ3A) {
+void UI_Browser_SetSource(int source, qboolean includeQ3A, qboolean includeQL) {
+    uiBrowserIncludeQL = includeQL;
     uiBrowserIncludeQ3A = includeQ3A;
     uiBrowserSource = (source >= 0 && source <= GLOBAL_SOURCE_Q3A) ? source : 0;
 }
@@ -4096,14 +4098,17 @@ static void UI_StartServerRefresh(qboolean full) {
 
     uiInfo.serverStatus.refreshtime = uiInfo.uiDC.realTime + 5000;
     if (ui_netSource.integer == AS_GLOBAL && uiBrowserIncludeQ3A) {
-        trap_Cmd_ExecuteText(EXEC_NOW, uiBrowserSource == GLOBAL_SOURCE_Q3A
-            ? va("globalservers %d", GLOBAL_SOURCE_Q3A)
-            : va("globalservers %d steam %d", GLOBAL_SOURCE_Q3A, uiBrowserSource));
-        uiQ3AMasterDeadline = trap_Milliseconds() + Q3A_MASTER_TIMEOUT;
+        trap_Cmd_ExecuteText(EXEC_NOW, va("globalservers %d %s %d", GLOBAL_SOURCE_Q3A,
+                                         uiBrowserIncludeQL ? "steam" : "only", uiBrowserSource));
+        if (uiBrowserSource == 0) {
+            uiQ3AMasterDeadline = trap_Milliseconds() + Q3A_MASTER_TIMEOUT;
+        } else if (uiBrowserSource == 1) {
+            uiQ3AMasterDeadline = trap_Milliseconds() + Q3A_LAN_TIMEOUT;
+        }
         return;
     }
     if (ui_netSource.integer == AS_GLOBAL || ui_netSource.integer == AS_MPLAYER) {
-        i = (ui_netSource.integer == AS_GLOBAL) ? uiBrowserSource : 1;
+        i = (ui_netSource.integer == AS_GLOBAL) ? (uiBrowserSource == GLOBAL_SOURCE_Q3A ? 0 : uiBrowserSource) : 1;
         ptr = UI_Cvar_VariableString("debug_protocol");
         if (strlen(ptr)) {
             trap_Cmd_ExecuteText(EXEC_APPEND, va("globalservers %d %s full empty\n", i, ptr));

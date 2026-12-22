@@ -1149,6 +1149,7 @@ typedef struct qtime_s {
 // Source argument for globalservers, separate from the AS_* list indices.
 #define GLOBAL_SOURCE_Q3A 5
 #define Q3A_MASTER_TIMEOUT 5000
+#define Q3A_LAN_TIMEOUT 1500
 
 typedef enum {
     FMV_IDLE,
