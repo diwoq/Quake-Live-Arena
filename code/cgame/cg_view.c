@@ -1188,12 +1188,18 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
     }
 
 #ifdef CGAME_Q3A
+    // OSP updates team locations every second. A server may stop sending
+    // tinfo without a final empty roster when spectator permissions change.
+    if (cg.time < cgs.q3aTeamInfoTime || cg.time - cgs.q3aTeamInfoTime > 2 * TEAM_LOCATION_UPDATE_TIME) {
+        numSortedTeamPlayers = 0;
+    }
     CG_Q3AUpdateOSPUserInfo();
     CG_Q3ARequestFreezeStatus();
 #endif
 
     if ((cg.showScores
 #ifdef CGAME_Q3A
+         || (cgs.gametype == GT_DUEL && (CG_Q3AFollowing() || cg.snap->ps.pm_type == PM_SPECTATOR))
          || (cgs.q3aPhysics.osp && cg.scoreBoardShowing && cg.snap->ps.pm_type != PM_INTERMISSION)
 #endif
         ) && !cg.demoPlayback && cg.scoresRequestTime + 2000 < cg.time) {

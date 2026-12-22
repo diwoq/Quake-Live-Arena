@@ -518,6 +518,8 @@ static void CG_Q3AUpdateScoreStats(void) {
         memset(cg.duelScores, 0, sizeof(cg.duelScores));
         cg.duelScores[0].clientNum = cg.duelScores[1].clientNum = -1;
         cg.duelScoresValid = qfalse;
+        cgs.score1stPlayer = cgs.score2ndPlayer = SCORE_NOT_PRESENT;
+        cgs.name1stPlayer[0] = cgs.name2ndPlayer[0] = 0;
     }
 
     for (i = 0; i < cg.numScores; i++) {
@@ -885,11 +887,13 @@ void CG_Q3ARequestScoreStats(void) {
 #endif
 
 #ifdef CGAME_Q3A
-static void CG_Q3ASetCAScore(score_t* score) {
+static void CG_Q3ASetScoreTeam(score_t* score) {
     const clientInfo_t* ci = &cgs.clientinfo[score->client];
 
     score->team = ci->infoValid ? ci->team : TEAM_SPECTATOR;
-    score->alive = CG_Q3ACAAlive(ci);
+    if (cgs.gametype == GT_CA) {
+        score->alive = CG_Q3ACAAlive(ci);
+    }
 }
 #endif
 
@@ -951,11 +955,10 @@ static void CG_ParseScores(void) {
 #ifdef CGAME_Q3A
         cgs.clientinfo[sp->client].q3aPowerups = powerups;
 #endif
-        sp->team = cgs.clientinfo[sp->client].team;
 #ifdef CGAME_Q3A
-        if (cgs.gametype == GT_CA) {
-            CG_Q3ASetCAScore(sp);
-        }
+        CG_Q3ASetScoreTeam(sp);
+#else
+        sp->team = cgs.clientinfo[sp->client].team;
 #endif
     }
 #ifdef CGAME_Q3A
@@ -964,6 +967,73 @@ static void CG_ParseScores(void) {
     CG_SetScoreboardSelection();
 }
 
+#ifdef CGAME_Q3A
+// A CA player can have a spectator session while still belonging to a team.
+// st identifies a spectator following a side, even when rt names that side.
+int CG_Q3AOverlayTeam(void) {
+    const clientInfo_t* me = &cgs.clientinfo[cg.clientNum];
+    if (!me->infoValid) return TEAM_FREE;
+    if (me->q3aCoach) return me->q3aSpectatorTeam;
+    return me->team;
+}
+
+static void CG_ParseTeamInfo(void) {
+    qboolean seen[MAX_CLIENTS] = {qfalse};
+    int i, count, used = 0, team = CG_Q3AOverlayTeam();
+    long long value;
+
+    numSortedTeamPlayers = 0;
+    if (!CG_Q3AStatsNumber(1, 0, TEAM_MAXOVERLAY, &value)) return;
+    count = (int)value;
+    if (trap_Argc() != 2 + count * 6) return;
+
+    for (i = 0; i < count; ++i) {
+        int client, arg = 2 + i * 6;
+        clientInfo_t* ci;
+        q3aTeamInfo_t info = {0};
+        if (!CG_Q3AStatsNumber(arg++, 0, MAX_CLIENTS - 1, &value)) return;
+        client = (int)value;
+        if (seen[client]) return;
+        seen[client] = qtrue;
+        ci = &cgs.clientinfo[client];
+        if (!cgs.q3aViewCount) {
+            // OSP custom locations append _x_y_z to the location index.
+            const char* text = CG_Argv(arg++);
+            char* end;
+            long location = strtol(text, &end, 10);
+            if (end == text || (*end && *end != '_') || location < 0 || location >= MAX_LOCATIONS) return;
+            info.location = (int)location;
+        }
+        if (!CG_Q3AStatsNumber(arg++, 0, INT_MAX, &value)) return;
+        info.health = (int)value;
+        if (!CG_Q3AStatsNumber(arg++, 0, INT_MAX, &value)) return;
+        info.armor = (int)value;
+        if (!CG_Q3AStatsNumber(arg++, 0, WP_NUM_WEAPONS - 1, &value)) return;
+        info.weapon = (int)value;
+        if (!CG_Q3AStatsNumber(arg++, 0, INT_MAX, &value)) return;
+        info.powerups = (int)value;
+        if (cgs.q3aViewCount) {
+            char extra;
+            if (sscanf(CG_Argv(arg), "%d_%d_%d%c", &info.ammo, &info.score, &info.ping, &extra) != 3) return;
+        }
+
+        if (!ci->infoValid || (team != TEAM_SPECTATOR && ci->team != team)) continue;
+        sortedTeamPlayers[used++] = client;
+        cgs.q3aTeamInfo[client] = info;
+    }
+    for (i = 0; i < used; ++i) {
+        int client = sortedTeamPlayers[i];
+        clientInfo_t* ci = &cgs.clientinfo[client];
+        const q3aTeamInfo_t* info = &cgs.q3aTeamInfo[client];
+        ci->location = info->location;
+        ci->health = info->health;
+        ci->armor = info->armor;
+        ci->curWeapon = info->weapon;
+    }
+    cgs.q3aTeamInfoTime = cg.time;
+    numSortedTeamPlayers = used;
+}
+#else
 static void CG_ParseTeamInfo(void) {
     int i;
     int client;
@@ -976,26 +1046,15 @@ static void CG_ParseTeamInfo(void) {
     }
 
     for (i = 0; i < numSortedTeamPlayers; i++) {
-#ifdef CGAME_Q3A
-        int row = i * 6 + 2;
-        client = atoi(CG_Argv(row));
-#else
         client = atoi(CG_Argv(i + 2));
-#endif
         if (client < 0 || client >= MAX_CLIENTS) {
             CG_Error("CG_ParseTeamInfo: bad client number: %d", client);
             return;
         }
         sortedTeamPlayers[i] = client;
-#ifdef CGAME_Q3A
-        cgs.clientinfo[client].location = atoi(CG_Argv(row + 1));
-        cgs.clientinfo[client].health = atoi(CG_Argv(row + 2));
-        cgs.clientinfo[client].armor = atoi(CG_Argv(row + 3));
-        cgs.clientinfo[client].curWeapon = atoi(CG_Argv(row + 4));
-        cgs.clientinfo[client].q3aPowerups = atoi(CG_Argv(row + 5));
-#endif
     }
 }
+#endif
 
 #ifdef CGAME_Q3A
 enum {
@@ -1551,12 +1610,16 @@ void CG_SetConfigValues(void) {
     Q_strncpyz(cgs.firstPlaceName, CG_ConfigString(CS_SCORES1PLAYER), sizeof(cgs.firstPlaceName));
     Q_strncpyz(cgs.secondPlaceName, CG_ConfigString(CS_SCORES2PLAYER), sizeof(cgs.secondPlaceName));
     if (cgs.gametype == GT_DUEL) {
+#ifdef CGAME_Q3A
+        CG_Q3AUpdateScoreStats();
+#else
         cgs.clientNum1stPlayer = atoi(CG_ConfigString(CS_CLIENTNUM1STPLAYER));
         cgs.clientNum2ndPlayer = atoi(CG_ConfigString(CS_CLIENTNUM2NDPLAYER));
         cgs.score1stPlayer = atoi(CG_ConfigString(CS_SCORE1STPLAYER));
         cgs.score2ndPlayer = atoi(CG_ConfigString(CS_SCORE2NDPLAYER));
         Q_strncpyz(cgs.name1stPlayer, CG_ConfigString(CS_NAME1STPLAYER), sizeof(cgs.name1stPlayer));
         Q_strncpyz(cgs.name2ndPlayer, CG_ConfigString(CS_NAME2NDPLAYER), sizeof(cgs.name2ndPlayer));
+#endif
     }
     cgs.levelStartTime = atoi(CG_ConfigString(CS_LEVEL_START_TIME));
 #ifdef CGAME_Q3A
@@ -1748,12 +1811,18 @@ static void CG_ConfigStringModified(void) {
 #endif
         CG_NewClientInfo(num - CS_PLAYERS);
 #ifdef CGAME_Q3A
-        // OSP sends deaths and returns through CS_PLAYERS between scores replies.
-        if (cgs.gametype == GT_CA) {
+        // OSP can change team membership between scores replies.
+        {
             int row;
             for (row = 0; row < cg.numScores; ++row) {
                 if (cg.scores[row].client == num - CS_PLAYERS) {
-                    CG_Q3ASetCAScore(&cg.scores[row]);
+                    int oldTeam = cg.scores[row].team;
+                    CG_Q3ASetScoreTeam(&cg.scores[row]);
+                    if (oldTeam != cg.scores[row].team && cg.scoreBoardShowing && cg.snap &&
+                        cg.snap->ps.pm_type != PM_INTERMISSION) {
+                        CG_SetScoreboardSelection();
+                    }
+                    break;
                 }
             }
         }
@@ -2209,6 +2278,9 @@ static void CG_MapRestart(void) {
     cg.stepChange = 0;
     cg.numScores = 0;
     numSortedTeamPlayers = 0;
+#ifdef CGAME_Q3A
+    cgs.q3aViewCount = 0;
+#endif
     CG_SetConfigValues();
     CG_ShaderStateChanged();
 #endif
@@ -2493,8 +2565,17 @@ static void CG_ServerCommand(void) {
     }
 
 #ifdef CGAME_Q3A
-    // uvinfo also requests the OSP multiview state. QLA has no multiview yet.
-    if (cgs.q3aOspUserInfo && (!strcmp(cmd, "viewlist") || !strcmp(cmd, "viewactive"))) {
+    // OSP switches the wire format of tinfo when the view list is nonempty.
+    if (!strcmp(cmd, "viewlist")) {
+        long long count;
+        numSortedTeamPlayers = 0;
+        cgs.q3aViewCount = 0;
+        if (CG_Q3AStatsNumber(1, 0, TEAM_MAXOVERLAY, &count) && trap_Argc() == 2 + count) {
+            cgs.q3aViewCount = (int)count;
+        }
+        return;
+    }
+    if (!strcmp(cmd, "viewactive")) {
         return;
     }
     if (!strcmp(cmd, "statsinfo")) {

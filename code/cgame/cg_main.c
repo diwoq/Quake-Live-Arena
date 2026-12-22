@@ -1195,6 +1195,8 @@ void CG_RegisterCvars(void) {
     }
 
 #ifdef CGAME_Q3A
+    trap_Cvar_Register(NULL, "teamoverlay", "1", CVAR_USERINFO | CVAR_ROM);
+    trap_Cvar_Set("teamoverlay", "1");
     trap_Cvar_Register(NULL, "cg_q3aPredictionFlags", "", CVAR_TEMP | CVAR_ROM);
     trap_Cvar_Register(NULL, "cg_q3aStatsRejected", "", CVAR_TEMP | CVAR_ROM);
 #endif
@@ -3023,16 +3025,36 @@ void CG_SetScoreSelection(void* p) {
     int i;
 
 #ifdef CGAME_Q3A
-    if ((cgs.gametype == GT_CA || cgs.q3aFreeze) && cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR) {
-        cg.selectedScore = -1;
-        for (i = 0; i < cg.numScores; ++i) {
-            if (cg.scores[i].client == cg.clientNum) {
-                cg.selectedScore = i;
-                break;
-            }
+    // Keep the score index separate from the row in each filtered list.
+    int red = 0, blue = 0, players = 0;
+    int redRow = -1, blueRow = -1, playerRow = -1;
+    cg.selectedScore = -1;
+    for (i = 0; i < cg.numScores; ++i) {
+        const score_t* score = &cg.scores[i];
+        if (score->team == TEAM_SPECTATOR) {
+            continue;
         }
-    } else
-#endif
+        if (score->client == ps->clientNum) {
+            cg.selectedScore = i;
+            playerRow = players;
+            if (score->team == TEAM_RED) redRow = red;
+            if (score->team == TEAM_BLUE) blueRow = blue;
+            break;
+        }
+        ++players;
+        if (score->team == TEAM_RED) ++red;
+        if (score->team == TEAM_BLUE) ++blue;
+    }
+    if (!menu) {
+        return;
+    }
+    if (cgs.gametype >= GT_TEAM) {
+        Menu_SetFeederSelection(menu, FEEDER_REDTEAM_LIST, redRow, NULL);
+        Menu_SetFeederSelection(menu, FEEDER_BLUETEAM_LIST, blueRow, NULL);
+    } else {
+        Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD, playerRow, NULL);
+    }
+#else
     if (ps->persistant[PERS_TEAM] == TEAM_SPECTATOR) {
         cg.selectedScore = -1;
     } else {
@@ -3061,6 +3083,7 @@ void CG_SetScoreSelection(void* p) {
     } else {
         Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD, cg.selectedScore, NULL);
     }
+#endif
 }
 
 extern menuDef_t* menuScoreboard;
@@ -3602,6 +3625,24 @@ static qhandle_t CG_FeederItemBadge(float feederID, int index, int column) {
 }
 
 static void CG_FeederSelection(float feederID, int index) {
+#ifdef CGAME_Q3A
+    int team = -1, scoreIndex;
+    if (index < 0) {
+        return;
+    }
+    if (feederID == FEEDER_REDTEAM_LIST || feederID == FEEDER_REDTEAM_STATS) {
+        team = TEAM_RED;
+    } else if (feederID == FEEDER_BLUETEAM_LIST || feederID == FEEDER_BLUETEAM_STATS) {
+        team = TEAM_BLUE;
+    }
+    if (CG_InfoFromScoreIndex(index, team, &scoreIndex)) {
+        cg.selectedScore = scoreIndex;
+        if (team != -1 && cg.snap && cg.snap->ps.pm_type == PM_INTERMISSION) {
+            Menu_SetFeederSelection(menuEndScoreboard,
+                team == TEAM_RED ? FEEDER_BLUETEAM_LIST : FEEDER_REDTEAM_LIST, -1, NULL);
+        }
+    }
+#else
     itemDef_t* list;
     itemDef_t* other;
     qboolean intermission;
@@ -3642,7 +3683,27 @@ static void CG_FeederSelection(float feederID, int index) {
     if (other) {
         other->cursorPos = -1;
     }
+#endif
 }
+
+#ifdef CGAME_Q3A
+// The bundled QL menus test numeric gametype values. Keep the game cvar in Q3A numbering.
+static void CG_Q3AMenuCvar(const char* name, char* buffer, int size) {
+    if (!Q_stricmp(name, "cg_gametype")) {
+        int type = CG_ScoreboardGameType();
+        if (type == GT_CA) type = 4;
+        else if (type == GT_CTF) type = 5;
+        Com_sprintf(buffer, size, "%d", type);
+        return;
+    }
+    if (!Q_stricmp(name, "cg_armorTiered")) {
+        Q_strncpyz(buffer, cgs.q3aPhysics.osp &&
+                   (cgs.q3aPhysics.ospMode & (Q3A_OSP_PROMODE | Q3A_OSP_CQ3)) ? "1" : "0", size);
+        return;
+    }
+    trap_Cvar_VariableStringBuffer(name, buffer, size);
+}
+#endif
 
 static float CG_Cvar_Get(const char* cvar) {
     char buff[128];
@@ -3743,7 +3804,11 @@ void CG_LoadHudMenu(void) {
     cgDC.runScript = &CG_RunMenuScript;
     cgDC.getTeamColor = &CG_GetTeamColor;
     cgDC.setCVar = trap_Cvar_Set;
+#ifdef CGAME_Q3A
+    cgDC.getCVarString = CG_Q3AMenuCvar;
+#else
     cgDC.getCVarString = trap_Cvar_VariableStringBuffer;
+#endif
     cgDC.getCVarValue = CG_Cvar_Get;
     cgDC.drawTextWithCursor = &CG_DrawTextWithCursor_DC;
     cgDC.setOverstrikeMode = &CG_DC_SetOverstrikeMode;
@@ -3879,6 +3944,9 @@ void CG_Init(int serverMessageNum, int serverCommandSequence, int clientNum) {
     memset(cg_items, 0, sizeof(cg_items));
 
     cg.clientNum = clientNum;
+#ifdef CGAME_Q3A
+    numSortedTeamPlayers = 0;
+#endif
     cg.race.nextCheckpointEnt = -1;
     cg.race.nextNextCheckpointEnt = -1;
     cg.autoFollowClient = -1;

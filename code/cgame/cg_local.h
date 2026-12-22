@@ -382,6 +382,11 @@ typedef struct {
     int damageGiven, damageReceived;
     int megaHealth, greenArmor, redArmor, yellowArmor;
 } q3aScoreStats_t;
+
+typedef struct {
+    int location, health, armor, weapon, powerups;
+    int ammo, score, ping; // Only OSP multiview supplies these in tinfo.
+} q3aTeamInfo_t;
 #endif
 
 typedef struct {
@@ -1537,6 +1542,10 @@ typedef struct {
 #ifdef CGAME_Q3A
     int q3aPmoveMsec;
     qboolean q3aFreeze;
+    q3aTeamInfo_t q3aTeamInfo[MAX_CLIENTS];
+    int q3aTeamInfoTime;
+    int q3aViewCount;
+    int q3aFollowWeaponTime;
     q3aScoreStats_t q3aScoreStats[MAX_CLIENTS];
     int q3aStatsDeadline;
     int q3aStatsNextRequest;
@@ -2454,6 +2463,8 @@ extern vmCvar_t cg_statsPosition, cg_wstatsAuto;
 void CG_Q3AUpdateWStats(void);
 extern vmCvar_t cg_freezeSoundFix;
 extern vmCvar_t cg_smoothClients;
+qboolean CG_Q3AFollowing(void);
+int CG_Q3AOverlayTeam(void);
 void CG_Q3ARequestFreezeStatus(void);
 void CG_Q3ARequestScoreStats(void);
 void CG_Q3AUpdateOSPUserInfo(void);

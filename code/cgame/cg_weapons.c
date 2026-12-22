@@ -1803,12 +1803,21 @@ void CG_DrawWeaponSelect(void) {
     int x, y;
     char* name;
     float* color;
+    int selectedWeapon = cg.weaponSelect;
+    int selectTime = cg.weaponSelectTime;
+#ifdef CGAME_Q3A
+    if (CG_Q3AFollowing()) {
+        selectedWeapon = cg.snap->ps.weapon;
+        if ((unsigned)selectedWeapon >= WP_NUM_WEAPONS) return;
+        selectTime = cgs.q3aFollowWeaponTime;
+    }
+#endif
 
     if (cg.predictedPlayerState.stats[STAT_HEALTH] <= 0) {
         return;
     }
 
-    color = CG_FadeColor(cg.weaponSelectTime, WEAPON_SELECT_TIME);
+    color = CG_FadeColor(selectTime, WEAPON_SELECT_TIME);
     if (!color) {
         return;
     }
@@ -1836,7 +1845,7 @@ void CG_DrawWeaponSelect(void) {
 
         CG_DrawPic(x, y, 32, 32, cg_weapons[i].weaponIcon);
 
-        if (i == cg.weaponSelect) {
+        if (i == selectedWeapon) {
             CG_DrawPic(x - 4, y - 4, 40, 40, cgs.media.selectShader);
         }
 
@@ -1847,10 +1856,10 @@ void CG_DrawWeaponSelect(void) {
         x += 40;
     }
 
-    if (cg_weapons[cg.weaponSelect].item) {
+    if (cg_weapons[selectedWeapon].item) {
         float scale = 0.4f;
         float tw;
-        name = cg_weapons[cg.weaponSelect].item->pickup_name;
+        name = cg_weapons[selectedWeapon].item->pickup_name;
         if (name) {
             tw = CG_Text_Width(name, scale, 0);
             CG_Text_Paint(320 - tw / 2, y - 12, scale, color, name, 0, 0, 6 );
@@ -1870,6 +1879,7 @@ void CG_DrawWeaponBar(void) {
     int textAlign;
     int selectedWeapon;
     int isSpectating;
+    int rightAligned = cg_weaponBar.integer == 2;
     int lowAmmoThreshold;
     vec4_t colorNormal = { 1.0f, 1.0f, 1.0f, 1.0f };
     vec4_t colorLow    = { 1.0f, 0.8f, 0.2f, 1.0f };
@@ -1878,23 +1888,44 @@ void CG_DrawWeaponBar(void) {
     if (cg.predictedPlayerState.stats[STAT_HEALTH] <= 0) {
         return;
     }
+#ifdef CGAME_Q3A
+    isSpectating = CG_Q3AFollowing();
+    if (!isSpectating && !cg_weaponBar.integer) return;
+    rightAligned = rightAligned && !isSpectating;
+#else
     if (cg_weaponBar.integer == 0) {
         return;
     }
 
     isSpectating = (cg.predictedPlayerState.eFlags & EF_SPECTATOR) ||
                    cg.predictedPlayerState.pm_type == PM_SPECTATOR;
+#endif
+#ifdef CGAME_Q3A
+    if (isSpectating && cg.showScores) return;
+#endif
     if (isSpectating && cg.scoreBoardShowing) {
         return;
     }
 
     if (cg_weaponBar.integer == 4) {
         CG_DrawWeaponSelect();
+#ifdef CGAME_Q3A
+        if (!isSpectating) return;
+#else
         return;
+#endif
     }
 
     bits = cg.snap->ps.stats[STAT_WEAPONS];
     selectedWeapon = isSpectating ? cg.snap->ps.weapon : cg.weaponSelect;
+#ifdef CGAME_Q3A
+    // The QL follow menu has no ammo widget. With the bar off or transient,
+    // use its ammo strip for just the active weapon, leaving the player's HUD alone.
+    if (isSpectating && (cg_weaponBar.integer == 0 || cg_weaponBar.integer == 4)) {
+        if (selectedWeapon < WP_MACHINEGUN || selectedWeapon >= WP_NUM_WEAPONS) return;
+        bits = 1 << selectedWeapon;
+    }
+#endif
 
     count = 0;
     for (i = WP_MACHINEGUN; i < WP_NUM_WEAPONS; i++) {
@@ -1910,7 +1941,7 @@ void CG_DrawWeaponBar(void) {
     }
 
     if (!isSpectating && cg_weaponBar.integer != 3) {
-        if (cg_weaponBar.integer == 2) {
+        if (rightAligned) {
             x = 623.0f;
             ammoOffset = -3;
             textAlign = 16;
@@ -1934,7 +1965,7 @@ void CG_DrawWeaponBar(void) {
     trap_R_SetColor(NULL);
 
     if (!isSpectating && cg_weaponBar.integer != 3) {
-        CG_SetWidescreen(cg_weaponBar.integer == 2 ? WIDESCREEN_RIGHT : WIDESCREEN_LEFT);
+        CG_SetWidescreen(rightAligned ? WIDESCREEN_RIGHT : WIDESCREEN_LEFT);
     } else {
         CG_SetWidescreen(WIDESCREEN_CENTER);
     }
@@ -1963,7 +1994,7 @@ void CG_DrawWeaponBar(void) {
         }
 
         if (i == selectedWeapon) {
-            if (cg_weaponBar.integer == 2) {
+            if (rightAligned) {
                 CG_DrawPic(x - 33.0f, y - 2.0f, 52.0f, 20.0f,
                            cgs.media.weaponBarHighlightShader);
             } else {
@@ -2003,7 +2034,7 @@ void CG_DrawWeaponBar(void) {
                 }
 
                 textX = x + (float)ammoOffset;
-                if (cg_weaponBar.integer == 2) {
+                if (rightAligned) {
                     float tw = CG_Text_Width(ammoStr, 0.24f, 0);
                     textX = x + (float)ammoOffset - tw;
                 }

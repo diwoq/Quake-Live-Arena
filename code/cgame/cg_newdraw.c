@@ -232,7 +232,12 @@ static void CG_DrawPlayerAmmoValue(rectDef_t* rect, float scale, vec4_t color, q
     playerState_t* ps;
 
     ps = &cg.snap->ps;
+#ifdef CGAME_Q3A
+    weapon = ps->weapon;
+    if ((unsigned)weapon >= WP_NUM_WEAPONS) return;
+#else
     weapon = cg_entities[ps->clientNum].currentState.weapon;
+#endif
 
     if (weapon == WP_NONE || weapon == WP_GAUNTLET || weapon == WP_NAILGUN) {
         return;
@@ -920,7 +925,13 @@ static void CG_DrawAreaPowerUp(rectDef_t* rect, int align, float special, float 
 
     active = 0;
     for (i = 0; i < MAX_POWERUPS; i++) {
+#ifdef CGAME_Q3A
+        // OSP displays timed powerups including Flight. Flags have their own widget.
+        if (!ps->powerups[i] || i == PW_REDFLAG || i == PW_BLUEFLAG || i == PW_NEUTRALFLAG ||
+            ps->powerups[i] - cg.time > 999000) {
+#else
         if (!ps->powerups[i] || i == PW_FLIGHT || i == PW_FREEZE) {
+#endif
             continue;
         }
 
@@ -974,20 +985,23 @@ static void CG_DrawAreaPowerUp(rectDef_t* rect, int align, float special, float 
 }
 
 float CG_GetValue(int ownerDraw) {
-    centity_t* cent;
-    playerState_t* ps;
-
-    cent = &cg_entities[cg.snap->ps.clientNum];
-    ps = &cg.snap->ps;
+    playerState_t* ps = &cg.snap->ps;
+#ifndef CGAME_Q3A
+    centity_t* cent = &cg_entities[ps->clientNum];
+#endif
 
     switch (ownerDraw) {
         case CG_PLAYER_ARMOR_VALUE:
             return ps->stats[STAT_ARMOR];
             break;
         case CG_PLAYER_AMMO_VALUE:
+#ifdef CGAME_Q3A
+            if (ps->weapon > 0 && ps->weapon < WP_NUM_WEAPONS) return ps->ammo[ps->weapon];
+#else
             if (cent->currentState.weapon > 0 && cent->currentState.weapon < MAX_WEAPONS) {
                 return ps->ammo[cent->currentState.weapon];
             }
+#endif
             break;
         case CG_PLAYER_SCORE:
             return cg.snap->ps.persistant[PERS_SCORE];
@@ -1304,7 +1318,11 @@ qboolean CG_OwnerDrawVisible(int flags, int flags2) {
 
         if ((flags2 & (i == 0 ? CG_SHOW_IF_1ST_PLYR_FOLLOWED : CG_SHOW_IF_2ND_PLYR_FOLLOWED)) && ps &&
             duelist >= 0 && duelist < MAX_CLIENTS &&
+#ifdef CGAME_Q3A
+            duelist == ps->clientNum) {
+#else
             cg_entities[duelist].currentState.clientNum == ps->clientNum) {
+#endif
             return qtrue;
         }
     }
@@ -1611,6 +1629,11 @@ void CG_DrawNewTeamInfo(rectDef_t* rect, float text_x, float text_y, float scale
 }
 
 void CG_DrawMedal(int ownerDraw, rectDef_t* rect, float scale, vec4_t color, qhandle_t shader) {
+#ifdef CGAME_Q3A
+    if (cg.selectedScore < 0 || cg.selectedScore >= cg.numScores) {
+        return;
+    }
+#endif
     score_t* score = &cg.scores[cg.selectedScore];
     float value = 0;
     char* text = NULL;
@@ -2267,20 +2290,30 @@ void CG_HealthGradientColor(int clientNum, int health, vec3_t out) {
 }
 
 static void CG_DrawHealthColorized(rectDef_t *rect, vec4_t color, qhandle_t shader) {
+#ifndef CGAME_Q3A
     centity_t* cent;
+#endif
     int health;
     vec4_t c;
 
     if (!cg.snap) {
         return;
     }
+#ifdef CGAME_Q3A
+    health = cg.snap->ps.stats[STAT_HEALTH];
+#else
     cent = &cg_entities[cg.snap->ps.clientNum];
     health = (cent->currentState.eFlags & EF_DEAD) ? 0 : cg.snap->ps.stats[STAT_HEALTH];
+#endif
 
     if (cg_healthColorLevels.integer && health > 0) {
         CG_ColorForHealth(c);
     } else {
+#ifdef CGAME_Q3A
+        CG_HealthGradientColor(cg.snap->ps.clientNum, health, c);
+#else
         CG_HealthGradientColor(cent->currentState.clientNum, health, c);
+#endif
     }
     c[3] = color[3];
 
@@ -2629,11 +2662,15 @@ static void CG_DrawDuelHealthArmorBar(rectDef_t *rect, int ownerDraw) {
     static vec4_t trailRedHalf = {1.0f, 0.0f, 0.0f, 0.5f};
     static vec4_t armorCyan    = {0.0f, 1.0f, 1.0f, 1.0f};
     qboolean second;
+#ifndef CGAME_Q3A
     centity_t* cent;
-    int cl, entNum, health, armor, maxHealth, damageTime;
-    qboolean local, recentHit;
+    int entNum, damageTime;
+    qboolean local;
+#endif
+    int cl, health, armor, maxHealth;
+    qboolean recentHit;
     double handicapFrac;
-    float scale, hf, df, af, barW, trailW, armorW, width;
+    float scale, hf, df = 0, af, barW, trailW, armorW, width;
     vec4_t gradient;
     float* healthColor;
     const char* s;
@@ -2643,6 +2680,26 @@ static void CG_DrawDuelHealthArmorBar(rectDef_t *rect, int ownerDraw) {
         return;
     }
 
+#ifdef CGAME_Q3A
+    cl = cg.duelScores[second].clientNum;
+    if ((unsigned)cl >= MAX_CLIENTS || !cgs.clientinfo[cl].infoValid) return;
+    if (CG_Q3AFollowing() && cl == cg.snap->ps.clientNum) {
+        health = cg.snap->ps.stats[STAT_HEALTH];
+        armor = cg.snap->ps.stats[STAT_ARMOR];
+        recentHit = cg.time - (int)cg.damageTime < 2000;
+    } else {
+        int i;
+        if (!cgs.q3aViewCount) return;
+        for (i = 0; i < numSortedTeamPlayers; ++i) {
+            if (sortedTeamPlayers[i] == cl) break;
+        }
+        if (i == numSortedTeamPlayers) return;
+        health = cgs.q3aTeamInfo[cl].health;
+        armor = cgs.q3aTeamInfo[cl].armor;
+        recentHit = qfalse;
+    }
+    if (health <= 0) return;
+#else
     entNum = second ? cgs.clientNum2ndPlayer : cgs.clientNum1stPlayer;
     if (entNum < 0 || entNum >= MAX_GENTITIES) {
         return;
@@ -2666,17 +2723,17 @@ static void CG_DrawDuelHealthArmorBar(rectDef_t *rect, int ownerDraw) {
         armor = cent->currentState.armor;
         damageTime = cent->pe.painTime;
     }
-    width = rect->w;
+    if (cent->currentState.eFlags & EF_DEAD) {
+        return;
+    }
     recentHit = (cg.time - damageTime) < 2000;
+#endif
+    width = rect->w;
 
     handicapFrac = cgs.clientinfo[cl].handicap / 100.0;
     maxHealth = (int)(handicapFrac * cgs.startingHealth);
     if (maxHealth < 1 || maxHealth > cgs.startingHealth) {
         maxHealth = cgs.startingHealth;
-    }
-
-    if (cent->currentState.eFlags & EF_DEAD) {
-        return;
     }
 
     scale = (float)(maxHealth * 2);
@@ -3119,7 +3176,13 @@ static void CG_DrawArmorTieredColorized(rectDef_t *rect, vec4_t color, qhandle_t
     vec4_t c;
 
     Vector4Copy(color, c);
+#ifdef CGAME_Q3A
+    // xq3OSP bg_public.h: STAT_ARMOR_TYPE follows STAT_RAIL_DELAY.
+    enum { OSP_STAT_ARMOR_TYPE = 9 };
+    switch (cg.snap->ps.stats[OSP_STAT_ARMOR_TYPE]) {
+#else
     switch (cg.snap->ps.stats[STAT_ARMORTYPE]) {
+#endif
         case 0: c[0] = 0.0f; c[1] = 1.0f; c[2] = 0.0f; break;
         case 1: c[0] = 1.0f; c[1] = 1.0f; c[2] = 0.0f; break;
         case 2: c[0] = 1.0f; c[1] = 0.0f; c[2] = 0.0f; break;
@@ -3535,6 +3598,16 @@ static void CG_DrawFlagStatus(rectDef_t *rect, int ownerDraw) {
     trap_R_SetColor(colorWhite);
 
     flagState = (team == 1) ? cgs.redflag : cgs.blueflag;
+#ifdef CGAME_Q3A
+    // CS_FLAGSTATUS distinguishes a dropped flag even without QL base coordinates.
+    if (cgs.gametype == GT_CTF) {
+        if (flagState < FLAG_ATBASE || flagState > FLAG_DROPPED) {
+            trap_R_SetColor(NULL);
+            return;
+        }
+        isBase = qfalse;
+    }
+#endif
 
     if (cgs.gametype == GT_1FCTF) {
         if (team == 1) {
@@ -4027,6 +4100,12 @@ void CG_OwnerDraw(float x, float y, float w, float h, float text_x, float text_y
     if (cg_drawStatus.integer == 0) {
         return;
     }
+#ifdef CGAME_Q3A
+    // These QL widgets require key/rune stats or flag base coordinates absent in Q3A.
+    if (ownerDraw == CG_PLAYER_HASKEY || ownerDraw == CG_CTF_POWERUP || ownerDraw == CG_FLAG_STATUS) {
+        return;
+    }
+#endif
 
     rect.x = x;
     rect.y = y;

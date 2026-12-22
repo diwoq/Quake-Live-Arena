@@ -864,10 +864,9 @@ static void CG_Q3AParseTeam(clientInfo_t* ci, const char* configstring) {
         }
         ci->q3aRealTeam = CG_ValidTeam(ci->q3aRealTeam);
     }
-    if (cgs.gametype != GT_CA && !cgs.q3aFreeze) {
-        return;
+    if (cgs.gametype == GT_CA || cgs.q3aFreeze) {
+        ci->team = BG_Q3ACATeam(ci->q3aSessionTeam, configstring);
     }
-    ci->team = BG_Q3ACATeam(ci->q3aSessionTeam, configstring);
     if (ci->q3aSessionTeam != TEAM_SPECTATOR) {
         return;
     }
@@ -888,11 +887,11 @@ qboolean CG_Q3ACAAlive(const clientInfo_t* ci) {
 
 qboolean CG_TeamOverlayMember(const clientInfo_t* ci, int team) {
 #ifdef CGAME_Q3A
-    if (cgs.gametype == GT_CA && !CG_Q3ACAAlive(ci)) {
-        return qfalse;
-    }
-#endif
+    int side = CG_Q3AOverlayTeam();
+    return ci->infoValid && ci->team == team && (side == TEAM_SPECTATOR || side == team);
+#else
     return ci->infoValid && ci->team == team;
+#endif
 }
 
 static qboolean CG_BuildClientInfo(int clientNum, const char* configstring, clientInfo_t* info) {
@@ -1062,6 +1061,24 @@ void CG_PrefetchClient(int clientNum, const char* configstring) {
     trap_R_PrefetchSkin(va("models/players/%s/head_%s.skin", head, info.forcedHeadSkin));
 }
 
+#ifdef CGAME_Q3A
+static void CG_DropTeamInfo(int clientNum) {
+    int i;
+    if (clientNum == cg.clientNum) {
+        numSortedTeamPlayers = 0;
+        return;
+    }
+    for (i = 0; i < numSortedTeamPlayers; ++i) {
+        if (sortedTeamPlayers[i] == clientNum) {
+            --numSortedTeamPlayers;
+            memmove(&sortedTeamPlayers[i], &sortedTeamPlayers[i + 1],
+                    (numSortedTeamPlayers - i) * sizeof(sortedTeamPlayers[0]));
+            break;
+        }
+    }
+}
+#endif
+
 void CG_NewClientInfo(int clientNum) {
     clientInfo_t* ci;
     clientInfo_t newInfo;
@@ -1072,6 +1089,9 @@ void CG_NewClientInfo(int clientNum) {
 
     configstring = CG_ConfigString(clientNum + CS_PLAYERS);
     if (!configstring[0]) {
+#ifdef CGAME_Q3A
+        if (ci->infoValid) CG_DropTeamInfo(clientNum);
+#endif
         memset(ci, 0, sizeof(*ci));
         return;
     }
@@ -1081,10 +1101,11 @@ void CG_NewClientInfo(int clientNum) {
     }
 
 #ifdef CGAME_Q3A
-    /* tt is not in tinfo. Replacing clientinfo here zeroes health and the overlay draws dead.
-       Same early-out as OSP: a valid player whose only change is tt keeps the old record. */
-    if (ci->infoValid && newInfo.team == ci->team && newInfo.q3aSessionTeam == ci->q3aSessionTeam &&
-        newInfo.q3aTeamTaskPacked != ci->q3aTeamTaskPacked) {
+    if (ci->infoValid && (ci->team != newInfo.team || ci->q3aSessionTeam != newInfo.q3aSessionTeam ||
+        ci->q3aSpectatorTeam != newInfo.q3aSpectatorTeam || ci->q3aCoach != newInfo.q3aCoach)) {
+        CG_DropTeamInfo(clientNum);
+    } else if (ci->infoValid && newInfo.q3aTeamTaskPacked != ci->q3aTeamTaskPacked) {
+        // A task-only update keeps the existing team information.
         ci->teamTask = newInfo.teamTask;
         ci->q3aTeamTaskPacked = newInfo.q3aTeamTaskPacked;
         Q_strncpyz(ci->originalHeadModel, newInfo.originalHeadModel, sizeof(ci->originalHeadModel));

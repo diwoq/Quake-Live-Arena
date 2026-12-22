@@ -71,29 +71,39 @@ void CG_CacheMenus(void) {
     menuSpecBlueBottom = Menus_FindByName("comp_specblue_bottom");
 }
 
-static qboolean CG_UseSpectatorHud(void) {
 #ifdef CGAME_Q3A
-    const playerState_t* ps = &cg.snap->ps;
-    if (cgs.q3aFreeze) {
-        // OSP chase copies the player's movement type. Free float can retain PMF_FOLLOW.
-        return ps->pm_type == PM_SPECTATOR ||
-               (ps->persistant[PERS_TEAM] == TEAM_SPECTATOR && !(ps->pm_flags & PMF_FOLLOW));
+qboolean CG_Q3AFollowing(void) {
+    const playerState_t* ps;
+    if (!cg.snap || (unsigned)cg.snap->ps.clientNum >= MAX_CLIENTS) {
+        return qfalse;
     }
-    if (ps->pm_flags & PMF_FOLLOW) {
-        return qtrue;
+    ps = &cg.snap->ps;
+    if (cg.demoPlayback) {
+        return cgs.clientinfo[ps->clientNum].team != TEAM_SPECTATOR;
     }
-#endif
-    return (cg.predictedPlayerState.eFlags & EF_SPECTATOR) ||
-           cg.predictedPlayerState.pm_type == PM_SPECTATOR;
+    // OSP also sets PMF_FOLLOW on the local client during free flight and pauses.
+    return (ps->pm_flags & PMF_FOLLOW) && ps->clientNum != cg.clientNum &&
+           ps->pm_type != PM_FREEZE && !cg.intermissionStarted;
 }
+#endif
 
 static qboolean CG_HudFollowing(const playerState_t* ps) {
 #ifdef CGAME_Q3A
-    if (cgs.q3aFreeze && cg.snap->ps.pm_type == PM_SPECTATOR) {
-        return qfalse;
-    }
-#endif
+    return CG_Q3AFollowing();
+#else
     return (ps->pm_flags & PMF_FOLLOW) != 0;
+#endif
+}
+
+static qboolean CG_UseSpectatorHud(void) {
+#ifdef CGAME_Q3A
+    const playerState_t* ps = &cg.snap->ps;
+    return CG_Q3AFollowing() || ps->pm_type == PM_SPECTATOR ||
+           ps->persistant[PERS_TEAM] == TEAM_SPECTATOR;
+#else
+    return (cg.predictedPlayerState.eFlags & EF_SPECTATOR) ||
+           cg.predictedPlayerState.pm_type == PM_SPECTATOR;
+#endif
 }
 
 static void CG_DrawAccuracyPanel(void) {
@@ -961,7 +971,11 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 	const char* p;
 	vec4_t hcolor;
 	clientInfo_t* ci;
+	int team = cg.snap->ps.persistant[PERS_TEAM];
+	qboolean frozen, alive;
+#ifndef CGAME_Q3A
 	centity_t* cent;
+#endif
 	gitem_t* item;
 	char name[40];
 	char cut[20];
@@ -974,12 +988,24 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 	if (!cg_drawTeamOverlay.integer) {
 		return y;
 	}
-	if (cg.snap->ps.persistant[PERS_TEAM] != TEAM_RED && cg.snap->ps.persistant[PERS_TEAM] != TEAM_BLUE) {
+#ifdef CGAME_Q3A
+	if (!numSortedTeamPlayers) return y;
+	team = CG_Q3AOverlayTeam();
+	if (team == TEAM_SPECTATOR) {
+		// The spectator side panels already display the entire permitted roster.
+		if (cg_specTeamVitals.integer && CG_UseSpectatorHud()) return y;
+		team = CG_Q3AFollowing() ? cg.snap->ps.persistant[PERS_TEAM] :
+		       cgs.clientinfo[sortedTeamPlayers[0]].team;
+	}
+#endif
+	if (team != TEAM_RED && team != TEAM_BLUE) {
 		return y;
 	}
+#ifndef CGAME_Q3A
 	if (cg.snap->ps.eFlags & EF_SPECTATOR) {
 		return y;
 	}
+#endif
 
 	count = (numSortedTeamPlayers > 8) ? 8 : numSortedTeamPlayers;
 	plyrs = 0;
@@ -987,7 +1013,7 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 	for (i = 0; i < count; i++) {
 		clientNum = sortedTeamPlayers[i];
 		ci = cgs.clientinfo + clientNum;
-		if (CG_TeamOverlayMember(ci, cg.snap->ps.persistant[PERS_TEAM]) && clientNum != skipClient) {
+		if (CG_TeamOverlayMember(ci, team) && clientNum != skipClient) {
 			len = CG_DrawTextWidth(ci->name, size, CG_MenuTextByteLimit(ci->name, 20), 1);
 			plyrs++;
 			if (len > nameWidth) {
@@ -1030,7 +1056,7 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 		ret = (int)y;
 	}
 
-	if (cg.snap->ps.persistant[PERS_TEAM] == TEAM_RED) {
+	if (team == TEAM_RED) {
 		hcolor[0] = 0.75f;
 		hcolor[1] = 0.5f;
 		hcolor[2] = 0.5f;
@@ -1045,39 +1071,36 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 	trap_R_SetColor(NULL);
 
 	for (i = 0; i < count; i++) {
-		cent = &cg_entities[sortedTeamPlayers[i]];
-#ifdef CGAME_Q3A
 		clientNum = sortedTeamPlayers[i];
-		ci = cgs.clientinfo + clientNum;
-		weapon = ci->curWeapon;
-		powerups = ci->q3aPowerups;
+#ifdef CGAME_Q3A
+		const q3aTeamInfo_t* info = &cgs.q3aTeamInfo[clientNum];
+		ci = &cgs.clientinfo[clientNum];
+		weapon = info->weapon;
+		powerups = info->powerups;
+		location = info->location;
+		health = info->health;
+		armor = info->armor;
+		frozen = !health && CG_Q3AFreezePlayerAlive(clientNum) == 0;
+		alive = health > 0;
 #else
+		cent = &cg_entities[clientNum];
 		clientNum = cent->currentState.clientNum;
 		ci = cgs.clientinfo + clientNum;
 		weapon = cent->currentState.weapon;
 		powerups = cent->currentState.powerups;
-#endif
 		if (clientNum == cg.snap->ps.clientNum) {
 			health = cg.snap->ps.stats[STAT_HEALTH];
 			armor = cg.snap->ps.stats[STAT_ARMOR];
-#ifdef CGAME_Q3A
-			location = ci->location;
-			weapon = cg.snap->ps.weapon;
-#else
 			location = cg.snap->ps.location;
-#endif
 		} else {
-#ifdef CGAME_Q3A
-			health = ci->health;
-			armor = ci->armor;
-			location = ci->location;
-#else
 			health = cent->currentState.health;
 			armor = cent->currentState.armor;
 			location = cent->currentState.location;
-#endif
 		}
-		if (!CG_TeamOverlayMember(ci, cg.snap->ps.persistant[PERS_TEAM]) || clientNum == skipClient) {
+		frozen = (powerups & (1 << PW_FREEZE)) != 0;
+		alive = health > 0 && !(cent->currentState.eFlags & EF_DEAD);
+#endif
+		if (!CG_TeamOverlayMember(ci, team) || clientNum == skipClient) {
 			continue;
 		}
 
@@ -1106,14 +1129,14 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 		CG_DrawText(x + unit, textY, 1, size, hcolor, name, 0, nameLimit, ITEM_TEXTSTYLE_SHADOWED);
 
 		xx = x + unit * 2 + nameWidth;
-		if (powerups & (1 << PW_FREEZE)) {
+		if (frozen) {
 			hcolor[0] = 0.2f;
 			hcolor[1] = 0.2f;
 			hcolor[2] = 0.75f;
 			hcolor[3] = 1.0f;
 			Com_sprintf(healthStr, sizeof(healthStr), "FROZEN");
 			Com_sprintf(armorStr, sizeof(armorStr), "");
-		} else if (health > 0 && !(cent->currentState.eFlags & EF_DEAD)) {
+		} else if (alive) {
 			CG_GetColorForHealth(health, armor, hcolor);
 			Com_sprintf(healthStr, sizeof(healthStr), "%3i", health);
 			Com_sprintf(armorStr, sizeof(armorStr), "%3i", armor);
@@ -1129,7 +1152,7 @@ static float CG_DrawTeamOverlay(float y, qboolean right, qboolean upper) {
 		CG_DrawText(xx + unit * 3, textY, 2, size, hcolor, armorStr, 0, 0, ITEM_TEXTSTYLE_SHADOWED);
 
 		xx += unit * 6;
-		if (!(powerups & (1 << PW_FREEZE))) {
+		if (!frozen) {
 			if (weapon >= WP_NONE && weapon < WP_NUM_WEAPONS && cg_weapons[weapon].weaponIcon) {
 				CG_DrawPic(xx, y, unit, unit, cg_weapons[weapon].weaponIcon);
 			} else {
@@ -2707,8 +2730,8 @@ static qboolean CG_ReadTeamVitals(int clientNum, int *health, int *armor) {
 	int i;
 	for (i = 0; i < numSortedTeamPlayers; i++) {
 		if (sortedTeamPlayers[i] == clientNum) {
-			*health = cgs.clientinfo[clientNum].health;
-			*armor = cgs.clientinfo[clientNum].armor;
+			*health = cgs.q3aTeamInfo[clientNum].health;
+			*armor = cgs.q3aTeamInfo[clientNum].armor;
 			return *health > 0;
 		}
 	}
@@ -3892,6 +3915,7 @@ static const float* CG_SpecTeamColor(int team) {
 	}
 }
 
+#ifndef CGAME_Q3A
 static void CG_DrawSpecItemTimers(void) {
 	specItemTimer_t* timer;
 	gitem_t* item;
@@ -3964,6 +3988,8 @@ static void CG_DrawSpecItemTimers(void) {
 	}
 }
 
+#endif
+
 static void CG_DrawSpecTeamVitals(void) {
 	static const vec4_t numberColor = {1.0f, 1.0f, 1.0f, 0.25f};
 	static const vec4_t gradientBack = {0.0f, 0.0f, 0.0f, 0.25f};
@@ -3975,7 +4001,10 @@ static void CG_DrawSpecTeamVitals(void) {
 	qboolean self, dead, gradient;
 	vec4_t color, armorColor;
 	const float* textColor;
+	int weapon, powerups;
+#ifndef CGAME_Q3A
 	centity_t* cent;
+#endif
 	clientInfo_t* ci;
 	gitem_t* item;
 	char name[40], cut[40];
@@ -3989,6 +4018,23 @@ static void CG_DrawSpecTeamVitals(void) {
 		yTeam[i] = cg_specTeamVitalsY.integer;
 	}
 
+#ifdef CGAME_Q3A
+	// Team members prefer their regular overlay when enabled. Never paint both.
+	if (!numSortedTeamPlayers || cg.showScores || cg.scoreBoardShowing) return;
+	if (CG_Q3AOverlayTeam() != TEAM_SPECTATOR && cg_drawTeamOverlay.integer) return;
+	for (i = 0; i < numSortedTeamPlayers; i++) {
+		const q3aTeamInfo_t* info;
+		clientNum = sortedTeamPlayers[i];
+		ci = &cgs.clientinfo[clientNum];
+		if ((ci->team != TEAM_RED && ci->team != TEAM_BLUE) || !CG_TeamOverlayMember(ci, ci->team)) continue;
+		if (clientNum == cg.clientNum && !cg_selfOnTeamOverlay.integer) continue;
+		info = &cgs.q3aTeamInfo[clientNum];
+		health = info->health;
+		armor = info->armor;
+		weapon = info->weapon;
+		powerups = info->powerups;
+		dead = health <= 0;
+#else
 	for (i = 0; i < cgs.maxclients; i++) {
 		cent = &cg_entities[i];
 		clientNum = cent->currentState.clientNum;
@@ -3997,15 +4043,19 @@ static void CG_DrawSpecTeamVitals(void) {
 			continue;
 		}
 
-		width = cg_specTeamVitalsWidth.integer;
-		self = (clientNum == cg.snap->ps.clientNum);
-		if (self) {
+		if (clientNum == cg.snap->ps.clientNum) {
 			health = cg.snap->ps.stats[STAT_HEALTH];
 			armor = cg.snap->ps.stats[STAT_ARMOR];
 		} else {
 			health = cent->currentState.health;
 			armor = cent->currentState.armor;
 		}
+		dead = (cent->currentState.eFlags & EF_DEAD) != 0;
+		weapon = cent->currentState.weapon;
+		powerups = cent->currentState.powerups;
+#endif
+		width = cg_specTeamVitalsWidth.integer;
+		self = (clientNum == cg.snap->ps.clientNum);
 		gradient = (cg_specTeamVitalsHealthColor.integer != 0);
 		step = gradient ? 5.0f : 1.0f;
 		team = ci->team;
@@ -4019,7 +4069,6 @@ static void CG_DrawSpecTeamVitals(void) {
 		} else if (team == TEAM_BLUE) {
 			CG_SetWidescreen(WIDESCREEN_RIGHT);
 		}
-		dead = (cent->currentState.eFlags & EF_DEAD) != 0;
 		maxHealth = (int)(ci->handicap / 100.0 * cgs.startingHealth);
 		if (maxHealth < 1 || maxHealth > cgs.startingHealth) {
 			maxHealth = cgs.startingHealth;
@@ -4031,9 +4080,14 @@ static void CG_DrawSpecTeamVitals(void) {
 		if (self) {
 			CG_DrawPic(x - 1.0f, y - 16.0f - 1.0f, 18, 18, cgs.media.voiceWindowShader);
 		}
-		if (cent->currentState.powerups) {
+#ifdef CGAME_Q3A
+		if (dead && CG_Q3AFreezePlayerAlive(clientNum) == 0) {
+			CG_DrawPic(x, y - 16.0f, 16, 16, cgs.media.frozenShader);
+		} else
+#endif
+		if (powerups) {
 			for (j = 1; j <= PW_NUM_POWERUPS; j++) {
-				if ((cent->currentState.powerups & (1 << j)) && j != PW_FLIGHT && j != PW_FREEZE &&
+				if ((powerups & (1 << j)) && j != PW_FLIGHT && j != PW_FREEZE &&
 					(item = BG_FindItemForPowerup(j)) != NULL) {
 					CG_DrawPic(x, y - 16.0f, 16, 16, trap_R_RegisterShader(item->icon));
 					break;
@@ -4044,7 +4098,7 @@ static void CG_DrawSpecTeamVitals(void) {
 		} else {
 			CG_DrawPic(x, y - 16.0f, 16, 16,
 					   CG_PlayerAvatar(ci) ? ci->avatar
-					   : ci->modelIcon ? ci->modelIcon : cg_weapons[cent->currentState.weapon].weaponIcon);
+					   : ci->modelIcon ? ci->modelIcon : cg_weapons[weapon].weaponIcon);
 		}
 		if (gradient) {
 			*yp = y - step;
@@ -4745,6 +4799,13 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		CG_DrawSpectatorHud();
 
 		if (CG_HudFollowing(&cg.snap->ps)) {
+#ifdef CGAME_Q3A
+			if (!cg.showScores && cg.snap->ps.stats[STAT_HEALTH] > 0) {
+				CG_SetWidescreen(WIDESCREEN_CENTER);
+				CG_DrawAmmoWarning();
+				CG_SetWidescreen(WIDESCREEN_STRETCH);
+			}
+#endif
 			if (stereoFrame == STEREO_CENTER)
 				CG_DrawCrosshair();
 
@@ -4758,9 +4819,11 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 			CG_DrawReward();
 			CG_SetWidescreen(WIDESCREEN_STRETCH);
 		}
+#ifndef CGAME_Q3A
 		CG_SetWidescreen(WIDESCREEN_LEFT);
 		CG_DrawSpecItemTimers();
 		CG_SetWidescreen(WIDESCREEN_STRETCH);
+#endif
 		CG_DrawSpecTeamVitals();
 	} else {
 		if (!cg.showScores && cg.predictedPlayerState.pm_type != PM_DEAD && cg_drawStatus.integer) {

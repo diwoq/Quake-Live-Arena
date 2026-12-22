@@ -269,6 +269,7 @@ void CG_SetInitialSnapshot(snapshot_t* snap) {
 
     cg.snap = snap;
 #ifdef CGAME_Q3A
+    cgs.q3aFollowWeaponTime = cg.time;
     memset(cg.frozenBodies, 0, sizeof(cg.frozenBodies));
 #endif
 
@@ -333,6 +334,14 @@ static void CG_TransitionSnapshot(void) {
 #ifdef CGAME_Q3A
     memset(cg.frozenBodies, 0, sizeof(cg.frozenBodies));
     CG_UpdateDeathTaskPosition(&oldFrame->ps);
+    if (CG_Q3AFollowing() && (oldFrame->ps.clientNum != cg.snap->ps.clientNum ||
+                             oldFrame->ps.weapon != cg.snap->ps.weapon)) {
+        cgs.q3aFollowWeaponTime = cg.time;
+    }
+    if (cg.scoreBoardShowing && cg.snap->ps.pm_type != PM_INTERMISSION &&
+        oldFrame->ps.clientNum != cg.snap->ps.clientNum) {
+        CG_SetScoreboardSelection();
+    }
 #endif
     CG_UpdateFollowTarget(oldFrame);
 
