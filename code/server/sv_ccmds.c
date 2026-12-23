@@ -630,13 +630,15 @@ static void SV_ConSay_f(void) {
 }
 
 static void SV_Serverinfo_f(void) {
-    if (!com_sv_running->integer) {
+    const char* info = com_sv_running->integer ? Cvar_InfoString(CVAR_SERVERINFO) : CL_ServerInfo();
+
+    if (!info) {
         Com_Printf("Server is not running.\n");
         return;
     }
 
     Com_Printf("Server info settings:\n");
-    Info_Print(Cvar_InfoString(CVAR_SERVERINFO));
+    Info_Print(info);
 }
 
 static void SV_DumpUser_f(void) {

@@ -1259,9 +1259,21 @@ void CG_ParseServerinfo(void) {
         cgs.gametype = GT_FFA;
     }
 #endif
-    cgs.ioqlServer = !Q_stricmp(Info_ValueForKey(info, "com_gamename"), "ioquakelive");
-    version = Info_ValueForKey(info, "version");
-    cgs.ioqlVersion = Q_stricmpn(version, "ioquakelive v", 13) ? 0 : BG_IoqlVersion(version + 13);
+    {
+        const char* game = Info_ValueForKey(info, "com_gamename");
+
+        cgs.ioqlServer = !Q_stricmp(game, "ioquakelive") || !Q_stricmp(game, "quakezero");
+        version = Info_ValueForKey(info, "version");
+        if (!Q_stricmpn(version, "ioquakelive v", 13)) {
+            cgs.ioqlVersion = BG_IoqlVersion(version + 13);
+        } else if (!Q_stricmpn(version, "quakezero v", 11)) {
+            cgs.ioqlVersion = BG_IoqlVersion(version + 11);
+        } else if (!Q_stricmp(game, PRODUCT_NAME)) {
+            cgs.ioqlVersion = IOQL_MOVECREDIT_VERSION;
+        } else {
+            cgs.ioqlVersion = 0;
+        }
+    }
     trap_Cvar_Set("cg_gametype", va("%i", cgs.gametype));
     cgs.teamsize = atoi(Info_ValueForKey(info, "teamsize"));
     cgs.teamSizeMin = atoi(Info_ValueForKey(info, "g_teamSizeMin"));
@@ -2554,9 +2566,21 @@ static void CG_ParseDamageReport(void) {
     }
 }
 
+static void CG_CopyPlayerChat(char* text, int size) {
+    const char* p = CG_Argv(1);
+
+    while (*p >= '0' && *p <= '9') { p++; }
+    if (*p == ' ') { p++; }
+    if ((int)strlen(p) >= size) {
+        size = Q_UTF8_Start(p, size) + 1;
+    }
+    Q_strncpyz(text, p, size);
+    CG_RemoveChatEscapeChar(text);
+}
+
 static void CG_ServerCommand(void) {
     const char* cmd;
-    char text[MAX_SAY_TEXT];
+    char text[MAX_SAY_TEXT + 64];
 
     cmd = CG_Argv(0);
 
@@ -2668,13 +2692,7 @@ static void CG_ServerCommand(void) {
         if (cg_chatbeep.integer) {
             trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
         }
-        {
-            const char* p = CG_Argv(1);
-            while (*p >= '0' && *p <= '9') { p++; }
-            if (*p == ' ') { p++; }
-            Q_strncpyz(text, p, MAX_SAY_TEXT);
-        }
-        CG_RemoveChatEscapeChar(text);
+        CG_CopyPlayerChat(text, sizeof(text));
         CG_ChatConsoleAvatar(CG_ChatSender(CG_Argv(1)));
         CG_Printf("%s\n", text);
         CG_StreamerChat(CG_ChatSender(CG_Argv(1)), qfalse, text);
@@ -2729,13 +2747,7 @@ static void CG_ServerCommand(void) {
         if (cg_teamChatBeep.integer) {
             trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
         }
-        {
-            const char* p = CG_Argv(1);
-            while (*p >= '0' && *p <= '9') { p++; }
-            if (*p == ' ') { p++; }
-            Q_strncpyz(text, p, MAX_SAY_TEXT);
-        }
-        CG_RemoveChatEscapeChar(text);
+        CG_CopyPlayerChat(text, sizeof(text));
         CG_ChatConsoleAvatar(CG_ChatSender(CG_Argv(1)));
         CG_Printf("%s\n", text);
         CG_StreamerChat(CG_ChatSender(CG_Argv(1)), qtrue, text);

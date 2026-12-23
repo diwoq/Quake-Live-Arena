@@ -305,6 +305,11 @@ static qboolean FS_Q3APakReferenced(int checksum) {
 	return qfalse;
 }
 
+static qboolean FS_IsWorkshopGibs(const pack_t* pack, const char* filename) {
+	return pack->workshopId && !Q_stricmpn(filename, "dlc_gibs", 8) &&
+		   (!filename[8] || filename[8] == '/' || filename[8] == '\\');
+}
+
 int FS_LoadStack(void) {
 	return fs_loadStack;
 }
@@ -1064,7 +1069,9 @@ long FS_FOpenFileReadDir(const char* filename, searchpath_t* search, fileHandle_
 		hash = FS_HashFileName(filename, search->pack->hashSize);
 
 		if (search->pack->hashTable[hash]) {
-			if (!unpure && !FS_PakAllowsRead(search->pack, filename)) {
+			qboolean pure = FS_PakAllowsRead(search->pack, filename);
+
+			if (!unpure && !pure && !FS_IsWorkshopGibs(search->pack, filename)) {
 				*file = 0;
 				return -1;
 			}
@@ -1077,7 +1084,7 @@ long FS_FOpenFileReadDir(const char* filename, searchpath_t* search, fileHandle_
 
 					len = strlen(filename);
 
-					if (!(pak->referenced & FS_GENERAL_REF)) {
+					if (!(pak->referenced & FS_GENERAL_REF) && (pure || !FS_IsWorkshopGibs(pak, filename))) {
 						if (!FS_IsExt(filename, ".shader", len) &&
 							!FS_IsExt(filename, ".txt", len) &&
 							!FS_IsExt(filename, ".cfg", len) &&
@@ -2435,7 +2442,7 @@ char** FS_ListFilteredFiles(const char* path, const char* extension, char* filte
 			continue;
 		}
 		if (search->pack) {
-			if (!FS_PakAllowsRead(search->pack, path)) {
+			if (!FS_PakAllowsRead(search->pack, path) && !FS_IsWorkshopGibs(search->pack, path)) {
 				continue;
 			}
 

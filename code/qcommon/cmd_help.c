@@ -192,7 +192,7 @@ static const cmdHelp_t cmdHelp[] = {
     {"arena", "loads an arena script\n"
               "usage: arena <name>, for scripts/<name>.sp_arena"},
     {"status", "prints who is on the server, with their score and ping"},
-    {"serverinfo", "prints the server's own settings"},
+    {"serverinfo", "prints the settings of the server you are on"},
     {"dumpuser", "prints what one player told the server about itself\n"
                  "usage: dumpuser <player>"},
     {"kick", "removes a player by name\n"

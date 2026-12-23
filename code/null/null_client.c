@@ -36,6 +36,10 @@ qboolean CL_Connected(void) {
     return qfalse;
 }
 
+const char* CL_ServerInfo(void) {
+    return NULL;
+}
+
 void CL_Init(void) {
     cl_shownet = Cvar_Get("cl_shownet", "0", CVAR_TEMP);
 }

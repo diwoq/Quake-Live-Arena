@@ -766,6 +766,7 @@ void Com_OfficialProof(const char* key, int challenge, uint64_t steamId, char* o
 void CL_DemoWindowWait(void);
 qboolean CL_GameCommand(void);
 qboolean CL_Connected(void);
+const char* CL_ServerInfo(void);
 qboolean CL_SteamPeerAllowed(uint64_t id);
 qboolean SV_SteamPeerAllowed(uint64_t id);
 qboolean Com_Redirected(void);

@@ -2013,7 +2013,7 @@ float RB_CalcWaveColorSingle(const waveForm_t* wf);
 
 void RB_ExecuteRenderCommands(const void* data);
 
-#define MAX_RENDER_COMMANDS 0x100000
+#define MAX_RENDER_COMMANDS 0x400000
 
 typedef struct {
     byte cmds[MAX_RENDER_COMMANDS];

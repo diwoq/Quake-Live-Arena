@@ -324,6 +324,7 @@ static void PM_Accelerate(vec3_t wishdir, float wishspeed, float accel) {
             overaccel = ((maxspeed2 - speed2d) / maxspeed) * 0.55f;
         }
 
+        overaccel *= pml.bunnyScale;
         pm->ps->velocity[0] += overaccel * wishdir[0];
         pm->ps->velocity[1] += overaccel * wishdir[1];
         pm->ps->velocity[2] += overaccel * wishdir[2];
@@ -1802,6 +1803,27 @@ void PM_UpdateViewAngles(playerState_t* ps, const usercmd_t* cmd) {
     }
 }
 
+static void PM_UpdateMoveCredit(void) {
+    int credit;
+
+    pml.bunnyScale = 1.0f;
+    if (!pm->moveCredit) {
+        return;
+    }
+
+    credit = *pm->moveCredit + pml.msec;
+    if (credit > 2 * MOVE_CREDIT_MSEC) {
+        credit = 2 * MOVE_CREDIT_MSEC;
+    }
+    if (credit < MOVE_CREDIT_MSEC) {
+        pml.bunnyScale = (float)credit / MOVE_CREDIT_MSEC;
+        credit = 0;
+    } else {
+        credit -= MOVE_CREDIT_MSEC;
+    }
+    *pm->moveCredit = credit;
+}
+
 void PmoveSingle(pmove_t* pmove) {
     pm = pmove;
 
@@ -1865,6 +1887,7 @@ void PmoveSingle(pmove_t* pmove) {
     VectorCopy(pm->ps->velocity, pml.previous_velocity);
 
     pml.frametime = pml.msec * 0.001;
+    PM_UpdateMoveCredit();
 
     PM_UpdateViewAngles(pm->ps, &pm->cmd);
 

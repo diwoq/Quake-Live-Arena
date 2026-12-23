@@ -689,7 +689,9 @@ void CG_AddChatFrom(const char *rawText, int teamOnly, int extraTime, int sender
     cg.chatSlideKey = cg.time;
     cg.chatSlideIn = qtrue;
 
-    if (len > 0 && text[len - 1] == '\n' && len <= size) {
+    if (len >= size) {
+        size = Q_UTF8_Start(text, size) + 1;
+    } else if (len > 0 && text[len - 1] == '\n') {
         size = len;
     }
 #ifdef CGAME_Q3A

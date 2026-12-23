@@ -1627,7 +1627,7 @@ void	RB_CalcSpecularAlpha( unsigned char *alphas );
 void	RB_CalcDiffuseColor( unsigned char *colors );
 
 
-#define	MAX_RENDER_COMMANDS	0x80000
+#define	MAX_RENDER_COMMANDS	0x400000
 
 typedef struct {
 	byte	cmds[MAX_RENDER_COMMANDS];

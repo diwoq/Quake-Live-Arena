@@ -1313,6 +1313,7 @@ static void CG_ClearLerpFrame(clientInfo_t* ci, lerpFrame_t* lf, int animationNu
 static void CG_PlayerAnimation(centity_t* cent, int* legsOld, int* legs, float* legsBackLerp, int* torsoOld, int* torso, float* torsoBackLerp) {
     clientInfo_t* ci;
     int clientNum;
+    int torsoAnim;
     float speedScale;
 
     clientNum = cent->currentState.clientNum;
@@ -1342,7 +1343,11 @@ static void CG_PlayerAnimation(centity_t* cent, int* legsOld, int* legs, float* 
     *legs = cent->pe.legs.frame;
     *legsBackLerp = cent->pe.legs.backlerp;
 
-    CG_RunLerpFrame(ci, &cent->pe.torso, cent->currentState.torsoAnim, speedScale);
+    torsoAnim = cent->currentState.torsoAnim;
+    if (!cg_allowTaunt.integer && (torsoAnim & ~ANIM_TOGGLEBIT) == TORSO_GESTURE) {
+        torsoAnim = (torsoAnim & ANIM_TOGGLEBIT) | ((cent->currentState.weapon == WP_GAUNTLET) ? TORSO_STAND2 : TORSO_STAND);
+    }
+    CG_RunLerpFrame(ci, &cent->pe.torso, torsoAnim, speedScale);
 
     *torsoOld = cent->pe.torso.oldFrame;
     *torso = cent->pe.torso.frame;
@@ -2695,7 +2700,7 @@ static void CG_AddSantaHat(const refEntity_t* head, const clientInfo_t* ci, cons
     float k;
     int i;
 
-    if (!cgs.media.santaHatModel || !ci->headModel || (cent->currentState.powerups & (1 << PW_INVIS))) {
+    if (!cg_santaHats.integer || !cgs.media.santaHatModel || !ci->headModel || (cent->currentState.powerups & (1 << PW_INVIS))) {
         return;
     }
     if (ci->santaHat > 0) {

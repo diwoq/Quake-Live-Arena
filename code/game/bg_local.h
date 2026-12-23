@@ -30,9 +30,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #define OVERCLIP 1.001f
 
+#define MOVE_CREDIT_MSEC 4
+
 typedef struct {
     vec3_t forward, right, up;
     float frametime;
+    float bunnyScale;
 
     int msec;
 

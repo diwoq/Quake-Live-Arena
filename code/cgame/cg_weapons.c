@@ -1143,6 +1143,15 @@ static float CG_LightningOpacity(int clientNum) {
     return opacity > 1.0f ? 1.0f : opacity;
 }
 
+static unsigned int CG_LightningColor(void) {
+    unsigned int color = (unsigned int)cg_lightningColor.integer;
+
+    if (!Q_stricmpn(cg_lightningColor.string, "0x", 2) && strlen(cg_lightningColor.string) <= 8) {
+        color = (color << 8) | 0xff;
+    }
+    return (color >> 8) && (color & 0xff) ? color : 0;
+}
+
 static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     trace_t trace;
     refEntity_t beam;
@@ -1150,6 +1159,7 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     vec3_t muzzlePoint, endPoint;
     int anim, style;
     float opacity;
+    unsigned int color;
 
     if (cent->currentState.weapon != WP_LIGHTNING) {
         return;
@@ -1237,9 +1247,9 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     beam.customShader = cgs.media.lightningShader[style];
 
     opacity = CG_LightningOpacity(cent->currentState.number);
-    if (cg_lightningColor.integer && cent->currentState.number == cg.predictedPlayerState.clientNum &&
+    color = CG_LightningColor();
+    if (color && cent->currentState.number == cg.predictedPlayerState.clientNum &&
         style < NUM_LIGHTNING_STYLES && cgs.media.lightningTintedShader[style]) {
-        unsigned int color = (unsigned int)cg_lightningColor.integer;
         float wave = 1.0f;
         int c, k;
 

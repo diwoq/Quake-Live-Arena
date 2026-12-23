@@ -828,6 +828,102 @@ void Console_Key(int key) {
     Field_KeyDownEvent(&g_consoleField, key);
 }
 
+static qboolean Message_IsHost(const char* start, const char* end) {
+    const char* label = start;
+    const char* p;
+    int dots = 0;
+    qboolean ipv4 = qtrue;
+
+    if (end - start == 9 && !Q_stricmpn(start, "localhost", 9)) {
+        return qtrue;
+    }
+    for (p = start; p <= end; p++) {
+        if (p == end || *p == '.') {
+            if (p == label || p - label > 63 || *label == '-' || p[-1] == '-') {
+                return qfalse;
+            }
+            if (ipv4 && (p - label > 3 || atoi(label) > 255)) {
+                ipv4 = qfalse;
+            }
+            if (p == end) {
+                break;
+            }
+            dots++;
+            label = p + 1;
+        } else if (!isdigit((unsigned char)*p)) {
+            if ((unsigned char)*p < 128 && !Q_isalpha(*p) && *p != '-') {
+                return qfalse;
+            }
+            ipv4 = qfalse;
+        }
+    }
+    if (ipv4) {
+        return dots == 3;
+    }
+    return dots && end - label >= 2 && (Q_isalpha(*label) || (unsigned char)*label >= 128);
+}
+
+static qboolean Message_IsURLEscape(const char* text, const char* percent) {
+    const char* start = percent;
+    const char* p;
+
+    if (!isxdigit((unsigned char)percent[1]) || !isxdigit((unsigned char)percent[2])) {
+        return qfalse;
+    }
+    while (start > text && (unsigned char)start[-1] > ' ' && !strchr("\"<>", start[-1])) {
+        start--;
+    }
+    while (start < percent && (strchr("([{", *start) || Q_IsColorString(start))) {
+        start += *start == Q_COLOR_ESCAPE ? 2 : 1;
+    }
+    if (!Q_stricmpn(start, "mailto:", 7)) {
+        return qtrue;
+    }
+    if (!strncmp(start, "//", 2)) {
+        start += 2;
+    }
+    p = start + strcspn(start, ":/?#%");
+    if (*p == ':' && p[1] == '/' && p[2] == '/' && Q_isalpha(*start)) {
+        return qtrue;
+    }
+    if (!Message_IsHost(start, p)) {
+        return qfalse;
+    }
+    if (*p == ':' && isdigit((unsigned char)p[1])) {
+        p += 1 + strspn(p + 1, "0123456789");
+    }
+    return p < percent && strchr("/?#", *p) != NULL;
+}
+
+static void Message_ChatText(const char* text, char out[MAX_SAY_TEXT]) {
+    int len = (int)strlen(text);
+    int i, extra;
+
+    if (len >= MAX_SAY_TEXT) {
+        len = Q_UTF8_Start(text, MAX_SAY_TEXT);
+    }
+    extra = MAX_SAY_TEXT - 1 - len;
+    for (i = 0; i < len; i++) {
+        int codepoint;
+
+        if (text[i] == '"') {
+            codepoint = (i == 0 || strchr(" ([{", text[i - 1])) ? 0x201c : 0x201d;
+        } else if (text[i] == '%' && (i + 2 >= len || !Message_IsURLEscape(text, text + i))) {
+            codepoint = 0xff05;
+        } else {
+            *out++ = text[i];
+            continue;
+        }
+        if (extra >= 2) {
+            out += Q_UTF8_Encode(out, codepoint);
+            extra -= 2;
+        } else {
+            *out++ = text[i] == '"' ? '\'' : '.';
+        }
+    }
+    *out = '\0';
+}
+
 void Message_Key(int key) {
     char buffer[MAX_STRING_CHARS];
 
@@ -839,15 +935,13 @@ void Message_Key(int key) {
 
     if (key == K_ENTER || key == K_KP_ENTER) {
         if (chatField.buffer[0] && clc.state == CA_ACTIVE) {
-            if (chat_playerNum != -1)
-
+            if (chat_playerNum != -1) {
                 Com_sprintf(buffer, sizeof(buffer), "tell %i \"%s\"\n", chat_playerNum, chatField.buffer);
-
-            else if (chat_team)
-
-                Com_sprintf(buffer, sizeof(buffer), "say_team \"%s\"\n", chatField.buffer);
-            else
-                Com_sprintf(buffer, sizeof(buffer), "say \"%s\"\n", chatField.buffer);
+            } else {
+                char text[MAX_SAY_TEXT];
+                Message_ChatText(chatField.buffer, text);
+                Com_sprintf(buffer, sizeof(buffer), "%s \"%s\"\n", chat_team ? "say_team" : "say", text);
+            }
 
             CL_AddReliableCommand(buffer, qfalse);
         }

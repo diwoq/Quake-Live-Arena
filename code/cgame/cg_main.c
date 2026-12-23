@@ -427,6 +427,7 @@ vmCvar_t ch_gameEvents;
 vmCvar_t ch_recordMessage;
 vmCvar_t cg_lightningOpacity;
 vmCvar_t cg_lightningColor;
+vmCvar_t cg_santaHats;
 vmCvar_t cg_drawAccuracy;
 vmCvar_t cg_demoSkipPauses;
 vmCvar_t cg_demoRecording;
@@ -972,6 +973,7 @@ static cvarTable_t cvarTable[] = {
     {&ch_recordMessage, "ch_recordMessage", "1", CVAR_ARCHIVE},
     {&cg_lightningOpacity, "cg_lightningOpacity", "1", CVAR_ARCHIVE, "0", "1"},
     {&cg_lightningColor, "cg_lightningColor", "0", CVAR_ARCHIVE},
+    {&cg_santaHats, "cg_santaHats", "1", CVAR_ARCHIVE},
     {&cg_drawAccuracy, "cg_drawAccuracy", "0", CVAR_ARCHIVE, "0", "1"},
     {&cg_demoSkipPauses, "cg_demoSkipPauses", "1", CVAR_ARCHIVE},
     {&cg_demoRecording, "cl_demorecording", "0", CVAR_ROM},

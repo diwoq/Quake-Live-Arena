@@ -333,6 +333,8 @@ typedef struct {
     q3aPhysics_t q3aPhysics;
     qboolean q3mskOverbounce;
 #endif
+
+    int* moveCredit;
 } pmove_t;
 
 void PM_UpdateViewAngles(playerState_t* ps, const usercmd_t* cmd);
@@ -971,6 +973,7 @@ void BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, qboolean s
 
 #define IOQL_STEPS_VERSION 10007
 #define IOQL_CADMG_VERSION 20106
+#define IOQL_MOVECREDIT_VERSION 40001
 
 int BG_IoqlVersion(const char* s);
 
