@@ -107,9 +107,11 @@ qboolean CL_Netchan_TransmitNextFragment(netchan_t* chan) {
 }
 
 void CL_Netchan_Transmit(netchan_t* chan, msg_t* msg) {
-    MSG_WriteByte(msg, clc_EOF);
+    if (!chan->scramble) {
+        MSG_WriteByte(msg, clc_EOF);
+    }
 
-    if (!chan->challengeChecksum) {
+    if (!chan->challengeChecksum && !chan->scramble) {
         CL_Netchan_Encode(msg);
     }
 
@@ -128,12 +130,13 @@ qboolean CL_Netchan_Process(netchan_t* chan, msg_t* msg) {
         return qfalse;
 
     msg->q3a = CL_UsesQ3A();
+    msg->lq3a = CL_UsesQ3ALegacy();
     if (msg->q3a && (msg->cursize == msg->readcount ||
                      msg->cursize - msg->readcount > Q3A_MAX_MSGLEN)) {
         return qfalse;
     }
 
-    if (!chan->challengeChecksum) {
+    if (!chan->challengeChecksum && !chan->scramble) {
         CL_Netchan_Decode(msg);
     }
 

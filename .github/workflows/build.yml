@@ -137,7 +137,7 @@ jobs:
     - name: Package Linux archive
       run: |
         output="build/release-linux-$BIN_ARCH"
-        for module in cgame cgame_q3a qagame ui; do
+        for module in cgame cgame_q3a cgame_lq3a qagame ui; do
           unzip -t "$output/baseq3/iobin.pk3" "$module$BIN_ARCH.so"
         done
         cp -L sdl3-local/lib/libSDL3.so.0 "$output/"
@@ -217,7 +217,7 @@ jobs:
         MOLTENVK_VERSION: v1.4.2
       run: |
         output="build/release-darwin-$BIN_ARCH"
-        for module in cgame cgame_q3a qagame ui; do
+        for module in cgame cgame_q3a cgame_lq3a qagame ui; do
           unzip -t "$output/baseq3/iobin.pk3" "$module$BIN_ARCH.dylib"
         done
         cp -L sdl3-local/lib/libSDL3.0.dylib "$output/"

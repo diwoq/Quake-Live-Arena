@@ -30,6 +30,69 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define PACKET_HEADER 10
 
 #define FRAGMENT_BIT (1U << 31)
+#define SCRAMBLE_START 6
+
+static void Netchan_ScramblePacket(msg_t* buf) {
+    unsigned seed;
+    int i, j, c, mask, temp;
+    int seq[MAX_PACKETLEN];
+
+    seed = (LittleLong(*(unsigned*)buf->data) * 3) ^ (buf->cursize * 123) ^ 0x87243987;
+    c = buf->cursize;
+    if (c <= SCRAMBLE_START) {
+        return;
+    }
+    if (c > MAX_PACKETLEN) {
+        Com_Error(ERR_DROP, "MAX_PACKETLEN");
+    }
+    for (i = 0; i < c; i++) {
+        seed = (69069 * seed + 1);
+        seq[i] = seed;
+    }
+    for (i = SCRAMBLE_START; i < c; i++) {
+        buf->data[i] ^= seq[i];
+    }
+    for (mask = 1; mask < c - SCRAMBLE_START; mask = (mask << 1) + 1) {
+    }
+    mask >>= 1;
+    for (i = SCRAMBLE_START; i < c; i++) {
+        j = SCRAMBLE_START + (seq[i] & mask);
+        temp = buf->data[j];
+        buf->data[j] = buf->data[i];
+        buf->data[i] = temp;
+    }
+}
+
+static void Netchan_UnScramblePacket(msg_t* buf) {
+    unsigned seed;
+    int i, j, c, mask, temp;
+    int seq[MAX_PACKETLEN];
+
+    seed = (LittleLong(*(unsigned*)buf->data) * 3) ^ (buf->cursize * 123) ^ 0x87243987;
+    c = buf->cursize;
+    if (c <= SCRAMBLE_START) {
+        return;
+    }
+    if (c > MAX_PACKETLEN) {
+        Com_Error(ERR_DROP, "MAX_PACKETLEN");
+    }
+    for (i = 0; i < c; i++) {
+        seed = (69069 * seed + 1);
+        seq[i] = seed;
+    }
+    for (mask = 1; mask < c - SCRAMBLE_START; mask = (mask << 1) + 1) {
+    }
+    mask >>= 1;
+    for (i = c - 1; i >= SCRAMBLE_START; i--) {
+        j = SCRAMBLE_START + (seq[i] & mask);
+        temp = buf->data[j];
+        buf->data[j] = buf->data[i];
+        buf->data[i] = temp;
+    }
+    for (i = SCRAMBLE_START; i < c; i++) {
+        buf->data[i] ^= seq[i];
+    }
+}
 
 cvar_t* showpackets;
 cvar_t* showdrop;
@@ -93,6 +156,10 @@ void Netchan_TransmitNextFragment(netchan_t* chan) {
     MSG_WriteShort(&send, fragmentLength);
     MSG_WriteData(&send, chan->unsentBuffer + chan->unsentFragmentStart, fragmentLength);
 
+    if (chan->scramble) {
+        Netchan_ScramblePacket(&send);
+    }
+
     NET_SendPacket(chan->sock, send.cursize, send.data, chan->remoteAddress);
 
     chan->lastSentTime = Sys_Milliseconds();
@@ -143,6 +210,10 @@ void Netchan_Transmit(netchan_t* chan, int length, const byte* data) {
 
     MSG_WriteData(&send, data, length);
 
+    if (chan->scramble) {
+        Netchan_ScramblePacket(&send);
+    }
+
     NET_SendPacket(chan->sock, send.cursize, send.data, chan->remoteAddress);
 
     chan->lastSentTime = Sys_Milliseconds();
@@ -157,6 +228,10 @@ qboolean Netchan_Process(netchan_t* chan, msg_t* msg) {
     int sequence;
     int fragmentStart, fragmentLength;
     qboolean fragmented;
+
+    if (chan->scramble) {
+        Netchan_UnScramblePacket(msg);
+    }
 
     MSG_BeginReadingOOB(msg);
     sequence = MSG_ReadLong(msg);

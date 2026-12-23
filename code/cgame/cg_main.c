@@ -2648,6 +2648,17 @@ static void CG_RegisterClients(void) {
 
 #ifdef CGAME_Q3A
 int CG_Q3AConfigIndex(int index, qboolean fromServer) {
+#ifdef CGAME_LQ3A
+    static const int indices[][2] = {
+        {CS_GAME_VERSION, 12},
+        {CS_LEVEL_START_TIME, 13},
+        {CS_INTERMISSION, 14},
+        {CS_FLAGSTATUS, 15},
+        {CS_SHADERSTATE, 16},
+        {CS_BOTINFO, 17},
+        {CS_ITEMS, 27},
+    };
+#else
     static const int indices[][2] = {
         {CS_GAME_VERSION, 20},
         {CS_LEVEL_START_TIME, 21},
@@ -2657,6 +2668,7 @@ int CG_Q3AConfigIndex(int index, qboolean fromServer) {
         {CS_BOTINFO, 25},
         {CS_ITEMS, 27},
     };
+#endif
     const int fromBase = fromServer ? Q3A_CS_MODELS : CS_MODELS;
     const int toBase = fromServer ? CS_MODELS : Q3A_CS_MODELS;
     int i;

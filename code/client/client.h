@@ -234,7 +234,22 @@ typedef struct {
 extern clientConnection_t clc;
 
 static ID_INLINE qboolean CL_UsesQ3A(void) {
-    return clc.protocol == Q3A_PROTOCOL_VERSION || clc.protocol == Q3A_MODERN_PROTOCOL_VERSION;
+    return clc.protocol == Q3A_PROTOCOL_VERSION || clc.protocol == Q3A_MODERN_PROTOCOL_VERSION ||
+           clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION;
+}
+
+static ID_INLINE qboolean CL_UsesQ3ALegacy(void) {
+    return clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION;
+}
+
+static ID_INLINE const char* CL_CGameModule(void) {
+    if (clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION) {
+        return Q3A_LEGACY_CGAME_MODULE;
+    }
+    if (CL_UsesQ3A()) {
+        return Q3A_CGAME_MODULE;
+    }
+    return "cgame";
 }
 
 static ID_INLINE int CL_PlayerConfigstringBase(void) {

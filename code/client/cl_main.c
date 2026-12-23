@@ -1862,7 +1862,7 @@ static const char* CL_ConnectCommand(void) {
 
 #define CL_ADDR_PROTOCOLS 32
 
-static int clProbeOrder[3];
+static int clProbeOrder[4];
 static int clProbeCount;
 static int clProbeIndex;
 
@@ -1946,11 +1946,12 @@ void CL_Connect_f(void) {
     qboolean q3aFamily = qfalse;
     qboolean q3a;
     netadrtype_t family = NA_UNSPEC;
-    static const int q3aThenLegacy[2] = {Q3A_MODERN_PROTOCOL_VERSION, Q3A_PROTOCOL_VERSION};
-    static const int legacyThenQ3a[2] = {Q3A_PROTOCOL_VERSION, Q3A_MODERN_PROTOCOL_VERSION};
+    static const int q3aThenLegacy[3] = {Q3A_MODERN_PROTOCOL_VERSION, Q3A_PROTOCOL_VERSION, Q3A_LEGACY_PROTOCOL_VERSION};
+    static const int legacyThenQ3a[3] = {Q3A_PROTOCOL_VERSION, Q3A_MODERN_PROTOCOL_VERSION, Q3A_LEGACY_PROTOCOL_VERSION};
+    static const int legacy116Then[3] = {Q3A_LEGACY_PROTOCOL_VERSION, Q3A_PROTOCOL_VERSION, Q3A_MODERN_PROTOCOL_VERSION};
 
     if (argc < 2 || argc > 4) {
-        Com_Printf("usage: connect [-4|-6] [-q3a|-68|-71|-91] server\n");
+        Com_Printf("usage: connect [-4|-6] [-q3a|-43|-68|-71|-91] server\n");
         return;
     }
 
@@ -1965,11 +1966,12 @@ void CL_Connect_f(void) {
             family = option[1] == '4' ? NA_IP : NA_IP6;
         } else if (!q3aFamily && !strcmp(option, "-q3a")) {
             q3aFamily = qtrue;
-        } else if (!forcedProtocol && (!strcmp(option, "-68") || !strcmp(option, "-71") || !strcmp(option, "-91"))) {
+        } else if (!forcedProtocol && (!strcmp(option, "-43") || !strcmp(option, "-68") ||
+                                       !strcmp(option, "-71") || !strcmp(option, "-91"))) {
             protocol = atoi(option + 1);
             forcedProtocol = qtrue;
         } else {
-            Com_Printf("usage: connect [-4|-6] [-q3a|-68|-71|-91] server\n");
+            Com_Printf("usage: connect [-4|-6] [-q3a|-43|-68|-71|-91] server\n");
             return;
         }
     }
@@ -2004,7 +2006,8 @@ void CL_Connect_f(void) {
 
         if (NET_StringToAdr("127.0.0.1", &known, NA_IP) &&
             (CL_RememberedProtocol(known) == Q3A_PROTOCOL_VERSION ||
-             CL_RememberedProtocol(known) == Q3A_MODERN_PROTOCOL_VERSION)) {
+             CL_RememberedProtocol(known) == Q3A_MODERN_PROTOCOL_VERSION ||
+             CL_RememberedProtocol(known) == Q3A_LEGACY_PROTOCOL_VERSION)) {
             Q_strncpyz(server, "127.0.0.1", sizeof(server));
             q3a = qtrue;
         }
@@ -2034,7 +2037,8 @@ void CL_Connect_f(void) {
     if (!forcedProtocol && (clc.serverAddress.type == NA_IP || clc.serverAddress.type == NA_IP6)) {
         remembered = CL_RememberedProtocol(clc.serverAddress);
     }
-    if (!forcedProtocol && !q3aFamily && (remembered == Q3A_PROTOCOL_VERSION || remembered == Q3A_MODERN_PROTOCOL_VERSION)) {
+    if (!forcedProtocol && !q3aFamily && (remembered == Q3A_PROTOCOL_VERSION || remembered == Q3A_MODERN_PROTOCOL_VERSION ||
+                                          remembered == Q3A_LEGACY_PROTOCOL_VERSION)) {
         q3a = qtrue;
     }
     if (q3a && clc.serverAddress.type != NA_IP && clc.serverAddress.type != NA_IP6) {
@@ -2044,11 +2048,14 @@ void CL_Connect_f(void) {
     if (forcedProtocol) {
         CL_ProbeSet(&protocol, 1);
         clc.autoProtocol = qfalse;
-    } else if (q3aFamily || remembered == Q3A_PROTOCOL_VERSION || remembered == Q3A_MODERN_PROTOCOL_VERSION) {
-        if (remembered == Q3A_PROTOCOL_VERSION) {
-            CL_ProbeSet(legacyThenQ3a, 2);
+    } else if (q3aFamily || remembered == Q3A_PROTOCOL_VERSION || remembered == Q3A_MODERN_PROTOCOL_VERSION ||
+               remembered == Q3A_LEGACY_PROTOCOL_VERSION) {
+        if (remembered == Q3A_LEGACY_PROTOCOL_VERSION) {
+            CL_ProbeSet(legacy116Then, 3);
+        } else if (remembered == Q3A_PROTOCOL_VERSION) {
+            CL_ProbeSet(legacyThenQ3a, 3);
         } else {
-            CL_ProbeSet(q3aThenLegacy, 2);
+            CL_ProbeSet(q3aThenLegacy, 3);
         }
         protocol = clProbeOrder[0];
         clc.autoProtocol = clc.serverAddress.type == NA_IP || clc.serverAddress.type == NA_IP6;
@@ -2208,12 +2215,19 @@ void CL_SendPureChecksums(void) {
         return;
     }
 
-    Com_sprintf(cMsg, sizeof(cMsg), "cp %d %s", cl.serverId, sums);
+    if (CL_UsesQ3ALegacy()) {
+        Com_sprintf(cMsg, sizeof(cMsg), "cl_paks %s", sums);
+    } else {
+        Com_sprintf(cMsg, sizeof(cMsg), "cp %d %s", cl.serverId, sums);
+    }
 
     CL_AddReliableCommand(cMsg, qfalse);
 }
 
 void CL_ResetPureClientAtServer(void) {
+    if (CL_UsesQ3ALegacy()) {
+        return;
+    }
     CL_AddReliableCommand("vdr", qfalse);
 }
 
@@ -2445,6 +2459,13 @@ void CL_DownloadsComplete(void) {
     Com_EventLoop();
 
     if (clc.state != CA_LOADING) {
+        return;
+    }
+
+    if (CL_UsesQ3ALegacy() && clc.clientNum < 0) {
+        CL_WritePacket();
+        CL_WritePacket();
+        CL_WritePacket();
         return;
     }
 
@@ -3048,6 +3069,29 @@ static qboolean CL_Q3AInfoFits(const char* info, const char* key, const char* va
     return (int)strlen(copy) + (int)strlen(key) + (int)strlen(value) + 2 + reserve < MAX_INFO_STRING;
 }
 
+static void CL_Q3ALegacyUserinfo(char info[MAX_INFO_STRING]) {
+    static const char* const keys[] = {
+        "name", "rate", "model", "headmodel", "color1", "color2",
+        "handicap", "teamtask", "sex", "cl_anonymous", "password",
+        "cg_predictItems", "teamoverlay"
+    };
+    char guid[33];
+    const char* value;
+    int i;
+
+    info[0] = '\0';
+    for (i = 0; i < (int)ARRAY_LEN(keys); i++) {
+        value = Cvar_VariableString(keys[i]);
+        if (value[0]) {
+            Info_SetValueForKey(info, keys[i], value);
+        }
+    }
+    Info_SetValueForKey(info, "snaps", XSTRING(Q3A_REQUESTED_SNAPS));
+    if (CL_Q3AGuid(guid)) {
+        Info_SetValueForKey(info, "cl_guid", guid);
+    }
+}
+
 static void CL_Q3AUserinfo(char info[MAX_INFO_STRING]) {
     static const char* const dropKeys[] = {
         "xh", "ui_singlePlayerActive", "cg_splitClient", "ch_drawSpectators",
@@ -3055,6 +3099,13 @@ static void CL_Q3AUserinfo(char info[MAX_INFO_STRING]) {
     };
     char guid[33];
     int i;
+
+    if (clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION) {
+        CL_Q3ALegacyUserinfo(info);
+        clc.q3aSentDamagePlums = CL_Q3ADamagePlumsEnabled();
+        clc.q3aSentDamagePlumsWeapons = Cvar_VariableIntegerValue("cg_damagePlumsWeapons");
+        return;
+    }
 
     CL_Q3AGuid(guid);
     Q_strncpyz(info, Cvar_InfoString(CVAR_USERINFO), MAX_INFO_STRING);
@@ -3087,7 +3138,8 @@ static void CL_SwitchConnectProtocol(int protocol, connstate_t state) {
     CL_ProbeSelect(protocol);
     clc.protocol = protocol;
     clc.state = state;
-    clc.legacyChallengeRequested = protocol == Q3A_PROTOCOL_VERSION && state == CA_CONNECTING;
+    clc.legacyChallengeRequested = (protocol == Q3A_PROTOCOL_VERSION || protocol == Q3A_LEGACY_PROTOCOL_VERSION) &&
+                                   state == CA_CONNECTING;
     clc.connectTime = cls.realtime - RETRANSMIT_TIMEOUT;
     clc.connectPacketCount = 0;
     clc.serverMessage[0] = '\0';
@@ -3104,11 +3156,11 @@ static void CL_SwitchConnectProtocol(int protocol, connstate_t state) {
 }
 
 static void CL_BeginQ3AClassify(void) {
-    static const int order[2] = {Q3A_MODERN_PROTOCOL_VERSION, Q3A_PROTOCOL_VERSION};
+    static const int order[3] = {Q3A_MODERN_PROTOCOL_VERSION, Q3A_PROTOCOL_VERSION, Q3A_LEGACY_PROTOCOL_VERSION};
 
     // One extended getchallenge carries the protocol number. 68 is only a
     // fallback for a server that does not answer that request at all.
-    CL_ProbeSet(order, 2);
+    CL_ProbeSet(order, 3);
     clc.autoProtocol = qtrue;
     clc.protocol = Q3A_MODERN_PROTOCOL_VERSION;
     clc.state = CA_CONNECTING;
@@ -3121,7 +3173,7 @@ static void CL_BeginQ3AClassify(void) {
     if (!clc.clientChallenge) {
         clc.clientChallenge = 1;
     }
-    Com_Printf("Server is not protocol 91, checking 71 or 68 for %s\n",
+    Com_Printf("Server is not protocol 91, checking 71, 68 or 43 for %s\n",
                NET_AdrToStringwPort(clc.serverAddress));
 }
 
@@ -3225,7 +3277,11 @@ void CL_CheckForResend(void) {
             }
 
             Com_sprintf(data, sizeof(data), "connect \"%s\"", info);
-            NET_OutOfBandData(NS_CLIENT, clc.serverAddress, (byte*)data, strlen(data));
+            if (clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION) {
+                NET_OutOfBandPrint(NS_CLIENT, clc.serverAddress, "%s", data);
+            } else {
+                NET_OutOfBandData(NS_CLIENT, clc.serverAddress, (byte*)data, strlen(data));
+            }
             cvar_modifiedFlags &= ~CVAR_USERINFO;
             break;
 
@@ -3895,7 +3951,7 @@ static qboolean CL_IsConnectDenial(const char* message) {
 }
 
 static qboolean CL_HandleProtocolRejection(const char* message) {
-    static const int q3aProtocols[] = {Q3A_PROTOCOL_VERSION, Q3A_MODERN_PROTOCOL_VERSION};
+    static const int q3aProtocols[] = {Q3A_PROTOCOL_VERSION, Q3A_MODERN_PROTOCOL_VERSION, Q3A_LEGACY_PROTOCOL_VERSION};
     int i;
 
     if (!clc.autoProtocol) {
@@ -3913,6 +3969,20 @@ static qboolean CL_HandleProtocolRejection(const char* message) {
             CL_SwitchConnectProtocol(PROTOCOL_VERSION, CA_CONNECTING);
             return qtrue;
         }
+        if (clc.state == CA_CHALLENGING) {
+            for (i = 0; i < ARRAY_LEN(q3aProtocols); i++) {
+                int protocol = q3aProtocols[i];
+
+                if (protocol != clc.protocol &&
+                    (CL_MatchConnectMessage(message, va("Server uses protocol version %d.", protocol)) ||
+                     CL_MatchConnectMessage(message, va("Server uses protocol version %d (yours is %d).",
+                                                         protocol, clc.protocol)))) {
+                    CL_SwitchConnectProtocol(protocol, (protocol == Q3A_PROTOCOL_VERSION ||
+                                                        protocol == Q3A_LEGACY_PROTOCOL_VERSION) ? CA_CHALLENGING : CA_CONNECTING);
+                    return qtrue;
+                }
+            }
+        }
         return qfalse;
     }
     if (clc.state == CA_CONNECTING &&
@@ -3928,9 +3998,12 @@ static qboolean CL_HandleProtocolRejection(const char* message) {
 
         if (CL_MatchConnectMessage(message, va("Server uses protocol version %d.", protocol)) ||
             CL_MatchConnectMessage(message, va("Server uses protocol version %d (yours is %d).",
+                                                protocol, clc.protocol)) ||
+            CL_MatchConnectMessage(message, va("Server uses protocol version %d (yours is %d).",
                                                 protocol, com_protocol->integer))) {
             // A legacy server checks the protocol before consuming the challenge.
-            CL_SwitchConnectProtocol(protocol, protocol == Q3A_PROTOCOL_VERSION ? CA_CHALLENGING : CA_CONNECTING);
+            CL_SwitchConnectProtocol(protocol, (protocol == Q3A_PROTOCOL_VERSION ||
+                                                protocol == Q3A_LEGACY_PROTOCOL_VERSION) ? CA_CHALLENGING : CA_CONNECTING);
             return qtrue;
         }
     }
@@ -3966,7 +4039,8 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
 
         if (clc.autoProtocol && clc.protocol == PROTOCOL_VERSION && Cmd_Argc() > 3 &&
             CL_ParseConnectNumber(Cmd_Argv(3), &protocol) &&
-            (protocol == Q3A_PROTOCOL_VERSION || protocol == Q3A_MODERN_PROTOCOL_VERSION)) {
+            (protocol == Q3A_PROTOCOL_VERSION || protocol == Q3A_MODERN_PROTOCOL_VERSION ||
+             protocol == Q3A_LEGACY_PROTOCOL_VERSION)) {
             // A Q3A server answered the protocol 91 request with its own protocol number.
             CL_BeginQ3AClassify();
             return;
@@ -3988,7 +4062,8 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
                 // Quake3e on q3msk adds a fourth number. ioquake3 only reads the
                 // challenge, its echo, and the protocol, and ignores the rest.
                 if (protocol != Q3A_MODERN_PROTOCOL_VERSION &&
-                    (!clc.autoProtocol || protocol != Q3A_PROTOCOL_VERSION)) {
+                    (!clc.autoProtocol || (protocol != Q3A_PROTOCOL_VERSION &&
+                                           protocol != Q3A_LEGACY_PROTOCOL_VERSION))) {
                     return;
                 }
                 clc.protocol = protocol;
@@ -4036,6 +4111,7 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
         Netchan_Setup(NS_CLIENT, &clc.netchan, from, Cvar_VariableValue("net_qport"),
                       clc.challenge);
         clc.netchan.challengeChecksum = clc.protocol == Q3A_MODERN_PROTOCOL_VERSION;
+        clc.netchan.scramble = clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION;
 
         CL_RememberProtocol(from, clc.protocol);
         if (!NET_CompareAdr(from, clc.serverAddress)) {
@@ -4204,7 +4280,7 @@ void CL_CheckUserinfo(void) {
 
     guidChanged = CL_UsesQ3A() && CL_UpdateQ3AGuid();
     if (guidChanged || (cvar_modifiedFlags & CVAR_USERINFO) ||
-        (CL_UsesQ3A() &&
+        (CL_UsesQ3A() && !CL_UsesQ3ALegacy() &&
          (clc.q3aSentDamagePlums != CL_Q3ADamagePlumsEnabled() ||
           clc.q3aSentDamagePlumsWeapons != Cvar_VariableIntegerValue("cg_damagePlumsWeapons")))) {
         cvar_modifiedFlags &= ~CVAR_USERINFO;
@@ -5473,7 +5549,8 @@ void CL_ServerInfoPacket(netadr_t from, msg_t* msg) {
 
     prot = atoi(Info_ValueForKey(infoString, "protocol"));
 
-    if (prot != (q3a ? Q3A_PROTOCOL_VERSION : com_protocol->integer)) {
+    if (q3a ? (prot != Q3A_PROTOCOL_VERSION && prot != Q3A_LEGACY_PROTOCOL_VERSION)
+            : prot != com_protocol->integer) {
         Com_DPrintf("Different protocol info packet: %s\n", infoString);
         return;
     }
@@ -5866,6 +5943,7 @@ static void CL_RequestQ3AServers(void) {
     cl_q3aMasterDeadline = Sys_Milliseconds() + Q3A_MASTER_TIMEOUT;
     for (i = 0; i < cl_numQ3AMasters; i++) {
         NET_OutOfBandPrint(NS_CLIENT, cl_q3aMasters[i], "getservers %d full empty", Q3A_PROTOCOL_VERSION);
+        NET_OutOfBandPrint(NS_CLIENT, cl_q3aMasters[i], "getservers %d full empty", Q3A_LEGACY_PROTOCOL_VERSION);
     }
 }
 
@@ -6905,7 +6983,7 @@ static void CL_VoipSendTo_f(void) {
 
 static void CL_VoiceOn_f(void) {
 #ifdef USE_VOIP
-    if (clc.protocol == Q3A_PROTOCOL_VERSION) {
+    if (clc.protocol == Q3A_PROTOCOL_VERSION || clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION) {
         return;
     }
     if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION) {
@@ -6923,7 +7001,7 @@ static void CL_VoiceOff_f(void) {
     qboolean wasOn;
 
 #ifdef USE_VOIP
-    if (clc.protocol == Q3A_PROTOCOL_VERSION) {
+    if (clc.protocol == Q3A_PROTOCOL_VERSION || clc.protocol == Q3A_LEGACY_PROTOCOL_VERSION) {
         return;
     }
     if (clc.protocol == Q3A_MODERN_PROTOCOL_VERSION) {

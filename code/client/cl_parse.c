@@ -165,6 +165,13 @@ void CL_ParseSnapshot(msg_t* msg) {
 
     newSnap.serverCommandNum = clc.serverCommandSequence;
 
+    if (msg->lq3a) {
+        clc.reliableAcknowledge = MSG_ReadLong(msg);
+        if (clc.reliableAcknowledge < clc.reliableSequence - MAX_RELIABLE_COMMANDS) {
+            clc.reliableAcknowledge = clc.reliableSequence;
+        }
+    }
+
     newSnap.serverTime = MSG_ReadLong(msg);
 
     cl_paused->modified = 0;
@@ -242,6 +249,16 @@ void CL_ParseSnapshot(msg_t* msg) {
         }
     }
     cl.snapshots[cl.snap.messageNum & PACKET_MASK] = cl.snap;
+
+    if (msg->lq3a && clc.clientNum < 0) {
+        if (cl.snap.ps.clientNum < 0 || cl.snap.ps.clientNum >= MAX_CLIENTS) {
+            Com_Error(ERR_DROP, "Invalid protocol 43 client number %i", cl.snap.ps.clientNum);
+        }
+        clc.clientNum = cl.snap.ps.clientNum;
+        if (clc.state == CA_LOADING && !cls.cgameStarted) {
+            CL_DownloadsComplete();
+        }
+    }
 
     if (cl_shownet->integer == 3) {
         Com_Printf("   snapshot:%i  delta:%i  ping:%i\n", cl.snap.messageNum,
@@ -466,7 +483,7 @@ void CL_ParseGamestate(msg_t* msg) {
     while (1) {
         cmd = MSG_ReadByte(msg);
 
-        if (cmd == svc_EOF) {
+        if (cmd == svc_EOF || (msg->lq3a && cmd <= 0)) {
             break;
         }
 
@@ -500,10 +517,15 @@ void CL_ParseGamestate(msg_t* msg) {
         }
     }
 
-    clc.clientNum = MSG_ReadLong(msg);
+    if (msg->lq3a) {
+        clc.clientNum = -1;
+    } else {
+        clc.clientNum = MSG_ReadLong(msg);
+    }
     clc.checksumFeed = MSG_ReadLong(msg);
     if (msg->q3a) {
-        if (msg->readcount > msg->cursize || clc.clientNum < 0 || clc.clientNum >= MAX_CLIENTS) {
+        if (msg->readcount > msg->cursize ||
+            (!msg->lq3a && (clc.clientNum < 0 || clc.clientNum >= MAX_CLIENTS))) {
             Com_Error(ERR_DROP, "Invalid Q3A gamestate footer");
         }
         Com_DPrintf("Parsed Q3A gamestate for client %d\n", clc.clientNum);
@@ -536,6 +558,7 @@ void CL_ParseGamestate(msg_t* msg) {
 
         FS_SetQ3AMap(Info_ValueForKey(serverInfo, "mapname"));
         FS_SetQ3ASession(qtrue);
+        FS_SetQ3ALegacyChecksums(msg->lq3a);
         CL_ShutdownAll(qfalse);
         CL_Snd_Shutdown();
         FS_Restart(clc.checksumFeed);
@@ -584,7 +607,11 @@ static void CL_ParseQ3ADownload(msg_t* msg) {
     if (block == 0 && clc.downloadBlock == 0) {
         clc.downloadSize = MSG_ReadLong(msg);
         if (clc.downloadSize < 0) {
-            Com_Error(ERR_DROP, "Q3A server download refused: %s", MSG_ReadString(msg));
+            if (msg->lq3a) {
+                Com_Error(ERR_DROP, "Q3A server download refused");
+            } else {
+                Com_Error(ERR_DROP, "Q3A server download refused: %s", MSG_ReadString(msg));
+            }
             return;
         }
         if (clc.downloadSize == 0 || clc.downloadSize > Q3A_MAX_DOWNLOAD_BYTES) {
@@ -739,6 +766,11 @@ static char* CL_ReadCommandString(msg_t* msg, int* key) {
     static char string[MAX_STRING_CHARS];
     int l, c, hash;
 
+    if (msg->lq3a && !msg->oob) {
+        if (msg->bit & 7) {
+            msg->bit = (++msg->readcount) << 3;
+        }
+    }
     l = 0;
     hash = 0;
     while ((c = MSG_ReadByte(msg)) != -1 && c != 0) {
@@ -884,12 +916,14 @@ void CL_ParseServerMessage(msg_t* msg) {
 
     MSG_Bitstream(msg);
 
-    clc.reliableAcknowledge = MSG_ReadLong(msg);
-    if (msg->q3a && (clc.reliableAcknowledge < 0 || clc.reliableAcknowledge > clc.reliableSequence)) {
-        Com_Error(ERR_DROP, "Invalid Q3A reliable acknowledgement");
-    }
-    if (clc.reliableAcknowledge < clc.reliableSequence - MAX_RELIABLE_COMMANDS) {
-        clc.reliableAcknowledge = clc.reliableSequence;
+    if (!msg->lq3a) {
+        clc.reliableAcknowledge = MSG_ReadLong(msg);
+        if (msg->q3a && (clc.reliableAcknowledge < 0 || clc.reliableAcknowledge > clc.reliableSequence)) {
+            Com_Error(ERR_DROP, "Invalid Q3A reliable acknowledgement");
+        }
+        if (clc.reliableAcknowledge < clc.reliableSequence - MAX_RELIABLE_COMMANDS) {
+            clc.reliableAcknowledge = clc.reliableSequence;
+        }
     }
 
     while (1) {
@@ -900,7 +934,7 @@ void CL_ParseServerMessage(msg_t* msg) {
 
         cmd = MSG_ReadByte(msg);
 
-        if (cmd == svc_EOF) {
+        if (cmd == svc_EOF || (msg->lq3a && cmd == -1)) {
             SHOWNET(msg, "END OF MESSAGE");
             break;
         }

@@ -975,6 +975,7 @@ void CL_WritePacket(void) {
     int oldPacketNum;
     int count, key;
     qboolean q3a = CL_UsesQ3A();
+    qboolean lq3a = CL_UsesQ3ALegacy();
 
     if (clc.demoplaying || clc.state == CA_CINEMATIC) {
         return;
@@ -985,6 +986,7 @@ void CL_WritePacket(void) {
 
     MSG_Init(&buf, data, q3a ? Q3A_MAX_MSGLEN : sizeof(data));
     buf.q3a = q3a;
+    buf.lq3a = lq3a;
 
     MSG_Bitstream(&buf);
     MSG_WriteLong(&buf, cl.serverId);

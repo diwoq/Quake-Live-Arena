@@ -23,8 +23,9 @@ Replace `<address>` with the server address and port. Use a protocol flag if you
 | Command | Game |
 | --- | --- |
 | `connect -91 <address>` | Quake Live |
-| `connect -68 <address>` | Quake III Arena |
-| `connect -71 <address>` | Quake III Arena |
+| `connect -68 <address>` | Quake III Arena 1.32 |
+| `connect -71 <address>` | Quake III Arena / ioquake3 |
+| `connect -43 <address>` | Quake III Arena 1.16n |
 
 ## Configuration
 
@@ -32,7 +33,7 @@ If `qlaconfig.cfg` is missing, QLA copies `qzconfig.cfg` from the same folder on
 
 QLA stores settings in `baseq3/qlaconfig.cfg` and `baseq3/repconfig.cfg` under the game directory. To use a separate profile, add `+set fs_homepath "path"` to the launch command.
 
-QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
+QLA loads the Quake III Arena archives only for protocols 43, 68 and 71. Protocol 43 needs `pak0.pk3`; `pak1.pk3` through `pak8.pk3` are optional. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
 
 ## Voice chat
 

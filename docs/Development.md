@@ -21,9 +21,9 @@ See the [build workflow](../.github/workflows/build.yml) for Linux and macOS dep
 
 ## Architecture
 
-QLA builds two native client modules from shared sources. The server protocol selects `cgame` for Quake Live or `cgame_q3a` for Quake III Arena. QLA uses its bundled modules. The server component supports Quake Live only.
+QLA builds three native client modules from shared sources. The server protocol selects `cgame` for Quake Live, `cgame_q3a` for Quake III Arena 1.32/ioquake3, or `cgame_lq3a` for Quake III Arena 1.16n. QLA uses its bundled modules. The server component supports Quake Live only.
 
-The four modules (including `ui` and `qagame`) ship in `baseq3/iobin.pk3`. QLA assets and defaults ship in `baseq3/pak01.pk3`.
+The five modules (including `ui` and `qagame`) ship in `baseq3/iobin.pk3`. QLA assets and defaults ship in `baseq3/pak01.pk3`.
 
 OSP2-BE, BaseQ3A, Q3A51 and Ratmod serve as references for Quake III Arena client behavior.
 

@@ -104,6 +104,7 @@ static int fs_packFiles = 0;
 
 static int fs_checksumFeed;
 static qboolean fs_q3aSession;
+static qboolean fs_q3aLegacyChecksums;
 static char fs_q3aMap[MAX_QPATH];
 static const pack_t* fs_q3aMapPak;
 static qboolean fs_q3aMapOnDisk;
@@ -213,6 +214,7 @@ qboolean FS_SetQ3ASession(qboolean active) {
 	if (!active) {
 		// The client will rebuild the normal search paths after clearing pure.
 		fs_reordered = qfalse;
+		fs_q3aLegacyChecksums = qfalse;
 		fs_q3aMap[0] = '\0';
 		fs_q3aMapPak = NULL;
 		for (i = 0; i < ARRAY_LEN(fs_serverPakNames); i++) {
@@ -224,6 +226,10 @@ qboolean FS_SetQ3ASession(qboolean active) {
 		fs_uiBinChecksum = fs_cgameBinChecksum = fs_qagameBinChecksum = 0;
 	}
 	return qtrue;
+}
+
+void FS_SetQ3ALegacyChecksums(qboolean legacy) {
+	fs_q3aLegacyChecksums = legacy;
 }
 
 #ifdef FS_MISSING
@@ -4360,39 +4366,46 @@ static qboolean FS_Q3APureChecksums(char* info, int size) {
 	if (!cgame || !ui) {
 		return qfalse;
 	}
-	Com_sprintf(info, size, "%i %i @ ", cgame->pure_checksum, ui->pure_checksum);
+	// Protocol 43 reports pak checksums and omits the trailing folded value.
+	Com_sprintf(info, size, "%i %i @ ",
+	            fs_q3aLegacyChecksums ? cgame->checksum : cgame->pure_checksum,
+	            fs_q3aLegacyChecksums ? ui->checksum : ui->pure_checksum);
 
 	for (search = fs_searchpaths; search; search = search->next) {
 		pack_t* pak = search->pack;
 		char token[16];
 		int i;
+		int pakSum;
 
 		if (!FS_IsQ3AGamePak(pak) || !FS_PakIsPure(pak) || !(pak->referenced & FS_GENERAL_REF)) {
 			continue;
 		}
+		pakSum = fs_q3aLegacyChecksums ? pak->checksum : pak->pure_checksum;
 		for (i = 0; i < count; i++) {
-			if (checksums[i] == pak->pure_checksum) {
+			if (checksums[i] == pakSum) {
 				break;
 			}
 		}
 		if (i < count) {
 			continue;
 		}
-		Com_sprintf(token, sizeof(token), "%i ", pak->pure_checksum);
+		Com_sprintf(token, sizeof(token), "%i ", pakSum);
 		// Leave room for "cp <serverId>" and the final folded checksum.
 		if (count == ARRAY_LEN(checksums) || strlen(info) + strlen(token) + 32 >= MAX_INFO_VALUE) {
 			Com_Error(ERR_DROP, "Q3A pure server: too many referenced PK3 checksums");
 			return qfalse;
 		}
-		checksums[count++] = pak->pure_checksum;
-		checksum ^= pak->pure_checksum;
+		checksums[count++] = pakSum;
+		checksum ^= pakSum;
 		Q_strcat(info, size, token);
 	}
 	if (!count) {
 		info[0] = '\0';
 		return qfalse;
 	}
-	Q_strcat(info, size, va("%i ", checksum ^ count));
+	if (!fs_q3aLegacyChecksums) {
+		Q_strcat(info, size, va("%i ", checksum ^ count));
+	}
 	Com_DPrintf("Q3A pure: cgame archive %s, UI archive %s, %d game PK3s\n",
 	            cgame->pakBasename, ui->pakBasename, count);
 	return qtrue;
@@ -4667,7 +4680,8 @@ qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
 	int hash;
 	void* buffer;
 	int fileLen;
-	qboolean isCgame = !Q_stricmp(module, "cgame") || !Q_stricmp(module, Q3A_CGAME_MODULE);
+	qboolean isCgame = !Q_stricmp(module, "cgame") || !Q_stricmp(module, Q3A_CGAME_MODULE) ||
+	                   !Q_stricmp(module, Q3A_LEGACY_CGAME_MODULE);
 
 	if (!isCgame && Q_stricmp(module, "ui") && Q_stricmp(module, "qagame")) {
 		Com_Error(ERR_FATAL, "FS_ExtractGamecode: invalid module name '%s'.", module);

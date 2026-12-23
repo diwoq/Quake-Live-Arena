@@ -97,7 +97,7 @@ vm_t* VM_Create(const char* module, intptr_t (*systemCalls)(intptr_t*)) {
     if (!module || !module[0] || !systemCalls) {
         Com_Error(ERR_FATAL, "VM_Create: bad parms");
     }
-    q3aCgame = !Q_stricmp(module, Q3A_CGAME_MODULE);
+    q3aCgame = !Q_stricmp(module, Q3A_CGAME_MODULE) || !Q_stricmp(module, Q3A_LEGACY_CGAME_MODULE);
 
     for (i = 0; i < MAX_VM; i++) {
         if (!Q_stricmp(vmTable[i].name, module)) {

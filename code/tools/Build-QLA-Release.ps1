@@ -67,10 +67,10 @@ $files['q3a/Copy pak0-pak8 here.txt'] = Join-Path $repo 'misc\q3a\Copy pak0-pak8
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $pak = [IO.Compression.ZipFile]::OpenRead($files['baseq3/iobin.pk3'])
 try {
-    foreach ($module in 'cgame','cgame_q3a','qagame','ui') {
+    foreach ($module in 'cgame','cgame_q3a','cgame_lq3a','qagame','ui') {
         if (!$pak.GetEntry("$module$arch.dll")) { throw "Missing $module$arch.dll in iobin.pk3" }
     }
-    if ($pak.Entries.Count -ne 4) { throw 'Unexpected files in iobin.pk3. Check the build directory.' }
+    if ($pak.Entries.Count -ne 5) { throw 'Unexpected files in iobin.pk3. Check the build directory.' }
 } finally { $pak.Dispose() }
 $pak = [IO.Compression.ZipFile]::OpenRead($files['baseq3/pak01.pk3'])
 try {

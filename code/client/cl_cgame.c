@@ -873,6 +873,10 @@ void CL_InitCGame(void) {
     const char* mapname;
     int t1, t2;
 
+    if (CL_UsesQ3ALegacy() && clc.clientNum < 0) {
+        return;
+    }
+
     t1 = Sys_Milliseconds();
 
     Com_Memset(cl_loadUs, 0, sizeof(cl_loadUs));
@@ -887,8 +891,7 @@ void CL_InitCGame(void) {
     mapname = Info_ValueForKey(info, "mapname");
     Com_sprintf(cl.mapname, sizeof(cl.mapname), "maps/%s.bsp", mapname);
 
-    cgvm = VM_Create(CL_UsesQ3A() ? Q3A_CGAME_MODULE : "cgame",
-                     CL_CgameSystemCalls);
+    cgvm = VM_Create(CL_CGameModule(), CL_CgameSystemCalls);
     if (!cgvm) {
         Com_Error(ERR_DROP, "VM_Create on cgame failed");
     }

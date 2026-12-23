@@ -27,8 +27,9 @@
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
-    <ProjectGuid Condition="'$(BuildQ3ACgame)' != 'true'">{C878E295-CB82-4B40-8ECF-5CE5525466FA}</ProjectGuid>
-    <ProjectGuid Condition="'$(BuildQ3ACgame)' == 'true'">{C17C43F9-CC8C-4CB1-A208-5854917D413D}</ProjectGuid>
+    <ProjectGuid Condition="'$(BuildLQ3ACgame)' == 'true'">{A43B1160-43C4-4E16-9A16-43C43A43B116}</ProjectGuid>
+    <ProjectGuid Condition="'$(BuildLQ3ACgame)' != 'true' AND '$(BuildQ3ACgame)' != 'true'">{C878E295-CB82-4B40-8ECF-5CE5525466FA}</ProjectGuid>
+    <ProjectGuid Condition="'$(BuildLQ3ACgame)' != 'true' AND '$(BuildQ3ACgame)' == 'true'">{C17C43F9-CC8C-4CB1-A208-5854917D413D}</ProjectGuid>
     <RootNamespace>cgame</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
@@ -598,9 +599,17 @@
     <ClCompile Include="..\..\code\cgame\cg_predict_q3a.c" />
     <ClCompile Include="..\..\code\cgame\cg_unlagged_q3a.c" />
   </ItemGroup>
-  <ItemDefinitionGroup Condition="'$(BuildQ3ACgame)' == 'true'">
+  <ItemDefinitionGroup Condition="'$(BuildQ3ACgame)' == 'true' AND '$(BuildLQ3ACgame)' != 'true'">
     <ClCompile>
       <PreprocessorDefinitions>CGAME_Q3A;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <Link>
+      <ModuleDefinitionFile>.\cgame.def</ModuleDefinitionFile>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(BuildLQ3ACgame)' == 'true'">
+    <ClCompile>
+      <PreprocessorDefinitions>CGAME_Q3A;CGAME_LQ3A;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <ModuleDefinitionFile>.\cgame.def</ModuleDefinitionFile>

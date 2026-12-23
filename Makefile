@@ -923,6 +923,7 @@ ifneq ($(BUILD_GAME_SO),0)
     TARGETS += \
       $(B)/$(BASEGAME)/cgame$(SHLIBNAME) \
       $(B)/$(BASEGAME)/cgame_q3a$(SHLIBNAME) \
+      $(B)/$(BASEGAME)/cgame_lq3a$(SHLIBNAME) \
       $(B)/$(BASEGAME)/qagame$(SHLIBNAME) \
       $(B)/$(BASEGAME)/ui$(SHLIBNAME) \
       $(B)/$(BASEGAME)/iobin.pk3 \
@@ -1289,6 +1290,7 @@ makedirs:
 	@$(MKDIR) $(B)/tools
 	@$(MKDIR) $(B)/$(BASEGAME)/cgame
 	@$(MKDIR) $(B)/$(BASEGAME)/cgame_q3a
+	@$(MKDIR) $(B)/$(BASEGAME)/cgame_lq3a
 	@$(MKDIR) $(B)/$(BASEGAME)/game
 	@$(MKDIR) $(B)/$(BASEGAME)/ui
 	@$(MKDIR) $(B)/$(BASEGAME)/qcommon
@@ -2110,6 +2112,11 @@ Q3ACGOBJ = $(patsubst $(B)/$(BASEGAME)/cgame/%,$(Q3ACGDIR)/%,\
   $(filter-out %/bg_pmove.o %/bg_slidemove.o %/cg_predict.o %/q_math.o,$(Q3CGOBJ))) \
   $(Q3ACGDIR)/bg_pmove_q3a.o $(Q3ACGDIR)/bg_slidemove_q3a.o \
   $(Q3ACGDIR)/bg_promode_q3a.o $(Q3ACGDIR)/cg_predict_q3a.o $(Q3ACGDIR)/cg_unlagged_q3a.o $(Q3ACGDIR)/q_math.o
+LQ3ACGDIR = $(B)/$(BASEGAME)/cgame_lq3a
+LQ3ACGOBJ = $(patsubst $(B)/$(BASEGAME)/cgame/%,$(LQ3ACGDIR)/%,\
+  $(filter-out %/bg_pmove.o %/bg_slidemove.o %/cg_predict.o %/q_math.o,$(Q3CGOBJ))) \
+  $(LQ3ACGDIR)/bg_pmove_q3a.o $(LQ3ACGDIR)/bg_slidemove_q3a.o \
+  $(LQ3ACGDIR)/bg_promode_q3a.o $(LQ3ACGDIR)/cg_predict_q3a.o $(LQ3ACGDIR)/cg_unlagged_q3a.o $(LQ3ACGDIR)/q_math.o
 
 $(B)/$(BASEGAME)/cgame$(SHLIBNAME): $(Q3CGOBJ)
 	$(echo_cmd) "LD $@"
@@ -2118,6 +2125,10 @@ $(B)/$(BASEGAME)/cgame$(SHLIBNAME): $(Q3CGOBJ)
 $(B)/$(BASEGAME)/cgame_q3a$(SHLIBNAME): $(Q3ACGOBJ)
 	$(echo_cmd) "LD $@"
 	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3ACGOBJ)
+
+$(B)/$(BASEGAME)/cgame_lq3a$(SHLIBNAME): $(LQ3ACGOBJ)
+	$(echo_cmd) "LD $@"
+	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(LQ3ACGOBJ)
 
 Q3GOBJ_ = \
   $(B)/$(BASEGAME)/game/g_main.o \
@@ -2213,6 +2224,7 @@ IOBIN_PK3 = $(B)/$(BASEGAME)/iobin.pk3
 GAME_SO_TARGETS = \
   $(B)/$(BASEGAME)/cgame$(SHLIBNAME) \
   $(B)/$(BASEGAME)/cgame_q3a$(SHLIBNAME) \
+  $(B)/$(BASEGAME)/cgame_lq3a$(SHLIBNAME) \
   $(B)/$(BASEGAME)/qagame$(SHLIBNAME) \
   $(B)/$(BASEGAME)/ui$(SHLIBNAME)
 
@@ -2365,6 +2377,15 @@ $(B)/$(BASEGAME)/cgame_q3a/bg_%.o: $(GDIR)/bg_%.c
 $(B)/$(BASEGAME)/cgame_q3a/%.o: $(CGDIR)/%.c
 	$(call DO_CGAME_CC,-DCGAME_Q3A)
 
+$(LQ3ACGDIR)/q_math.o: $(CMDIR)/q_math.c
+	$(call DO_CGAME_CC,-DCGAME_Q3A -DCGAME_LQ3A)
+
+$(B)/$(BASEGAME)/cgame_lq3a/bg_%.o: $(GDIR)/bg_%.c
+	$(call DO_CGAME_CC,-DCGAME_Q3A -DCGAME_LQ3A)
+
+$(B)/$(BASEGAME)/cgame_lq3a/%.o: $(CGDIR)/%.c
+	$(call DO_CGAME_CC,-DCGAME_Q3A -DCGAME_LQ3A)
+
 $(B)/$(BASEGAME)/game/%.o: $(GDIR)/%.c
 	$(DO_GAME_CC)
 
@@ -2386,7 +2407,7 @@ $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
 	$(Q)cp $< $@
 
 OBJ = $(Q3OBJ) $(Q3R2OBJ) $(Q3R1OBJ) $(Q3RVKOBJ) $(JPGOBJ) \
-  $(Q3GOBJ) $(Q3CGOBJ) $(Q3ACGOBJ) $(Q3UIOBJ)
+  $(Q3GOBJ) $(Q3CGOBJ) $(Q3ACGOBJ) $(LQ3ACGOBJ) $(Q3UIOBJ)
 STRINGOBJ = $(Q3R2STRINGOBJ)
 
 copyfiles: release
@@ -2424,6 +2445,8 @@ ifneq ($(BUILD_GAME_SO),0)
 	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(BASEGAME)/cgame$(SHLIBNAME) \
 					$(COPYDIR)/$(BASEGAME)/.
 	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(BASEGAME)/cgame_q3a$(SHLIBNAME) \
+					$(COPYDIR)/$(BASEGAME)/.
+	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(BASEGAME)/cgame_lq3a$(SHLIBNAME) \
 					$(COPYDIR)/$(BASEGAME)/.
 	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(BASEGAME)/qagame$(SHLIBNAME) \
 					$(COPYDIR)/$(BASEGAME)/.

@@ -40,6 +40,7 @@ typedef struct {
     int readcount;
     int bit;
     qboolean q3a;
+    qboolean lq3a;
 } msg_t;
 
 void MSG_Init(msg_t* buf, byte* data, int length);
@@ -189,6 +190,7 @@ typedef struct {
 
     int challenge;
     qboolean challengeChecksum;
+    qboolean scramble;
     int lastSentTime;
     int lastSentSize;
 
@@ -205,6 +207,7 @@ qboolean Netchan_Process(netchan_t* chan, msg_t* msg);
 #define PROTOCOL_VERSION 91
 #define Q3A_PROTOCOL_VERSION 68
 #define Q3A_MODERN_PROTOCOL_VERSION 71
+#define Q3A_LEGACY_PROTOCOL_VERSION 43
 #define Q3A_MAX_MSGLEN 16384
 #define Q3A_DOWNLOAD_CACHE "q3a-downloads"
 #define Q3A_MAX_DOWNLOAD_BYTES (256 * 1024 * 1024)
@@ -213,6 +216,7 @@ typedef struct {
     int checksum;
 } q3aDownload_t;
 #define Q3A_CGAME_MODULE "cgame_q3a"
+#define Q3A_LEGACY_CGAME_MODULE "cgame_lq3a"
 
 extern int demo_protocols[];
 
@@ -443,6 +447,7 @@ void FS_Shutdown(qboolean closemfp);
 
 qboolean FS_ConditionalRestart(int checksumFeed, qboolean disconnect);
 qboolean FS_SetQ3ASession(qboolean active);
+void FS_SetQ3ALegacyChecksums(qboolean legacy);
 void FS_SetQ3AMap(const char* mapName);
 void FS_RequireQ3AMap(void);
 int FS_Q3ABuildDownloads(q3aDownload_t* downloads, int capacity);

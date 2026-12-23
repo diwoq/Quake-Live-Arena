@@ -899,7 +899,9 @@ static void CG_Q3ASetScoreTeam(score_t* score) {
 
 static void CG_ParseScores(void) {
     int i, idx;
-#ifdef CGAME_Q3A
+#ifdef CGAME_LQ3A
+    const int rowSize = 6;
+#elif defined(CGAME_Q3A)
     const int rowSize = 14;
 #else
     const int rowSize = 18;
@@ -932,6 +934,7 @@ static void CG_ParseScores(void) {
 #else
         idx += 2;
 #endif
+#ifndef CGAME_LQ3A
         sp->accuracy = atoi(CG_Argv(idx++));
         sp->impressiveCount = atoi(CG_Argv(idx++));
         sp->excellentCount = atoi(CG_Argv(idx++));
@@ -940,6 +943,7 @@ static void CG_ParseScores(void) {
         sp->assistCount = atoi(CG_Argv(idx++));
         sp->perfect = atoi(CG_Argv(idx++));
         sp->captures = atoi(CG_Argv(idx++));
+#endif
 #ifndef CGAME_Q3A
         sp->alive = atoi(CG_Argv(idx++));
         sp->frags = atoi(CG_Argv(idx++));
@@ -977,6 +981,32 @@ int CG_Q3AOverlayTeam(void) {
     return me->team;
 }
 
+#ifdef CGAME_LQ3A
+static void CG_ParseTeamInfo(void) {
+    int i, count;
+
+    numSortedTeamPlayers = atoi(CG_Argv(1));
+    if (numSortedTeamPlayers < 0 || numSortedTeamPlayers > TEAM_MAXOVERLAY) {
+        return;
+    }
+    count = numSortedTeamPlayers;
+    for (i = 0; i < count; i++) {
+        int client = atoi(CG_Argv(i * 6 + 2));
+        clientInfo_t* ci;
+
+        if (client < 0 || client >= MAX_CLIENTS) {
+            continue;
+        }
+        sortedTeamPlayers[i] = client;
+        ci = &cgs.clientinfo[client];
+        ci->location = atoi(CG_Argv(i * 6 + 3));
+        ci->health = atoi(CG_Argv(i * 6 + 4));
+        ci->armor = atoi(CG_Argv(i * 6 + 5));
+        ci->curWeapon = atoi(CG_Argv(i * 6 + 6));
+        ci->q3aPowerups = atoi(CG_Argv(i * 6 + 7));
+    }
+}
+#else
 static void CG_ParseTeamInfo(void) {
     qboolean seen[MAX_CLIENTS] = {qfalse};
     int i, count, used = 0, team = CG_Q3AOverlayTeam();
@@ -1033,6 +1063,7 @@ static void CG_ParseTeamInfo(void) {
     cgs.q3aTeamInfoTime = cg.time;
     numSortedTeamPlayers = used;
 }
+#endif
 #else
 static void CG_ParseTeamInfo(void) {
     int i;
@@ -1074,7 +1105,13 @@ static void CG_ParseQ3ATeamScores(void) {
     int redScore = atoi(CG_ConfigString(CS_SCORES1));
     int blueScore = atoi(CG_ConfigString(CS_SCORES2));
 
+#ifdef CGAME_LQ3A
+    cgs.q3aFreeze = cgs.gametype == GT_FREEZE ||
+                    atoi(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "freezelimit")) > 0 ||
+                    atoi(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "g_gameMod")) == 1;
+#else
     cgs.q3aFreeze = cgs.gametype != GT_CA && atoi(CG_Q3ARawConfigString(Q3A_CS_OSP_FREEZE)) != 0;
+#endif
     if (cgs.q3aFreeze && (redScore != cgs.scores1 || blueScore != cgs.scores2)) {
         cgs.q3aDstatusReceivedTime = 0;
     }
@@ -1214,8 +1251,18 @@ static void CG_ParseQ3APhysics(void) {
     q3aPhysics_t physics;
 
     memset(&physics, 0, sizeof(physics));
+#ifdef CGAME_LQ3A
+    if (*Info_ValueForKey(server, "nms_proMode")) {
+        physics.osp = qtrue;
+        physics.ospMode = atoi(CG_Q3ARawConfigString(17));
+        if (!physics.ospMode) {
+            physics.ospMode = Q3A_OSP_PROMODE;
+        }
+    }
+#else
     physics.osp = *mode || !Q_stricmp(Info_ValueForKey(server, "gamename"), "osp");
     physics.ospMode = atoi(mode);
+#endif
     if (admin) {
         char name[MAX_INFO_VALUE];
         Q_strncpyz(name, admin + 7, sizeof(name));
