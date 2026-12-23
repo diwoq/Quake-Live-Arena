@@ -2,6 +2,12 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-16
+
+- Updated to [Quake Zero 4.0.1](https://github.com/foressssst/quakezero/releases#release-v4.0.1)
+- Q3A hit registration and player interpolation
+- Teammate powerups on the Q3A scoreboard
+
 ## 0.0.1-alpha-15
 
 - Updated to [Quake Zero 4.0.0](https://github.com/foressssst/quakezero/releases#release-v4.0.0)
