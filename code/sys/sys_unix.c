@@ -1272,6 +1272,98 @@ qboolean Sys_DllExtension(const char* name) {
 
 #define LAUNCHER_WAIT_MS 2000
 
+static qboolean Sys_ViaLauncherText(const char* text) {
+    const char* key = strstr(text, "\"viaLauncher\"");
+    if (!key) {
+        return qtrue;
+    }
+    key += 13;
+    while (*key == ' ' || *key == '\t' || *key == '\r' || *key == '\n') {
+        key++;
+    }
+    if (*key != ':') {
+        return qtrue;
+    }
+    key++;
+    while (*key == ' ' || *key == '\t' || *key == '\r' || *key == '\n') {
+        key++;
+    }
+    return strncmp(key, "false", 5) || (key[5] && key[5] != ',' && key[5] != '}' && key[5] != ' ' &&
+        key[5] != '\r' && key[5] != '\n' && key[5] != '\t') ? qtrue : qfalse;
+}
+
+static int Sys_ReadViaLauncher(const char* dir) {
+    char path[4200];
+    FILE* file;
+    char* text;
+    long size;
+    int via = 1;
+
+    if (snprintf(path, sizeof(path), "%s/launcher.json", dir) >= (int)sizeof(path)) {
+        return -1;
+    }
+    file = fopen(path, "rb");
+    if (!file) {
+        return -1;
+    }
+    if (fseek(file, 0, SEEK_END) || (size = ftell(file)) <= 0 || size > 1048576 || fseek(file, 0, SEEK_SET)) {
+        fclose(file);
+        return 1;
+    }
+    text = malloc((size_t)size + 1);
+    if (!text || fread(text, 1, (size_t)size, file) != (size_t)size) {
+        free(text);
+        fclose(file);
+        return 1;
+    }
+    text[size] = '\0';
+    via = Sys_ViaLauncherText(text) ? 1 : 0;
+    free(text);
+    fclose(file);
+    return via;
+}
+
+static qboolean Sys_ViaLauncher(void) {
+    char exe[4096];
+    char* cut;
+    int via;
+#ifdef __APPLE__
+    uint32_t size = sizeof(exe);
+
+    if (_NSGetExecutablePath(exe, &size) != 0 || !(cut = strstr(exe, ".app/Contents/MacOS/"))) {
+        return qtrue;
+    }
+    *cut = '\0';
+    if (!(cut = strrchr(exe, '/'))) {
+        return qtrue;
+    }
+    *cut = '\0';
+#else
+    ssize_t length = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+
+    if (length <= 0) {
+        return qtrue;
+    }
+    exe[length] = '\0';
+    if (!(cut = strrchr(exe, '/'))) {
+        return qtrue;
+    }
+    *cut = '\0';
+#endif
+    via = Sys_ReadViaLauncher(exe);
+    if (via >= 0) {
+        return via ? qtrue : qfalse;
+    }
+    if ((cut = strrchr(exe, '/')) && !strcmp(cut + 1, "bin")) {
+        *cut = '\0';
+        via = Sys_ReadViaLauncher(exe);
+        if (via >= 0) {
+            return via ? qtrue : qfalse;
+        }
+    }
+    return qtrue;
+}
+
 static qboolean Sys_StartLauncher(int argc, char** argv, int wait) {
     static char exe[4096], launcher[4200];
     const char* mode = "opengl";
@@ -1350,7 +1442,7 @@ static qboolean Sys_StartLauncher(int argc, char** argv, int wait) {
 }
 
 qboolean Sys_LauncherHandoff(int argc, char** argv) {
-    if (getenv("QLA_LAUNCHER")) {
+    if (getenv("QLA_LAUNCHER") || !Sys_ViaLauncher()) {
         return qfalse;
     }
     return Sys_StartLauncher(argc, argv, LAUNCHER_WAIT_MS);

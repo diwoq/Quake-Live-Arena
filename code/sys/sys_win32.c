@@ -1309,6 +1309,82 @@ qboolean Sys_DllExtension(const char* name) {
 
 #define LAUNCHER_WAIT_MS 2000
 
+static qboolean Sys_ViaLauncherText(const char* text) {
+    const char* key = strstr(text, "\"viaLauncher\"");
+    if (!key) {
+        return qtrue;
+    }
+    key += 13;
+    while (*key == ' ' || *key == '\t' || *key == '\r' || *key == '\n') {
+        key++;
+    }
+    if (*key != ':') {
+        return qtrue;
+    }
+    key++;
+    while (*key == ' ' || *key == '\t' || *key == '\r' || *key == '\n') {
+        key++;
+    }
+    return strncmp(key, "false", 5) || (key[5] && key[5] != ',' && key[5] != '}' && key[5] != ' ' &&
+        key[5] != '\r' && key[5] != '\n' && key[5] != '\t') ? qtrue : qfalse;
+}
+
+static int Sys_ReadViaLauncher(const wchar_t* dir) {
+    wchar_t path[1024];
+    FILE* file;
+    char* text;
+    long size;
+    int via = 1;
+
+    if (_snwprintf(path, ARRAY_LEN(path) - 1, L"%ls\\launcher.json", dir) < 0) {
+        return -1;
+    }
+    path[ARRAY_LEN(path) - 1] = L'\0';
+    file = _wfopen(path, L"rb");
+    if (!file) {
+        return -1;
+    }
+    if (fseek(file, 0, SEEK_END) || (size = ftell(file)) <= 0 || size > 1048576 || fseek(file, 0, SEEK_SET)) {
+        fclose(file);
+        return 1;
+    }
+    text = malloc((size_t)size + 1);
+    if (!text || fread(text, 1, (size_t)size, file) != (size_t)size) {
+        free(text);
+        fclose(file);
+        return 1;
+    }
+    text[size] = '\0';
+    via = Sys_ViaLauncherText(text) ? 1 : 0;
+    free(text);
+    fclose(file);
+    return via;
+}
+
+static qboolean Sys_ViaLauncher(void) {
+    wchar_t dir[1024];
+    wchar_t* slash;
+    DWORD n = GetModuleFileNameW(NULL, dir, ARRAY_LEN(dir));
+    int via;
+
+    if (!n || n >= ARRAY_LEN(dir) || !(slash = wcsrchr(dir, L'\\'))) {
+        return qtrue;
+    }
+    *slash = L'\0';
+    via = Sys_ReadViaLauncher(dir);
+    if (via >= 0) {
+        return via ? qtrue : qfalse;
+    }
+    if ((slash = wcsrchr(dir, L'\\')) && !_wcsicmp(slash + 1, L"bin")) {
+        *slash = L'\0';
+        via = Sys_ReadViaLauncher(dir);
+        if (via >= 0) {
+            return via ? qtrue : qfalse;
+        }
+    }
+    return qtrue;
+}
+
 static qboolean Sys_StartLauncher(const wchar_t* args, DWORD wait) {
     static wchar_t dir[1024], launcher[1024];
     const wchar_t* mode;
@@ -1368,7 +1444,7 @@ qboolean Sys_LauncherHandoff(int argc, char** argv) {
 
     (void)argc;
     (void)argv;
-    if (GetEnvironmentVariableW(L"QLA_LAUNCHER", NULL, 0)) {
+    if (GetEnvironmentVariableW(L"QLA_LAUNCHER", NULL, 0) || !Sys_ViaLauncher()) {
         return qfalse;
     }
     if (*p == L'"') {
