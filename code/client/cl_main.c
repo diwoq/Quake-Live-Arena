@@ -4457,9 +4457,15 @@ void CL_Frame(int msec) {
 
     CL_CheckTimeout();
 
-    CL_SetCGameTime();
-
-    CL_SendCmd();
+    // Q3A/Quake3e sample the shot against the frame already on screen:
+    // commands keep the previous cl.serverTime, then the clock advances.
+    if (CL_UsesQ3A()) {
+        CL_SendCmd();
+        CL_SetCGameTime();
+    } else {
+        CL_SetCGameTime();
+        CL_SendCmd();
+    }
 
     CL_CheckForResend();
     CL_RedirectFrame();

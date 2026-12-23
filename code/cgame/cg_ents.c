@@ -1256,12 +1256,10 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
                             cent->currentState.clientNum != cg.predictedPlayerState.clientNum;
 
 #ifdef CGAME_Q3A
-    // OSP2-BE uses snapshot origins even when the server sends TR_LINEAR_STOP.
-    if (remotePlayer && !cg_smoothClients.integer) {
+    // OSP2-BE / ioquake3: interpolate snapshot origins when cg_smoothClients is 0.
+    if (!cg_smoothClients.integer && cent->currentState.number < MAX_CLIENTS) {
         cent->currentState.pos.trType = TR_INTERPOLATE;
-        if (cent->interpolate) {
-            cent->nextState.pos.trType = TR_INTERPOLATE;
-        }
+        cent->nextState.pos.trType = TR_INTERPOLATE;
     }
 #endif
 
@@ -1690,7 +1688,11 @@ void CG_AddPacketEntities(void) {
         if (delta == 0) {
             cg.frameInterpolation = 0;
         } else {
+#ifdef CGAME_Q3A
+            cg.frameInterpolation = (float)(cg.time - cg.snap->serverTime) / delta;
+#else
             cg.frameInterpolation = ((float)(cg.time - cg.snap->serverTime) + cg.timeFraction) / delta;
+#endif
         }
     } else {
         cg.frameInterpolation = 0;
