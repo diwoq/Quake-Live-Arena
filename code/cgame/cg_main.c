@@ -3458,8 +3458,70 @@ static const char* CG_FeederItemTextStats(float feederID, int index, int column,
     return "";
 }
 
+#ifdef CGAME_Q3A
+static qboolean CG_Q3ACanSeeScoreboardPowerups(int clientNum) {
+    int localTeam;
+
+    if (!cg.snap || clientNum < 0 || clientNum >= MAX_CLIENTS ||
+        !cgs.clientinfo[clientNum].infoValid) {
+        return qfalse;
+    }
+
+    localTeam = cg.snap->ps.persistant[PERS_TEAM];
+    if (localTeam == TEAM_SPECTATOR) {
+        return qtrue;
+    }
+    if (clientNum == cg.snap->ps.clientNum || clientNum == cg.clientNum) {
+        return qtrue;
+    }
+    if (cgs.gametype < GT_TEAM) {
+        return qfalse;
+    }
+    return cgs.clientinfo[clientNum].team == localTeam;
+}
+
+static int CG_Q3AScoreboardPowerups(int clientNum) {
+    int i, powerups;
+
+    if (!CG_Q3ACanSeeScoreboardPowerups(clientNum)) {
+        return 0;
+    }
+
+    if (clientNum == cg.snap->ps.clientNum) {
+        powerups = 0;
+        for (i = 0; i < MAX_POWERUPS; i++) {
+            if (cg.snap->ps.powerups[i]) {
+                powerups |= 1 << i;
+            }
+        }
+        return powerups;
+    }
+
+    if (cgs.q3aTeamInfoTime && cg.time >= cgs.q3aTeamInfoTime &&
+        cg.time - cgs.q3aTeamInfoTime <= 2 * TEAM_LOCATION_UPDATE_TIME) {
+        for (i = 0; i < numSortedTeamPlayers; i++) {
+            if (sortedTeamPlayers[i] == clientNum) {
+                return cgs.q3aTeamInfo[clientNum].powerups;
+            }
+        }
+    }
+
+    for (i = 0; i < cg.numScores; i++) {
+        if (cg.scores[i].client == clientNum) {
+            return cgs.clientinfo[clientNum].q3aPowerups;
+        }
+    }
+
+    return CG_ClientPowerups(clientNum);
+}
+#endif
+
 static qhandle_t CG_ScorePowerupIcon(int clientNum) {
+#ifdef CGAME_Q3A
+    int powerups = CG_Q3AScoreboardPowerups(clientNum);
+#else
     int powerups = CG_ClientPowerups(clientNum);
+#endif
     int i;
 
     for (i = 1; i < 17; i++) {

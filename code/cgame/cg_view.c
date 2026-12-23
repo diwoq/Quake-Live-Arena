@@ -1249,7 +1249,7 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
     if ((cg.showScores
 #ifdef CGAME_Q3A
          || (cgs.gametype == GT_DUEL && (CG_Q3AFollowing() || cg.snap->ps.pm_type == PM_SPECTATOR))
-         || (cgs.q3aPhysics.osp && cg.scoreBoardShowing && cg.snap->ps.pm_type != PM_INTERMISSION)
+         || (cg.scoreBoardShowing && cg.snap->ps.pm_type != PM_INTERMISSION)
 #endif
         ) && !cg.demoPlayback && cg.scoresRequestTime + 2000 < cg.time) {
         cg.scoresRequestTime = cg.time;
