@@ -2,6 +2,11 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.1-alpha-17 (2026-12-24)
+
+- On Quake III Arena servers, client time now follows the classic Quake3e clock. Shots stay aligned with the frame already on screen, and other players keep interpolating between snapshots when `cg_smoothClients` is 0.
+- Above 250 FPS, Q3A commands still use 4 ms steps, so strafe, jump and acceleration match 250 FPS. The leftover frame time is predicted locally, so your own player keeps moving between those steps.
+
 ## 0.0.1-alpha-16 (2026-12-23)
 
 - Updated the Quake Zero base to `4.0.1`. This includes the air-acceleration fix for `cl_cmdPerFrame`, the invisible LG beam with some `cg_lightningColor` values, `cg_santaHats`, hidden taunt animations when `cg_allowTaunt` is 0, `%` and quotes in chat, a console input line that stays visible, `/rcon` on the current match server, `/serverinfo` in online games, and Workshop gibs on every server.
