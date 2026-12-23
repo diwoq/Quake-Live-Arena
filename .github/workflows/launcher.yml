@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'code/launcher/**'
+      - 'WHATSNEW.md'
       - '.github/workflows/launcher.yml'
 permissions:
   contents: read

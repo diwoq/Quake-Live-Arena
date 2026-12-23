@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from package import pack, read_archive
-from release import prepare, finalize, targets
+from release import prepare, finalize, targets, whatsnew_items
 
 key = Ed25519PrivateKey.generate()
 public = key.public_key().public_bytes_raw().hex()
@@ -36,13 +36,24 @@ with tempfile.TemporaryDirectory() as tmp:
                     archive.addfile(info, io.BytesIO(data))
         (root/("qla-launcher-"+target+(".exe" if windows else ""))).write_bytes(public.encode())
         (root/f"qla-1-macos-{arch}.zip").write_bytes(pack({"app":b"app"}))
-    prepare(root,out,"1",9,"test/QLA")
+    assert whatsnew_items("0.0.1-alpha-12")[0] == "Restored +wstats"
+    try:
+        whatsnew_items("missing-version")
+        raise AssertionError("Missing WHATSNEW section accepted")
+    except ValueError:
+        pass
+    with patch("release.whatsnew_items", return_value=["Test note"]):
+        prepare(root,out,"1",9,"test/QLA")
     notes = (root/"release-notes.md").read_text(encoding="utf8")
-    header, archives, components = notes.split("<details>")
+    header, whatsnew, archives, components = notes.split("<details>")
     assert "Quake Live Arena" in header and "qla-logo-dark.png" in header
     assert "Play on Quake III Arena servers" not in header
-    assert header.count('width="187"') == 2 and '</a><a href="https://github.com/diwoq/QLA-Launcher/' in header
-    assert "launcher-windows-split-en.svg" in header and "launcher-linux-split-en.svg" in header
+    assert "<summary>What's new</summary>" in whatsnew and "- Test note" in whatsnew
+    assert "<details open" not in notes
+    assert header.index("Quake Live Arena") < notes.index("<summary>What's new</summary>")
+    assert notes.index("</details>") < notes.index('width="187"')
+    assert whatsnew.count('width="187"') == 2 and '</a><a href="https://github.com/diwoq/QLA-Launcher/' in whatsnew
+    assert "launcher-windows-split-en.svg" in whatsnew and "launcher-linux-split-en.svg" in whatsnew
     assert "<img " not in archives + components
     assert "<summary>Download without the launcher</summary>" in archives
     assert "Apple Silicon" in archives and "Documentation.md#installation" in archives
@@ -88,7 +99,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "manifest.json.sig" in sums.read_text()
     for arch in ("x86_64","arm64"):
         shutil.copy(root/f"qla-1-macos-{arch}.zip",root/f"qla-2-macos-{arch}.zip")
-    with patch.dict("os.environ",QLA_PUBLIC_KEY=public):
+    with patch.dict("os.environ",QLA_PUBLIC_KEY=public), patch("release.whatsnew_items", return_value=["Test note"]):
         prepare(root,root/"next","2",10,"test/QLA",out)
         assert json.loads((root/"next/manifest.json").read_bytes())["platforms"]==json.loads((out/"manifest.json").read_bytes())["platforms"]
     print("PASS: verified binary reuse, six manual archives, shared resources, four component sets, draft verification, local signature, encrypted key roundtrip and tamper rejection")

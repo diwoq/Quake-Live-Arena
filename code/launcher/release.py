@@ -1,6 +1,7 @@
 """Assemble a GitHub draft in CI, then verify and sign its contents locally."""
 import argparse
 import hashlib
+from html import escape
 import json
 import os
 from pathlib import Path
@@ -9,6 +10,24 @@ import shutil
 from package import build, pack, read_archive
 
 targets = ["windows-x86_64", "windows-arm64", "linux-x86_64", "linux-arm64"]
+
+
+def whatsnew_items(version):
+    path = Path(__file__).resolve().parents[2]/"WHATSNEW.md"
+    heading = f"## {version}"
+    items = []
+    in_section = False
+    for line in path.read_text(encoding="utf8").splitlines():
+        if line.startswith("## "):
+            if in_section:
+                break
+            in_section = line.strip() == heading
+            continue
+        if in_section and line.strip().startswith("- "):
+            items.append(line.strip()[2:].strip())
+    if not items:
+        raise ValueError(f"WHATSNEW.md has no notes for {version}")
+    return items
 
 
 def checksum(file):
@@ -113,7 +132,17 @@ def write_release_notes(out, version, repo, manifest):
         components.append(f'{system.title()}{"&nbsp;" * (10-len(system))}'
                           f'{arch}{"&nbsp;" * (8-len(arch))}{" · ".join(links)}')
 
+    whatsnew = "\n".join(f"- {escape(item)}" for item in whatsnew_items(version))
     notes = f"""<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="{docs}/qla-logo.png"><img src="{docs}/qla-logo-dark.png" width="44" align="absmiddle" alt=""></picture> Quake Live Arena</h1>
+
+<div align="center">
+<details>
+<summary>What's new</summary>
+
+{whatsnew}
+
+</details>
+</div>
 
 <p align="center">
   {button("Windows", "qla-launcher-win64.zip")}{button("Linux", "qla-launcher-linux-x64.tar.gz")}<br>
