@@ -741,7 +741,7 @@ static FONSglyph *fons__getGlyph(FONScontext *stash, FONSfont *font, unsigned in
             }
         }
     }
-    scale = fons__scale(font, &renderFont->font, size);
+    scale = fons__scale(renderFont->emSize ? renderFont : font, &renderFont->font, size);
     R_GetGlyphHMetrics(&renderFont->font, g, &advance, &lsb);
     R_GetGlyphBitmapBox(&renderFont->font, g, scale, scale, &x0, &y0, &x1, &y1);
     gw = x1 - x0 + pad * 2;
@@ -914,6 +914,14 @@ static float fons__getVertAlign(FONScontext *stash, FONSfont *font, int align, s
     return 0.0f;
 }
 
+static const char *fons__textEnd(const char *str, const char *end) {
+    const char *stop = str;
+
+    while (*stop && stop != end)
+        stop++;
+    return stop;
+}
+
 int fonsTextIterInit(FONScontext *stash, FONStextIter *iter, float x, float y, const char *str, const char *end, int bitmapOption) {
     FONSstate *state = fons__getState(stash);
     float width;
@@ -942,8 +950,7 @@ int fonsTextIterInit(FONScontext *stash, FONStextIter *iter, float x, float y, c
     }
     y += fons__getVertAlign(stash, iter->font, state->align, iter->isize);
 
-    if (end == NULL)
-        end = str + strlen(str);
+    end = fons__textEnd(str, end);
 
     iter->x = iter->nextx = x;
     iter->y = iter->nexty = y;
@@ -1253,8 +1260,7 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
 
     scale = fons__scale(font, &font->font, (float)isize / 10.0f);
 
-    if (end == NULL)
-        end = str + strlen(str);
+    end = fons__textEnd(str, end);
 
     color = state->color;
     baseAlpha = state->color & 0xff000000u;
@@ -1269,6 +1275,7 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
     }
     y += fons__getVertAlign(stash, font, state->align, isize);
 
+    str = R_Font_VisualOrder(str, &end, !literal, fons__colorCode);
     for (; str != end; ++str) {
         int rgb = -1;
         int token = literal ? 0 : fons__colorToken(str, end, consoleColors, &rgb);
@@ -1379,9 +1386,9 @@ float fonsTextBounds(FONScontext *stash, float x, float y, const char *str, cons
     miny = maxy = y;
     startx = x;
 
-    if (end == NULL)
-        end = str + strlen(str);
+    end = fons__textEnd(str, end);
 
+    str = R_Font_VisualOrder(str, &end, 1, fons__colorCode);
     for (; str != end; ++str) {
         if (utf8state == 0 && stash->params.renderEmoji && (stash->params.flags & FONS_ZERO_TOPLEFT) &&
             fons__emojiLead(str)) {

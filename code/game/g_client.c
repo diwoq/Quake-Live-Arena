@@ -908,6 +908,9 @@ void ClientUserinfoChanged(int clientNum) {
     if (client->pers.maxHealth < 1 || client->pers.maxHealth > g_startingHealth.integer) {
         client->pers.maxHealth = g_startingHealth.integer;
     }
+    if (client->pers.maxHealth < 1) {
+        client->pers.maxHealth = 1;
+    }
 
     client->ps.stats[STAT_MAX_HEALTH] = client->pers.maxHealth;
 

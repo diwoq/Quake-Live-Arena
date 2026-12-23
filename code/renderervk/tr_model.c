@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include "../renderercommon/tr_model_file.h"
 
 #define	LL(x) x=LittleLong(x)
 
@@ -517,6 +518,7 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 	mdrWeight_t			*weight, *curweight;
 	mdrTag_t			*tag, *curtag;
 	int					size;
+	int64_t				total, frameSize, fileFrameSize;
 	shader_t			*sh;
 
 	pinmodel = (mdrHeader_t *)buffer;
@@ -536,7 +538,7 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 
 	size = LittleLong(pinmodel->ofsEnd);
 
-	if ( size > filesize )
+	if ( size < (int)sizeof( mdrHeader_t ) || size > filesize )
 	{
 		ri.Printf( PRINT_WARNING, "%s: Header of %s is broken. Wrong filesize declared!\n", __func__, mod_name );
 		return qfalse;
@@ -548,19 +550,24 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 	LL(pinmodel->numBones);
 	LL(pinmodel->ofsFrames);
 
-	if(pinmodel->ofsFrames < 0)
-	{
-		size += pinmodel->numFrames * sizeof(frame->name);
-		size += pinmodel->numFrames * pinmodel->numBones * ((sizeof(mdrBone_t) - sizeof(mdrCompBone_t)));
-	}
-
-	if(pinmodel->numBones < 0 ||
-		sizeof(*mdr) + pinmodel->numFrames * (sizeof(*frame) + (pinmodel->numBones - 1) * sizeof(*frame->bones)) > size)
+	if(pinmodel->numFrames < 0 || pinmodel->numBones < 0 || pinmodel->numBones > MDR_MAX_BONES || pinmodel->ofsFrames < -filesize)
 	{
 		ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
 		return qfalse;
 	}
 
+	frameSize = offsetof(mdrFrame_t, bones) + pinmodel->numBones * sizeof(mdrBone_t);
+	fileFrameSize = pinmodel->ofsFrames < 0 ? offsetof(mdrCompFrame_t, bones) + pinmodel->numBones * sizeof(mdrCompBone_t) : frameSize;
+	total = size + pinmodel->numFrames * (frameSize - fileFrameSize);
+
+	if((int64_t)sizeof(*mdr) + pinmodel->numFrames * frameSize > total || total > INT_MAX ||
+		!R_InFile(pinmodel, filesize, (byte *) pinmodel + abs(pinmodel->ofsFrames), pinmodel->numFrames * fileFrameSize))
+	{
+		ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
+		return qfalse;
+	}
+
+	size = (int)total;
 	mod->dataSize += size;
 	mod->modelData = mdr = ri.Hunk_Alloc( size, h_low );
 
@@ -652,7 +659,7 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 
 	for ( l = 0 ; l < mdr->numLODs ; l++)
 	{
-		if((byte *) (lod + 1) > (byte *) mdr + size)
+		if((byte *) (lod + 1) > (byte *) mdr + size || !R_InFile(pinmodel, filesize, curlod, sizeof(*curlod)))
 		{
 			ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
 			return qfalse;
@@ -666,7 +673,7 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 
 		for ( i = 0 ; i < lod->numSurfaces ; i++)
 		{
-			if((byte *) (surf + 1) > (byte *) mdr + size)
+			if((byte *) (surf + 1) > (byte *) mdr + size || !R_InFile(pinmodel, filesize, cursurf, sizeof(*cursurf)))
 			{
 				ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
 				return qfalse;
@@ -688,7 +695,7 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 					  surf->numVerts );
 				return qfalse;
 			}
-			if ( surf->numTriangles*3 >= SHADER_MAX_INDEXES ) 
+			if ( surf->numTriangles >= SHADER_MAX_INDEXES / 3 )
 			{
 				ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has more than %i triangles on %s (%i).\n",
 					  mod_name, ( SHADER_MAX_INDEXES / 3 ) - 1, surf->name[0] ? surf->name : "a surface",
@@ -710,9 +717,17 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 
 			for(j = 0; j < surf->numVerts; j++)
 			{
+				if(!R_InFile(pinmodel, filesize, curv, offsetof(mdrVertex_t, weights)))
+				{
+					ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
+					return qfalse;
+				}
+
 				LL(curv->numWeights);
 
-				if(curv->numWeights < 0 || (byte *) (v + 1) + (curv->numWeights - 1) * sizeof(*weight) > (byte *) mdr + size)
+				if(curv->numWeights < 0 || curv->numWeights > filesize / (int)sizeof(*weight) ||
+					!R_InFile(pinmodel, filesize, curv, offsetof(mdrVertex_t, weights) + curv->numWeights * sizeof(*weight)) ||
+					(byte *) v + offsetof(mdrVertex_t, weights) + curv->numWeights * sizeof(*weight) > (byte *) mdr + size)
 				{
 					ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
 					return qfalse;
@@ -732,6 +747,11 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 				for(k = 0; k < v->numWeights; k++)
 				{
 					weight->boneIndex = LittleLong(curweight->boneIndex);
+					if((unsigned int)weight->boneIndex >= (unsigned int)mdr->numBones)
+					{
+						ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
+						return qfalse;
+					}
 					weight->boneWeight = LittleFloat(curweight->boneWeight);
 
 					weight->offset[0] = LittleFloat(curweight->offset[0]);
@@ -750,7 +770,8 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 			surf->ofsTriangles = (int)((byte *) tri - (byte *) surf);
 			curtri = (mdrTriangle_t *)((byte *) cursurf + LittleLong(cursurf->ofsTriangles));
 
-			if(surf->numTriangles < 0 || (byte *) (tri + surf->numTriangles) > (byte *) mdr + size)
+			if(surf->numTriangles < 0 || (byte *) (tri + surf->numTriangles) > (byte *) mdr + size ||
+				!R_InFile(pinmodel, filesize, curtri, surf->numTriangles * sizeof(*curtri)))
 			{
 				ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
 				return qfalse;
@@ -761,6 +782,15 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 				tri->indexes[0] = LittleLong(curtri->indexes[0]);
 				tri->indexes[1] = LittleLong(curtri->indexes[1]);
 				tri->indexes[2] = LittleLong(curtri->indexes[2]);
+
+				for(k = 0; k < 3; k++)
+				{
+					if(tri->indexes[k] < 0 || tri->indexes[k] >= surf->numVerts)
+					{
+						ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
+						return qfalse;
+					}
+				}
 
 				tri++;
 				curtri++;
@@ -782,7 +812,8 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 	mdr->ofsTags = (int)((byte *) tag - (byte *) mdr);
 	curtag = (mdrTag_t *) ((byte *)pinmodel + LittleLong(pinmodel->ofsTags));
 
-	if(mdr->numTags < 0 || (byte *) (tag + mdr->numTags) > (byte *) mdr + size)
+	if(mdr->numTags < 0 || mdr->numTags > filesize / (int)sizeof(*tag) || (byte *) (tag + mdr->numTags) > (byte *) mdr + size ||
+		!R_InFile(pinmodel, filesize, curtag, mdr->numTags * sizeof(*curtag)))
 	{
 		ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
 		return qfalse;
@@ -791,6 +822,11 @@ static qboolean R_LoadMDR( model_t *mod, void *buffer, int filesize, const char 
 	for (i = 0 ; i < mdr->numTags ; i++)
 	{
 		tag->boneIndex = LittleLong(curtag->boneIndex);
+		if((unsigned int)tag->boneIndex >= (unsigned int)mdr->numBones)
+		{
+			ri.Printf(PRINT_WARNING, "R_LoadMDR: %s has broken structure.\n", mod_name);
+			return qfalse;
+		}
 		Q_strncpyz(tag->name, curtag->name, sizeof(tag->name));
 
 		tag++;

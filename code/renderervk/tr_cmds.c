@@ -510,8 +510,9 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 			ri.Error( ERR_FATAL, "RE_BeginFrame: Stereo is enabled, but stereoFrame was %i", stereoFrame );
 		}
 	} else {
-		if ( stereoFrame != STEREO_CENTER ) {
-			ri.Error( ERR_FATAL, "RE_BeginFrame: Stereo is disabled, but stereoFrame was %i", stereoFrame );
+		if ( stereoFrame == STEREO_LEFT ) {
+			ri.Printf( PRINT_WARNING, "Vulkan does not support r_anaglyphMode\n" );
+			ri.Cvar_Set( "r_anaglyphMode", "0" );
 		}
 
 #ifdef USE_VULKAN

@@ -78,8 +78,7 @@ Q_EXPORT intptr_t vmMain(int command, intptr_t arg0, intptr_t arg1, intptr_t arg
             CG_MouseEvent(arg0, arg1);
             return 0;
         case CG_EVENT_HANDLING:
-            CG_EventHandling(arg0);
-            return 0;
+            return CG_EventHandling(arg0);
         case CG_LAST_CHAT_COMMAND:
             CG_LastChatCommand();
             return 0;
@@ -111,12 +110,17 @@ Q_EXPORT intptr_t vmMain(int command, intptr_t arg0, intptr_t arg1, intptr_t arg
         case CG_DEMO_REWIND:
             CG_DemoRewind(arg0, arg1);
             return 0;
+        case CG_DEMO_SKIP:
+            CG_DemoSkip(arg0);
+            return 0;
         case CG_PREFETCH_CLIENT:
             CG_PrefetchClient(arg0, (const char*)arg1);
             return 0;
         case CG_STREAMER_STATE:
             CG_StreamerState();
             return 0;
+        case CG_HUDEDIT_ACTIVE:
+            return CG_HudEdit_Active();
         default:
             CG_Error("vmMain: unknown command %i", command);
             break;
@@ -389,6 +393,8 @@ vmCvar_t cg_lowAmmoWarningPercentile;
 vmCvar_t cg_lowAmmoWarningSound;
 vmCvar_t cg_muzzleFlash;
 vmCvar_t cg_obituaryRowSize;
+vmCvar_t cg_obituaryDirectHit;
+vmCvar_t cg_obituaryHighlight;
 vmCvar_t cg_playerLean;
 vmCvar_t cg_plasmaStyle;
 vmCvar_t cg_railStyle;
@@ -406,6 +412,8 @@ vmCvar_t cg_brightWeaponsOutline;
 vmCvar_t cg_brightWeaponsOutlineColor;
 vmCvar_t cg_brightWeaponsOutlineEdge;
 vmCvar_t ch_chatLines;
+vmCvar_t ch_chatScale;
+vmCvar_t ch_predictLocalProjectiles;
 vmCvar_t ch_drawLocalTime;
 vmCvar_t ch_drawSpectators;
 vmCvar_t ch_drawTargetStatus;
@@ -929,6 +937,8 @@ static cvarTable_t cvarTable[] = {
     {&cg_lowAmmoWarningSound, "cg_lowAmmoWarningSound", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_muzzleFlash, "cg_muzzleFlash", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_obituaryRowSize, "cg_obituaryRowSize", "5", CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "5"},
+    {&cg_obituaryDirectHit, "cg_obituaryDirectHit", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_obituaryHighlight, "cg_obituaryHighlight", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&cg_playerLean, "cg_playerLean", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "1"},
     {&cg_plasmaStyle, "cg_plasmaStyle", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "3"},
     {&cg_railStyle, "cg_railStyle", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "2"},
@@ -946,6 +956,8 @@ static cvarTable_t cvarTable[] = {
     {&cg_brightWeaponsOutlineColor, "cg_brightWeaponsOutlineColor", "0xFFFFFFFF", CVAR_USERSAVE | CVAR_ARCHIVE},
     {&cg_brightWeaponsOutlineEdge, "cg_brightWeaponsOutlineEdge", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&ch_chatLines, "ch_chatLines", "3", CVAR_ARCHIVE},
+    {&ch_chatScale, "ch_chatScale", "1", CVAR_ARCHIVE | CVAR_CG_RANGE, "0.5", "2"},
+    {&ch_predictLocalProjectiles, "ch_predictLocalProjectiles", "0", CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "1"},
     {&ch_drawLocalTime, "ch_drawLocalTime", "0", CVAR_ARCHIVE},
     {&ch_drawSpectators, "ch_drawSpectators", "1", CVAR_ARCHIVE | CVAR_USERINFO},
     {&cg_splitClient, "cg_splitClient", "", CVAR_USERINFO | CVAR_TEMP},
@@ -2023,6 +2035,7 @@ static void CG_RegisterGraphics(void) {
     cgs.media.viewDamageShader = trap_R_RegisterShader("viewDamageBlend");
 
     cgs.media.deferShader = trap_R_RegisterShaderNoMip("gfx/2d/defer.png");
+    cgs.media.obituaryDirectHit = trap_R_RegisterShader("gfx/2d/qz_directHit");
 
     cgs.media.scoreboardName = trap_R_RegisterShaderNoMip("menu/tab/name.tga");
     cgs.media.scoreboardPing = trap_R_RegisterShaderNoMip("menu/tab/ping.tga");

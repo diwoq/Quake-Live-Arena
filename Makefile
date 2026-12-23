@@ -1459,6 +1459,7 @@ Q3R2OBJ = \
   $(B)/renderergl2/tr_flares.o \
   $(B)/renderergl2/tr_stbtt.o \
   $(B)/renderergl2/tr_fontstash.o \
+  $(B)/renderergl2/tr_font_rtl.o \
   $(B)/renderergl2/tr_font_gl.o \
   $(B)/renderergl2/tr_glsl.o \
   $(B)/renderergl2/tr_image.o \
@@ -1558,6 +1559,7 @@ Q3R1OBJ = \
   \
   $(B)/renderergl1/tr_stbtt.o \
   $(B)/renderergl1/tr_fontstash.o \
+  $(B)/renderergl1/tr_font_rtl.o \
   $(B)/renderergl1/tr_image_bmp.o \
   $(B)/renderergl1/tr_image_jpg.o \
   $(B)/renderergl1/tr_image_pcx.o \
@@ -1607,6 +1609,7 @@ Q3RVKOBJ = \
   \
   $(B)/renderervk/tr_stbtt.o \
   $(B)/renderervk/tr_fontstash.o \
+  $(B)/renderervk/tr_font_rtl.o \
   $(B)/renderervk/tr_image_bmp.o \
   $(B)/renderervk/tr_image_jpg.o \
   $(B)/renderervk/tr_image_pcx.o \

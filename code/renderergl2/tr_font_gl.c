@@ -1,6 +1,7 @@
 
 #include "tr_local.h"
 #include "../renderercommon/tr_fontstash.h"
+#include "../renderercommon/tr_font_fallbacks.h"
 #include "../renderercommon/tr_stbtt.h"
 
 vec4_t g_fontColor2D = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -19,16 +20,17 @@ static int fontAtlasHeight = 0;
 static int fontIndexToId[MAX_FONT_INDICES];
 static char fontIndexPath[MAX_FONT_INDICES][MAX_QPATH];
 static int numFontIndices = 0;
-static int fallbackFontId = FONS_INVALID;
-static int textFallbackFontId = FONS_INVALID;
+static int fallbackFontIds[ARRAY_LEN(fallbackFontPaths)];
 
 static void R_Font_AddFallbacks(int id) {
+    int i;
+
     if (id == FONS_INVALID)
         return;
-    if (textFallbackFontId != FONS_INVALID && textFallbackFontId != id)
-        fonsAddFallbackFont(fontContext, id, textFallbackFontId);
-    if (fallbackFontId != FONS_INVALID && fallbackFontId != id)
-        fonsAddFallbackFont(fontContext, id, fallbackFontId);
+    for (i = 0; i < (int)ARRAY_LEN(fallbackFontIds); i++) {
+        if (fallbackFontIds[i] != FONS_INVALID && fallbackFontIds[i] != id)
+            fonsAddFallbackFont(fontContext, id, fallbackFontIds[i]);
+    }
 }
 
 static int imeCompositionFont = 0;
@@ -99,6 +101,7 @@ static int RB_Font_renderResize(void *uptr, int width, int height) {
     if (fontImage == NULL)
         return RB_Font_renderCreate(uptr, width, height);
 
+    R_IssuePendingRenderCommands();
     qglTextureImage2DEXT(fontImage->texnum, GL_TEXTURE_2D, 0, FONT_GL_INTERNAL, width, height, 0, FONT_GL_FORMAT, GL_UNSIGNED_BYTE, NULL);
     R_Font_SetTexParams(fontImage->texnum);
     fontImage->width = fontImage->uploadWidth = width;
@@ -119,6 +122,8 @@ static void RB_Font_renderUpdate(void *uptr, int *rect, const unsigned char *dat
 
     if (fontImage == NULL || w <= 0 || h <= 0)
         return;
+
+    R_IssuePendingRenderCommands();
 
 #ifdef __EMSCRIPTEN__
     {
@@ -254,9 +259,84 @@ static int R_Font_LoadTTF(const char *path, const char *name) {
     return id;
 }
 
+#define MAX_EMOJI_NAME 80
+static char (*emojiNames)[MAX_EMOJI_NAME];
+static qhandle_t *emojiShaders;
+static int numEmoji;
+
+static void R_Font_LoadEmoji(void) {
+    char **list;
+    const char **names;
+    int n, i;
+
+    list = ri.FS_ListFiles("emoji", ".png", &n);
+    if (!list || n <= 0) {
+        if (list) {
+            ri.FS_FreeFileList(list);
+        }
+        return;
+    }
+
+    emojiNames = ri.Malloc(n * sizeof(*emojiNames));
+    emojiShaders = ri.Malloc(n * sizeof(*emojiShaders));
+    names = ri.Malloc(n * sizeof(*names));
+    for (i = 0; i < n; i++) {
+        Q_strncpyz(emojiNames[i], list[i], sizeof(emojiNames[i]));
+        COM_StripExtension(emojiNames[i], emojiNames[i], sizeof(emojiNames[i]));
+        emojiShaders[i] = 0;
+        names[i] = emojiNames[i];
+    }
+    numEmoji = n;
+    ri.FS_FreeFileList(list);
+
+    fonsSetEmoji(names, n);
+    ri.Free((void *)names);
+}
+
+static void R_Font_FreeEmoji(void) {
+    fonsSetEmoji(NULL, 0);
+    if (emojiNames) {
+        ri.Free(emojiNames);
+    }
+    if (emojiShaders) {
+        ri.Free(emojiShaders);
+    }
+    emojiNames = NULL;
+    emojiShaders = NULL;
+    numEmoji = 0;
+}
+
+static void RB_Font_renderEmoji(void *uptr, float x0, float y0, float x1, float y1, unsigned int color, int emoji) {
+    vec4_t rgba;
+
+    (void)uptr;
+
+    if (emoji < 0 || emoji >= numEmoji) {
+        return;
+    }
+    if (!emojiShaders[emoji]) {
+        char name[MAX_QPATH];
+
+        Com_sprintf(name, sizeof(name), "emoji/%s.png", emojiNames[emoji]);
+        emojiShaders[emoji] = RE_RegisterShaderNoMip(name);
+        if (!emojiShaders[emoji]) {
+            emojiShaders[emoji] = -1;
+        }
+    }
+    if (emojiShaders[emoji] < 0) {
+        return;
+    }
+
+    rgba[0] = rgba[1] = rgba[2] = 1.0f;
+    rgba[3] = (float)((color >> 24) & 0xff) / 255.0f;
+    RE_SetColor(rgba);
+    RE_StretchPic(x0, y0, x1 - x0, y1 - y0, 0.0f, 0.0f, 1.0f, 1.0f, emojiShaders[emoji]);
+    RE_SetColor(NULL);
+}
+
 void R_InitFonts(void) {
     FONSparams params;
-    int normal, sans, mono, cyrillic, fallback;
+    int normal, sans, mono, cyrillic, i;
 
     if (fontContext != NULL)
         return;
@@ -271,6 +351,7 @@ void R_InitFonts(void) {
     params.renderUpdate = RB_Font_renderUpdate;
     params.renderDraw = RB_Font_renderDraw;
     params.renderDelete = RB_Font_renderDelete;
+    params.renderEmoji = RB_Font_renderEmoji;
 
     fontContext = fonsCreateInternal(&params);
     if (fontContext == NULL) {
@@ -283,8 +364,12 @@ void R_InitFonts(void) {
     sans = R_Font_LoadTTF(DEFAULT_SANS_FONT, "sans");
     mono = R_Font_LoadTTF(DEFAULT_MONO_FONT, "mono");
     cyrillic = R_Font_LoadTTF(DEFAULT_FONT_CYRILLIC, "normal-cyrillic");
-    fallback = R_Font_LoadTTF("fonts/droidsansfallbackfull.ttf", "sans-fallback");
-    textFallbackFontId = R_Font_LoadTTF("fonts/notosans-regular.ttf", "text-fallback");
+
+    for (i = 0; i < (int)ARRAY_LEN(fallbackFontPaths); i++) {
+        fallbackFontIds[i] = R_Font_LoadTTF(fallbackFontPaths[i], fallbackFontPaths[i]);
+        if (!strcmp(fallbackFontPaths[i], ARABIC_FALLBACK_FONT))
+            fonsSetFontEmSize(fontContext, fallbackFontIds[i]);
+    }
 
     fontIndexToId[0] = (normal != FONS_INVALID) ? normal : 0;
     fontIndexToId[1] = (sans != FONS_INVALID) ? sans : fontIndexToId[0];
@@ -293,7 +378,6 @@ void R_InitFonts(void) {
     Q_strncpyz(fontIndexPath[1], DEFAULT_SANS_FONT, sizeof(fontIndexPath[1]));
     Q_strncpyz(fontIndexPath[2], DEFAULT_MONO_FONT, sizeof(fontIndexPath[2]));
     numFontIndices = 3;
-    fallbackFontId = fallback;
 
     if (normal != FONS_INVALID && cyrillic != FONS_INVALID)
         fonsAddFallbackFont(fontContext, normal, cyrillic);
@@ -303,15 +387,21 @@ void R_InitFonts(void) {
 
     if (normal == FONS_INVALID)
         ri.Printf(PRINT_WARNING, "R_InitFonts: default font '%s' missing - text will not render\n", DEFAULT_FONT);
+
+    R_Font_LoadEmoji();
 }
 
 void R_FontShutdown(void) {
+    int i;
+
     if (fontContext == NULL)
         return;
     fonsDeleteInternal(fontContext);
     fontContext = NULL;
     numFontIndices = 0;
-    fallbackFontId = FONS_INVALID;
+    R_Font_FreeEmoji();
+    for (i = 0; i < (int)ARRAY_LEN(fallbackFontIds); i++)
+        fallbackFontIds[i] = FONS_INVALID;
 }
 
 static void R_Font_SetContrast(int id, const char *path) {
@@ -365,8 +455,7 @@ int RE_Font_Register(const char *name) {
         id = R_Font_LoadTTF(paths[p], paths[p]);
         if (id == FONS_INVALID)
             continue;
-        if (fallbackFontId != FONS_INVALID)
-            fonsAddFallbackFont(fontContext, id, fallbackFontId);
+        R_Font_AddFallbacks(id);
         R_Font_SetContrast(id, paths[p]);
         R_Font_SetSizing(id, paths[p]);
         fontIndexToId[numFontIndices] = id;

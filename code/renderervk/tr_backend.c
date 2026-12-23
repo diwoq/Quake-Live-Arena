@@ -499,6 +499,20 @@ static void RB_BeginDrawingView( void ) {
 static void RB_LightingPass( void );
 #endif
 
+static qboolean RB_SpritesMerge( const shader_t *shader, int entityNum, int oldEntityNum ) {
+	const refEntity_t *a, *b;
+
+	if ( shader->remappedShader ) {
+		shader = shader->remappedShader;
+	}
+	if ( !shader->spriteMergable || entityNum == REFENTITYNUM_WORLD || oldEntityNum == REFENTITYNUM_WORLD || oldEntityNum < 0 ) {
+		return qfalse;
+	}
+	a = &backEnd.refdef.entities[entityNum].e;
+	b = &backEnd.refdef.entities[oldEntityNum].e;
+	return a->reType == RT_SPRITE && b->reType == RT_SPRITE && a->shaderTime == b->shaderTime && a->renderfx == b->renderfx;
+}
+
 static void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	shader_t		*shader, *oldShader;
 	int				fogNum;
@@ -545,7 +559,8 @@ static void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			continue;
 		}
 #endif
-		if ( ( (oldSort ^ drawSurf->sort ) & ~QSORT_REFENTITYNUM_MASK ) || !shader->entityMergable ) {
+		if ( ( (oldSort ^ drawSurf->sort ) & ~QSORT_REFENTITYNUM_MASK ) ||
+			!( shader->entityMergable || RB_SpritesMerge( shader, entityNum, oldEntityNum ) ) ) {
 				RB_EndSurface();
 #ifdef USE_PMLIGHT
 			#define INSERT_POINT SS_FOG

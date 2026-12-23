@@ -37,6 +37,14 @@ void VM_FreePendingUnloads(void) {
     }
 }
 
+void VM_UnloadDll(void* dllHandle, qboolean running) {
+    if (running && vmNumPendingUnloads < VM_MAX_PENDING_UNLOADS) {
+        vmPendingUnloads[vmNumPendingUnloads++] = dllHandle;
+    } else {
+        Sys_UnloadDll(dllHandle);
+    }
+}
+
 #define MAX_VM 3
 vm_t vmTable[MAX_VM];
 
@@ -166,11 +174,7 @@ void VM_Free(vm_t* vm) {
         vm->destroy(vm);
 
     if (vm->dllHandle) {
-        if (vm->callLevel && vmNumPendingUnloads < VM_MAX_PENDING_UNLOADS) {
-            vmPendingUnloads[vmNumPendingUnloads++] = vm->dllHandle;
-        } else {
-            Sys_UnloadDll(vm->dllHandle);
-        }
+        VM_UnloadDll(vm->dllHandle, vm->callLevel != 0);
     }
 
     Com_Memset(vm, 0, sizeof(*vm));

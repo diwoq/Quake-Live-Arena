@@ -962,7 +962,7 @@ static void CG_Missile(centity_t* cent) {
 
     VectorCopy(s1->angles, cent->lerpAngles);
 
-    if (weapon->missileTrailFunc) {
+    if (weapon->missileTrailFunc && !cent->shotBlocked) {
         weapon->missileTrailFunc(cent, weapon);
     }
     if (weapon->missileDlight) {
@@ -1328,8 +1328,9 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
         trace_t tr;
         vec3_t lastOrigin;
 
-        BG_EvaluateTrajectory(&cent->currentState.pos, cg.time, lastOrigin);
+        BG_EvaluateTrajectory(&cent->currentState.pos, cg.time - cent->shotLead, lastOrigin);
         CG_Trace(&tr, lastOrigin, vec3_origin, vec3_origin, cent->lerpOrigin, cent->currentState.number, MASK_SHOT);
+        cent->shotBlocked = cent->shotLead && tr.fraction < 1.0f;
 
         if (tr.fraction < 1.0f) {
             cent->lerpOrigin[0] = lastOrigin[0] + tr.fraction * (cent->lerpOrigin[0] - lastOrigin[0]);
@@ -1537,6 +1538,144 @@ static void CG_AddCEntity(centity_t* cent) {
     }
 }
 
+#define MAX_LOCAL_SHOTS 32
+#define MAX_SHOT_LEAD 250
+
+static struct {
+    qboolean active;
+    int fireTime;
+    centity_t cent;
+} localShots[MAX_LOCAL_SHOTS];
+
+static float shotSpeeds[WP_NUM_WEAPONS];
+
+static float CG_ShotSpeed(int weapon) {
+    if (shotSpeeds[weapon]) {
+        return shotSpeeds[weapon];
+    }
+    switch (weapon) {
+        case WP_ROCKET_LAUNCHER:
+            return 1000.0f;
+        case WP_PLASMAGUN:
+            return 2000.0f;
+        case WP_BFG:
+            return 1800.0f;
+        default:
+            return 0.0f;
+    }
+}
+
+void CG_LocalShotFired(void) {
+    const playerState_t* ps = &cg.predictedPlayerState;
+    float speed = ps->weapon > WP_NONE && ps->weapon < WP_NUM_WEAPONS ? CG_ShotSpeed(ps->weapon) : 0.0f;
+    entityState_t* es;
+    vec3_t forward;
+    int i, slot = 0;
+
+    if (!ch_predictLocalProjectiles.integer || speed <= 0.0f || cg.demoPlayback || cg_nopredict.integer ||
+        (ps->pm_flags & PMF_FOLLOW)) {
+        return;
+    }
+    for (i = 0; i < MAX_LOCAL_SHOTS; i++) {
+        if (!localShots[i].active) {
+            slot = i;
+            break;
+        }
+        if (localShots[i].fireTime < localShots[slot].fireTime) {
+            slot = i;
+        }
+    }
+
+    memset(&localShots[slot], 0, sizeof(localShots[slot]));
+    localShots[slot].active = qtrue;
+    localShots[slot].fireTime = cg.time;
+    localShots[slot].cent.trailTime = cg.time;
+
+    es = &localShots[slot].cent.currentState;
+    es->number = ENTITYNUM_NONE;
+    es->eType = ET_MISSILE;
+    es->weapon = ps->weapon;
+    es->clientNum = es->otherEntityNum = cg.clientNum;
+    es->groundEntityNum = ENTITYNUM_NONE;
+    es->pos.trType = TR_LINEAR;
+    es->pos.trTime = cg.time - (cg_svFps.integer > 0 ? 1000 / cg_svFps.integer : 0);
+    localShots[slot].cent.leadTrTime = es->pos.trTime;
+
+    AngleVectors(ps->viewangles, forward, NULL, NULL);
+    VectorCopy(ps->origin, es->pos.trBase);
+    es->pos.trBase[2] += ps->viewheight;
+    VectorMA(es->pos.trBase, (ps->pm_flags & PMF_DUCKED) ? 3.0f : 5.0f, forward, es->pos.trBase);
+    SnapVector(es->pos.trBase);
+    VectorScale(forward, speed, es->pos.trDelta);
+    SnapVector(es->pos.trDelta);
+}
+
+static qboolean CG_ShotPassesNear(const centity_t* shot, const vec3_t point) {
+    vec3_t dir, delta;
+    float along;
+
+    VectorCopy(shot->currentState.pos.trDelta, dir);
+    VectorNormalize(dir);
+    VectorSubtract(point, shot->currentState.pos.trBase, delta);
+    along = DotProduct(delta, dir);
+    VectorMA(delta, -along, dir, delta);
+    return along > -64.0f && VectorLength(delta) < 48.0f;
+}
+
+void CG_LocalShotArrived(centity_t* cent) {
+    const entityState_t* es = &cent->currentState;
+    const qboolean missile = es->eType == ET_MISSILE;
+    int i, oldest = -1;
+
+    cent->shotLead = 0;
+    cent->shotBlocked = qfalse;
+    if (es->weapon <= WP_NONE || es->weapon >= WP_NUM_WEAPONS || CG_ShotSpeed(es->weapon) == 0.0f ||
+        (!missile && (es->eType != ET_GENERAL || !es->event))) {
+        return;
+    }
+    if (missile) {
+        shotSpeeds[es->weapon] = es->pos.trType == TR_LINEAR ? VectorLength(es->pos.trDelta) : -1.0f;
+        if (es->otherEntityNum != cg.clientNum) {
+            return;
+        }
+    }
+    for (i = 0; i < MAX_LOCAL_SHOTS; i++) {
+        if (localShots[i].active && localShots[i].cent.currentState.weapon == es->weapon &&
+            (oldest < 0 || localShots[i].fireTime < localShots[oldest].fireTime) &&
+            CG_ShotPassesNear(&localShots[i].cent, es->pos.trBase)) {
+            oldest = i;
+        }
+    }
+    if (oldest < 0) {
+        return;
+    }
+    localShots[oldest].active = qfalse;
+    if (missile) {
+        cent->shotLead = Com_Clamp(0, MAX_SHOT_LEAD, es->pos.trTime - localShots[oldest].cent.currentState.pos.trTime);
+        cent->leadTrTime = es->pos.trTime - cent->shotLead;
+        cent->trailTime = localShots[oldest].cent.trailTime;
+    }
+}
+
+static void CG_AddLocalShots(void) {
+    int i;
+
+    for (i = 0; i < MAX_LOCAL_SHOTS; i++) {
+        centity_t* cent = &localShots[i].cent;
+
+        if (!localShots[i].active) {
+            continue;
+        }
+        if (cg.time < localShots[i].fireTime || cg.time - localShots[i].fireTime > cg.snap->ping + MAX_SHOT_LEAD) {
+            localShots[i].active = qfalse;
+            continue;
+        }
+        cent->shotLead = cg.time - cent->currentState.pos.trTime;
+        CG_CalcEntityLerpPositions(cent);
+        CG_Missile(cent);
+    }
+}
+
 void CG_AddPacketEntities(void) {
     int num;
     centity_t* cent;
@@ -1582,4 +1721,6 @@ void CG_AddPacketEntities(void) {
         cent = &cg_entities[cg.snap->entities[num].number];
         CG_AddCEntity(cent);
     }
+
+    CG_AddLocalShots();
 }

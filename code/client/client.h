@@ -334,7 +334,7 @@ extern cvar_t* cl_showTimeDelta;
 extern cvar_t* cl_smoothClock;
 extern cvar_t* cl_freezeDemo;
 
-void CL_DemoSeekApply(void);
+qboolean CL_DemoSeekApply(void);
 void CL_DemoGamestate(void);
 void CL_DemoSnapshotRead(void);
 int CL_DemoSuspend(void);
@@ -388,6 +388,7 @@ extern cvar_t* cl_inGameVideo;
 extern cvar_t* cl_lanForcePackets;
 extern cvar_t* cl_autoRecordDemo;
 extern cvar_t* cl_gametypeConfig;
+extern cvar_t* cl_mapConfig;
 extern cvar_t* cl_matchAlerts;
 
 void CL_Init(void);
@@ -453,6 +454,7 @@ typedef struct {
 void CL_InitInput(void);
 void CL_ShutdownInput(void);
 void CL_SendCmd(void);
+void CL_ResetMouseFilter(void);
 qboolean CL_GetPendingCmd(usercmd_t* ucmd);
 
 #define CL_CMD_MSEC 4

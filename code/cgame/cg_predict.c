@@ -89,12 +89,16 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
     vec3_t bmins, bmaxs;
     vec3_t origin, angles;
     centity_t* cent;
+    qboolean hitsPlayers = capsule || (mask & CONTENTS_BODY) ? qtrue : qfalse;
 
     for (i = 0; i < cg_numSolidEntities; i++) {
         cent = cg_solidEntities[i];
         ent = &cent->currentState;
 
         if (ent->number == skipNumber) {
+            continue;
+        }
+        if (!hitsPlayers && ent->solid != SOLID_BMODEL) {
             continue;
         }
 

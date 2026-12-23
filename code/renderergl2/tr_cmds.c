@@ -401,7 +401,7 @@ void RE_BeginFrame(stereoFrame_t stereoFrame) {
             R_SetColorMode(colcmd->rgba, stereoFrame, r_anaglyphMode->integer);
             colcmd->commandId = RC_COLORMASK;
         } else {
-            if (stereoFrame != STEREO_CENTER)
+            if (stereoFrame != STEREO_CENTER && qglesMajorVersion < 1)
                 ri.Error(ERR_FATAL, "RE_BeginFrame: Stereo is disabled, but stereoFrame was %i", stereoFrame);
 
             if (!(cmd = R_GetCommandBuffer(sizeof(*cmd))))

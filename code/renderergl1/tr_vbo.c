@@ -735,6 +735,8 @@ void R_BuildWorldVBO( msurface_t *surf, int surfCount )
 	VBO_Cleanup();
 
 	vbo_size = 0;
+	tess.numIndexes = 0;
+	tess.numVertexes = 0;
 
 	for ( i = 0, sf = surf; i < surfCount; i++, sf++ ) {
 		face = (srfSurfaceFace_t *) sf->data;
@@ -835,9 +837,6 @@ void R_BuildWorldVBO( msurface_t *surf, int surfCount )
 	}
 
 	qsort( surfList, numStaticSurfaces, sizeof( surfList[0] ), surfSortFunc );
-
-	tess.numIndexes = 0;
-	tess.numVertexes = 0;
 
 	Com_Memset( &backEnd.viewParms, 0, sizeof( backEnd.viewParms ) );
 	backEnd.currentEntity = &tr.worldEntity;

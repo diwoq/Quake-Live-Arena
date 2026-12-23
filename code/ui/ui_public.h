@@ -210,7 +210,9 @@ typedef enum {
     UIMENU_BAD_CD_KEY,
     UIMENU_TEAM,
     UIMENU_POSTGAME,
-    UIMENU_HOME
+    UIMENU_HOME,
+    UIMENU_SETTINGS_HUD,
+    UIMENU_BROWSER
 } uiMenuCommand_t;
 
 #define SORT_HOST 0

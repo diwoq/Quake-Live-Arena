@@ -767,10 +767,20 @@ void AAS_FreeRoutingCaches(void) {
         FreeMemory(aasworld.areacontentstravelflags);
     aasworld.areacontentstravelflags = NULL;
 }
+static ID_INLINE qboolean AAS_AreaInCluster(int areanum, int cluster) {
+    const int areacluster = aasworld.areasettings[areanum].cluster;
+    const aas_portal_t* portal;
+
+    if (areacluster > 0)
+        return areacluster == cluster;
+    portal = &aasworld.portals[-areacluster];
+    return portal->frontcluster == cluster || portal->backcluster == cluster;
+}
+
 void AAS_UpdateAreaRoutingCache(aas_routingcache_t* areacache) {
-    int i, nextareanum, cluster, badtravelflags, clusterareanum, linknum;
+    int i, nextareanum, badtravelflags, clusterareanum, linknum;
     int numreachabilityareas;
-    unsigned short int t, startareatraveltimes[128];
+    unsigned short int t;
     aas_routingupdate_t *updateliststart, *updatelistend, *curupdate, *nextupdate;
     aas_reachability_t* reach;
     aas_reversedreachability_t* revreach;
@@ -785,10 +795,9 @@ void AAS_UpdateAreaRoutingCache(aas_routingcache_t* areacache) {
     clusterareanum = AAS_ClusterAreaNum(areacache->cluster, areacache->areanum);
     if (clusterareanum >= numreachabilityareas)
         return;
-    Com_Memset(startareatraveltimes, 0, sizeof(startareatraveltimes));
     curupdate = &aasworld.areaupdate[clusterareanum];
     curupdate->areanum = areacache->areanum;
-    curupdate->areatraveltimes = startareatraveltimes;
+    curupdate->areatraveltimes = NULL;
     curupdate->tmptraveltime = areacache->starttraveltime;
     areacache->traveltimes[clusterareanum] = areacache->starttraveltime;
     curupdate->next = NULL;
@@ -814,15 +823,14 @@ void AAS_UpdateAreaRoutingCache(aas_routingcache_t* areacache) {
             if (AAS_AreaContentsTravelFlags_inline(reach->areanum) & badtravelflags)
                 continue;
             nextareanum = revlink->areanum;
-            cluster = aasworld.areasettings[nextareanum].cluster;
-            if (cluster > 0 && cluster != areacache->cluster)
+            if (!AAS_AreaInCluster(nextareanum, areacache->cluster))
                 continue;
             clusterareanum = AAS_ClusterAreaNum(areacache->cluster, nextareanum);
             if (clusterareanum >= numreachabilityareas)
                 continue;
-            t = curupdate->tmptraveltime +
-                curupdate->areatraveltimes[i] +
-                reach->traveltime;
+            t = curupdate->tmptraveltime + reach->traveltime;
+            if (curupdate->areatraveltimes)
+                t += curupdate->areatraveltimes[i];
             if (!areacache->traveltimes[clusterareanum] ||
                 areacache->traveltimes[clusterareanum] > t) {
                 areacache->traveltimes[clusterareanum] = t;

@@ -5160,6 +5160,7 @@ void _UI_SetActiveMenu(uiMenuCommand_t menu) {
                     UI_Home_ShowError(buf);
                 }
                 return;
+            case UIMENU_SETTINGS_HUD:
             case UIMENU_MAIN_OPTIONS: {
                 uiClientState_t cs;
                 qboolean inMatch;
@@ -5178,12 +5179,20 @@ void _UI_SetActiveMenu(uiMenuCommand_t menu) {
                     UI_ParseMenu("ui/ioql/settings_ingame.menu");
                 }
                 Menus_ActivateByName(inMatch ? "settings_ingame" : "settings");
+                if (menu == UIMENU_SETTINGS_HUD) {
+                    UI_Settings_OpenHud();
+                }
                 return;
             }
             case UIMENU_HOME:
                 trap_Key_SetCatcher(KEYCATCH_UI);
                 Menus_CloseAll();
                 Menus_ActivateByName("main");
+                return;
+            case UIMENU_BROWSER:
+                trap_Key_SetCatcher(KEYCATCH_UI);
+                Menus_CloseAll();
+                Menus_ActivateByName("browser");
                 return;
             case UIMENU_TEAM:
                 trap_Key_SetCatcher(KEYCATCH_UI);

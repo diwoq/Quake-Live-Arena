@@ -68,6 +68,7 @@ cvar_t* cl_timedemo;
 cvar_t* cl_timedemoLog;
 cvar_t* cl_autoRecordDemo;
 cvar_t* cl_gametypeConfig;
+cvar_t* cl_mapConfig;
 cvar_t* cl_matchAlerts;
 cvar_t* cl_videoFrameRate;
 cvar_t* cl_videoCrf;
@@ -1321,11 +1322,12 @@ static void CL_DemoSeek(int pos) {
 	}
 }
 
-void CL_DemoSeekApply(void) {
+qboolean CL_DemoSeekApply(void) {
 	int target, ahead;
+	qboolean more = qfalse;
 
 	if (!clc.demoplaying || clc.state != CA_ACTIVE || cl_timedemo->integer) {
-		return;
+		return qfalse;
 	}
 	if (demoSeekTarget < 0 && demoPauses && !cl_freezeDemo->integer
 		&& Cvar_VariableIntegerValue("cg_demoSkipPauses")) {
@@ -1359,9 +1361,11 @@ void CL_DemoSeekApply(void) {
 			cl.serverTimeDelta += ahead;
 			cl.serverTime += ahead;
 			cl.oldServerTime = cl.serverTime;
+			more = !last;
 		}
 	}
 	Cvar_Set("cl_demoPos", va("%d", CL_DemoPos()));
+	return more;
 }
 
 static float CL_SeekSeconds(float fallback) {
@@ -1627,6 +1631,7 @@ void CL_MapLoading(void) {
 void CL_ClearState(void) {
 
     Com_Memset(&cl, 0, sizeof(cl));
+    CL_ResetMouseFilter();
 }
 
 static void CL_OldGame(void) {
@@ -4870,6 +4875,13 @@ static void CL_Web_HideBrowser_f(void) {
     VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_NONE);
 }
 
+static void CL_Web_ShowBrowser_f(void) {
+    if (!uivm) {
+        return;
+    }
+    VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_BROWSER);
+}
+
 static void CL_OpenHudFolder_f(void) {
     char* path = FS_BuildOSPath(Cvar_VariableString("fs_homepath"), FS_GetCurrentGameDir(), "ui/");
 #ifdef _WIN32
@@ -5091,6 +5103,7 @@ void CL_Init(void) {
     cl_timedemoLog = Cvar_Get("cl_timedemoLog", "", CVAR_ARCHIVE);
     cl_autoRecordDemo = Cvar_Get("cl_autoRecordDemo", "0", CVAR_ARCHIVE);
     cl_gametypeConfig = Cvar_Get("cl_gametypeConfig", "0", CVAR_ARCHIVE);
+    cl_mapConfig = Cvar_Get("cl_mapConfig", "0", CVAR_ARCHIVE);
     cl_matchAlerts = Cvar_Get("cl_matchAlerts", "7", CVAR_ARCHIVE);
     cl_videoFrameRate = Cvar_Get("cl_videoFrameRate", "60", CVAR_ARCHIVE);
     cl_videoCrf = Cvar_Get("cl_videoCrf", "16", CVAR_ARCHIVE);
@@ -5294,6 +5307,7 @@ void CL_Init(void) {
     Cmd_AddCommand("model", CL_SetModel_f);
     Cmd_AddCommand("web_changeHash", CL_Web_ChangeHash_f);
     Cmd_AddCommand("web_hideBrowser", CL_Web_HideBrowser_f);
+    Cmd_AddCommand("web_showBrowser", CL_Web_ShowBrowser_f);
     Cmd_AddCommand("openhudfolder", CL_OpenHudFolder_f);
     Cmd_AddCommand("postprocess_restart", CL_PostProcessRestart_f);
 

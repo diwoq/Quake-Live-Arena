@@ -374,6 +374,65 @@ static void CL_ExecGametypeConfig(void) {
     Cbuf_AddText(va("exec %s\n", name));
 }
 
+static qboolean CL_IsCvarLine(void) {
+    static const char* const setters[] = {"set", "seta", "setu", "sets", "reset"};
+    int i;
+
+    for (i = 0; i < (int)ARRAY_LEN(setters); i++) {
+        if (!Q_stricmp(Cmd_Argv(0), setters[i])) {
+            return qtrue;
+        }
+    }
+    return Cmd_Argc() > 1 && !Cmd_Exists(Cmd_Argv(0)) && Cvar_Flags(Cmd_Argv(0)) != CVAR_NONEXISTENT;
+}
+
+static void CL_ExecMapConfig(void) {
+    union {
+        char* c;
+        void* v;
+    } f;
+    char map[MAX_QPATH], name[MAX_QPATH], line[MAX_STRING_CHARS];
+    const char* p;
+    int len, quotes;
+
+    if (!cl_mapConfig->integer) {
+        return;
+    }
+    Q_strncpyz(map, Info_ValueForKey(cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO], "mapname"), sizeof(map));
+    if (!map[0] || strlen(map) > 40 || strpbrk(map, "/\\:\";") || strstr(map, "..")) {
+        return;
+    }
+    Com_sprintf(name, sizeof(name), "mapConfig-%s.cfg", map);
+    if (FS_ReadScriptFile(name, &f.v) <= 0) {
+        Q_strncpyz(name, "mapConfig-default.cfg", sizeof(name));
+        if (FS_ReadScriptFile(name, &f.v) <= 0) {
+            return;
+        }
+    }
+    Com_Printf("execing %s\n", name);
+    for (p = f.c; *p; p += len + (p[len] != '\0')) {
+        quotes = 0;
+        for (len = 0; p[len] && p[len] != '\n' && p[len] != '\r' && (p[len] != ';' || (quotes & 1)); len++) {
+            quotes += p[len] == '"';
+        }
+        if (len >= (int)sizeof(line)) {
+            continue;
+        }
+        Com_Memcpy(line, p, len);
+        line[len] = '\0';
+        Cmd_TokenizeString(line);
+        if (!Cmd_Argc()) {
+            continue;
+        }
+        if (CL_IsCvarLine()) {
+            Cmd_ExecuteString(line);
+        } else {
+            Cbuf_AddText(va("%s\n", line));
+        }
+    }
+    FS_FreeFile(f.v);
+}
+
 void CL_ParseGamestate(msg_t* msg) {
     int i;
     entityState_t* es;
@@ -505,6 +564,7 @@ void CL_ParseGamestate(msg_t* msg) {
 
     CL_WarmPlayersChanged();
 
+    CL_ExecMapConfig();
     if (!msg->q3a) {
         CL_ExecGametypeConfig();
     }

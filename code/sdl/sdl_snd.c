@@ -240,8 +240,8 @@ qboolean SNDDMA_Init(void) {
     if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(sdlPlaybackStream), &device, &tmp))
         Com_Printf("  Device:   %s, %d Hz, %d channels, %d samples\n", SDL_GetAudioFormatName(device.format), device.freq, device.channels, tmp);
 
-    tmp = s_sdlMixSamps->value;
-    if (!tmp)
+    tmp = s_sdlMixSamps->integer;
+    if (tmp < samples * spec.channels || tmp > 0x100000)
         tmp = 0x10000 / (SDL_AUDIO_BITSIZE(spec.format) / 8);
 
     tmp -= tmp % spec.channels;

@@ -260,13 +260,11 @@ qboolean R_LoadIQM(model_t* mod, void* buffer, int filesize, const char* mod_nam
                 return qfalse;
             }
 
-            n = header->num_vertexes * vertexarray->size;
-
             switch (vertexarray->format) {
                 case IQM_BYTE:
                 case IQM_UBYTE:
                     if (IQM_CheckRange(header, vertexarray->offset,
-                                       n, sizeof(byte))) {
+                                       header->num_vertexes, vertexarray->size * sizeof(byte))) {
                         return qfalse;
                     }
                     break;
@@ -274,9 +272,10 @@ qboolean R_LoadIQM(model_t* mod, void* buffer, int filesize, const char* mod_nam
                 case IQM_UINT:
                 case IQM_FLOAT:
                     if (IQM_CheckRange(header, vertexarray->offset,
-                                       n, sizeof(float))) {
+                                       header->num_vertexes, vertexarray->size * sizeof(float))) {
                         return qfalse;
                     }
+                    n = header->num_vertexes * vertexarray->size;
                     intPtr = (int*)((byte*)header + vertexarray->offset);
                     for (j = 0; j < n; j++, intPtr++) {
                         LL(*intPtr);

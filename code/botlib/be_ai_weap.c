@@ -105,7 +105,7 @@ static bot_weaponstate_t* botweaponstates[MAX_CLIENTS + 1];
 static weaponconfig_t* weaponconfig;
 
 int BotValidWeaponNumber(int weaponnum) {
-    if (weaponnum <= 0 || weaponnum > weaponconfig->numweapons) {
+    if (weaponnum <= 0 || weaponnum >= weaponconfig->numweapons) {
         botimport.Print(PRT_ERROR, "weapon number (%d) out of range\n", weaponnum);
         return qfalse;
     }

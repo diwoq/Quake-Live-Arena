@@ -462,6 +462,12 @@ static void GLimp_PlaceWindow(qboolean center) {
     }
 }
 
+#ifdef __APPLE__
+#define GLIMP_RETINA_MODES true
+#else
+#define GLIMP_RETINA_MODES false
+#endif
+
 static qboolean GLimp_ApplyFullscreen(int fullscreen) {
     if (fullscreen == 1) {
         SDL_DisplayMode mode;
@@ -471,7 +477,8 @@ static qboolean GLimp_ApplyFullscreen(int fullscreen) {
             display = SDL_GetPrimaryDisplay();
 
         if (!SDL_GetClosestFullscreenDisplayMode(display, glConfig.vidWidth, glConfig.vidHeight,
-                                                 (float)ri.Cvar_VariableIntegerValue("r_displayRefresh"), false, &mode)) {
+                                                 (float)ri.Cvar_VariableIntegerValue("r_displayRefresh"), GLIMP_RETINA_MODES,
+                                                 &mode)) {
             ri.Printf(PRINT_DEVELOPER, "SDL_GetClosestFullscreenDisplayMode failed: %s\n", SDL_GetError());
             return qfalse;
         }
@@ -1077,6 +1084,7 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, int fullscreen, qboolean n
     if (!SDL_WasInit(SDL_INIT_VIDEO)) {
         const char* driverName;
 
+        SDL_SetHint(SDL_HINT_MAC_PRESS_AND_HOLD, "0");
         if (!SDL_Init(SDL_INIT_VIDEO)) {
             ri.Printf(PRINT_ALL, "SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());
             return qfalse;
@@ -1100,6 +1108,11 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, int fullscreen, qboolean n
 #endif
 
     err = GLimp_SetMode(mode, fullscreen, noborder, gl3Core);
+    if (err == RSERR_INVALID_MODE && r_stereoEnabled->integer) {
+        ri.Printf(PRINT_ALL, "...WARNING: no stereo window available, setting r_stereoEnabled to 0\n");
+        ri.Cvar_Set("r_stereoEnabled", "0");
+        err = GLimp_SetMode(mode, fullscreen, noborder, gl3Core);
+    }
 
     switch (err) {
         case RSERR_INVALID_FULLSCREEN:

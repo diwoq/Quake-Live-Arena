@@ -310,6 +310,18 @@ void RB_BeginDrawingView(void) {
     }
 }
 
+static qboolean RB_SpritesMerge(const shader_t* shader, int entityNum, int oldEntityNum) {
+    const refEntity_t *a, *b;
+
+    if (shader->remappedShader)
+        shader = shader->remappedShader;
+    if (!shader->spriteMergable || entityNum == REFENTITYNUM_WORLD || oldEntityNum == REFENTITYNUM_WORLD || oldEntityNum < 0)
+        return qfalse;
+    a = &backEnd.refdef.entities[entityNum].e;
+    b = &backEnd.refdef.entities[oldEntityNum].e;
+    return a->reType == RT_SPRITE && b->reType == RT_SPRITE && a->shaderTime == b->shaderTime && a->renderfx == b->renderfx;
+}
+
 void RB_RenderDrawSurfList(drawSurf_t* drawSurfs, int numDrawSurfs) {
     shader_t *shader = NULL, *oldShader;
     int fogNum, oldFogNum;
@@ -353,7 +365,7 @@ void RB_RenderDrawSurfList(drawSurf_t* drawSurfs, int numDrawSurfs) {
         R_DecomposeSort(drawSurf->sort, &entityNum, &shader, &fogNum, &dlighted, &pshadowed);
         cubemapIndex = drawSurf->cubemapIndex;
 
-        if (shader != NULL && (shader != oldShader || fogNum != oldFogNum || dlighted != oldDlighted || pshadowed != oldPshadowed || cubemapIndex != oldCubemapIndex || (entityNum != oldEntityNum && !shader->entityMergable))) {
+        if (shader != NULL && (shader != oldShader || fogNum != oldFogNum || dlighted != oldDlighted || pshadowed != oldPshadowed || cubemapIndex != oldCubemapIndex || (entityNum != oldEntityNum && !shader->entityMergable && !RB_SpritesMerge(shader, entityNum, oldEntityNum)))) {
             if (oldShader != NULL) {
                 RB_EndSurface();
             }
@@ -607,10 +619,21 @@ const void* RB_SetColor(const void* data) {
     return (const void*)(cmd + 1);
 }
 
+static void RB_Begin2DSurface(shader_t* shader) {
+    if (tess.numIndexes) {
+        if (shader == tess.shader) {
+            return;
+        }
+        RB_EndSurface();
+    }
+
+    backEnd.currentEntity = &backEnd.entity2D;
+    RB_BeginSurface(shader, 0, 0);
+}
+
 static const void* RB_DrawTriangles2D(const void* data) {
     const drawTris2DCommand_t* cmd;
     const polyVert_t* v;
-    shader_t* shader;
     int i, k, n;
 
     cmd = (const drawTris2DCommand_t*)data;
@@ -621,14 +644,7 @@ static const void* RB_DrawTriangles2D(const void* data) {
 
     RB_SetGL2D();
 
-    shader = cmd->shader;
-    if (shader != tess.shader) {
-        if (tess.numIndexes) {
-            RB_EndSurface();
-        }
-        backEnd.currentEntity = &backEnd.entity2D;
-        RB_BeginSurface(shader, 0, 0);
-    }
+    RB_Begin2DSurface(cmd->shader);
 
     for (i = 0; i + 3 <= cmd->numVerts; i += 3) {
         RB_CHECKOVERFLOW(3, 3);
@@ -654,7 +670,6 @@ static const void* RB_DrawTriangles2D(const void* data) {
 
 const void* RB_StretchPic(const void* data) {
     const stretchPicCommand_t* cmd;
-    shader_t* shader;
     int numVerts, numIndexes;
 
     cmd = (const stretchPicCommand_t*)data;
@@ -664,14 +679,7 @@ const void* RB_StretchPic(const void* data) {
 
     RB_SetGL2D();
 
-    shader = cmd->shader;
-    if (shader != tess.shader) {
-        if (tess.numIndexes) {
-            RB_EndSurface();
-        }
-        backEnd.currentEntity = &backEnd.entity2D;
-        RB_BeginSurface(shader, 0, 0);
-    }
+    RB_Begin2DSurface(cmd->shader);
 
     RB_CHECKOVERFLOW(4, 6);
     numVerts = tess.numVertexes;
@@ -1262,12 +1270,12 @@ const void* RB_PostProcess(const void* data) {
 
             RB_ToneMap(srcFbo, srcBox, tr.screenScratchFbo, srcBox, autoExposure);
             FBO_FastBlit(tr.screenScratchFbo, srcBox, srcFbo, srcBox, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        } else if (r_hdr->integer && r_cameraExposure->value != 0.0f) {
+        } else if (r_hdr->integer && r_cameraExposure->value != 1.0f) {
             vec4_t color;
 
             color[0] =
                 color[1] =
-                    color[2] = pow(2, r_cameraExposure->value);
+                    color[2] = pow(2, r_cameraExposure->value - 1.0f);
             color[3] = 1.0f;
 
             FBO_BlitFromTexture(tr.whiteImage, NULL, NULL, srcFbo, srcBox, NULL, color, GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO);

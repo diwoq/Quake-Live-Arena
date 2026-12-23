@@ -3358,7 +3358,7 @@ static qboolean CG_DrawScoreboard(void) {
 		for (i = 2; i < (int)ARRAY_LEN(cg_endScoreboards); i++) {
 			Menus_CloseByName(cg_endScoreboards[i]);
 		}
-		if (!cg.showJoinMenu) {
+		if (!cg.showJoinMenu && !CG_HudEdit_Active()) {
 			trap_Key_SetCatcher(trap_Key_GetCatcher() & ~KEYCATCH_CGAME);
 		}
 	}
@@ -4926,12 +4926,6 @@ void CG_DrawActive(stereoFrame_t stereoView) {
 		(cg.snap->ps.pm_flags & PMF_HOOKED)) {
 		CG_DrawTourneyScoreboard();
 		return;
-	}
-
-	if (((cg.predictedPlayerState.pm_type == PM_DEAD ||
-	      cg.predictedPlayerState.pm_type == PM_FREEZE) && cg_zoomOutOnDeath.integer) ||
-	    cg.predictedPlayerState.pm_type == PM_INTERMISSION) {
-		cg.zoomed = qfalse;
 	}
 
 	CG_TileClear();

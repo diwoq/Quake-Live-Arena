@@ -342,7 +342,9 @@ static void ST_ApplyCrosshairPreset(int index) {
 
 static void ST_Set(int i, const char* value) {
     trap_Cvar_Set(stCvars[i].cvar, value);
-    Q_strncpyz(st.values[i], value, sizeof(st.values[i]));
+    if (value != st.values[i]) {
+        Q_strncpyz(st.values[i], value, sizeof(st.values[i]));
+    }
     if (stCvars[i].cvar && !Q_stricmp(stCvars[i].cvar, "cg_crosshairpreset")) {
         ST_ApplyCrosshairPreset(atoi(value));
     }
@@ -2929,6 +2931,15 @@ static qboolean ST_EditKey(int key) {
         default:
             return qfalse;
     }
+}
+
+void UI_Settings_OpenHud(void) {
+    if (!st.loaded) {
+        st.previewYaw[0] = 150;
+        st.previewYaw[1] = 210;
+        st.loaded = qtrue;
+    }
+    st.tab = ST_TAB_HUD;
 }
 
 void UI_Settings_Open(void) {

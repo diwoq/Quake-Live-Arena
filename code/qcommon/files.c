@@ -1212,6 +1212,9 @@ static qboolean FS_IsLocalConfig(const char* filename) {
 	    !strcmp(filename, "repconfig.cfg")) {
 		return qtrue;
 	}
+	if (!Q_stricmpn(filename, "mapConfig-", 10)) {
+		return qtrue;
+	}
 	for (i = 0; i < (int)ARRAY_LEN(modes); i++) {
 		if (!Q_stricmp(filename, modes[i])) {
 			return qtrue;
@@ -2420,7 +2423,7 @@ char** FS_ListFilteredFiles(const char* path, const char* extension, char* filte
 	}
 
 	pathLength = strlen(path);
-	if (path[pathLength - 1] == '\\' || path[pathLength - 1] == '/') {
+	if (pathLength && (path[pathLength - 1] == '\\' || path[pathLength - 1] == '/')) {
 		pathLength--;
 	}
 	extensionLength = strlen(extension);

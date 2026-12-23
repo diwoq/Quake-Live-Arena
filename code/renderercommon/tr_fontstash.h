@@ -116,6 +116,8 @@ void fonsSetEmoji(const char *const *names, int count);
 
 float fonsDrawText(FONScontext *s, float x, float y, const char *string, const char *end, int flags, float *maxX);
 
+const char *R_Font_VisualOrder(const char *str, const char **end, int colorCodes, int (*colorCode)(const char *, const char *));
+
 float fonsTextBounds(FONScontext *s, float x, float y, const char *string, const char *end, float *bounds);
 void fonsLineBounds(FONScontext *s, float y, float *miny, float *maxy);
 void fonsVertMetrics(FONScontext *s, float *ascender, float *descender, float *lineh);

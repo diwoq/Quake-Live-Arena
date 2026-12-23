@@ -269,6 +269,10 @@ static qboolean BufferedFileSkip(struct BufferedFile* BF, unsigned Offset) {
     return (qtrue);
 }
 
+static qboolean BufferedFileSkipChunk(struct BufferedFile* BF, uint32_t Length) {
+    return BufferedFileSkip(BF, Length) && BufferedFileSkip(BF, PNG_ChunkCRC_Size);
+}
+
 static qboolean FindChunk(struct BufferedFile* BF, uint32_t ChunkType) {
     struct PNG_ChunkHeader* CH;
 
@@ -296,10 +300,8 @@ static qboolean FindChunk(struct BufferedFile* BF, uint32_t ChunkType) {
             break;
         } else {
 
-            if (Length) {
-                if (!BufferedFileSkip(BF, Length + PNG_ChunkCRC_Size)) {
-                    return (qfalse);
-                }
+            if (!BufferedFileSkipChunk(BF, Length)) {
+                return (qfalse);
             }
         }
     }
@@ -415,16 +417,14 @@ static uint32_t DecompressIDATs(struct BufferedFile* BF, uint8_t** Buffer, uint3
 
         BytesToRewind += PNG_ChunkHeader_Size;
 
-        if (Length) {
-            if (!BufferedFileSkip(BF, Length + PNG_ChunkCRC_Size)) {
-                BufferedFileRewind(BF, BytesToRewind);
+        if (!BufferedFileSkipChunk(BF, Length)) {
+            BufferedFileRewind(BF, BytesToRewind);
 
-                return (-1);
-            }
-
-            BytesToRewind += Length + PNG_ChunkCRC_Size;
-            CompressedDataLength += Length;
+            return (-1);
         }
+
+        BytesToRewind += Length + PNG_ChunkCRC_Size;
+        CompressedDataLength += Length;
     }
 
     BufferedFileRewind(BF, BytesToRewind);
@@ -464,14 +464,14 @@ static uint32_t DecompressIDATs(struct BufferedFile* BF, uint8_t** Buffer, uint3
                 return (-1);
             }
 
-            if (!BufferedFileSkip(BF, PNG_ChunkCRC_Size)) {
-                PNG_Free(CompressedData);
-
-                return (-1);
-            }
-
             memcpy(CompressedDataPtr, OrigCompressedData, Length);
             CompressedDataPtr += Length;
+        }
+
+        if (!BufferedFileSkip(BF, PNG_ChunkCRC_Size)) {
+            PNG_Free(CompressedData);
+
+            return (-1);
         }
     }
 

@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 #include "../renderercommon/tr_fontstash.h"
+#include "../renderercommon/tr_font_fallbacks.h"
 #include "../renderercommon/tr_stbtt.h"
 
 vec4_t g_fontColor2D = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -39,61 +40,6 @@ static int fontAtlasHeight;
 static int fontIndexToId[MAX_FONT_INDICES];
 static char fontIndexPath[MAX_FONT_INDICES][MAX_QPATH];
 static int numFontIndices;
-static const char *fallbackFontPaths[] = {
-	"fonts/notosans-regular.ttf",
-	"fonts/notosans-latinext.ttf",
-	"fonts/notosanssymbols-regular.ttf",
-	"fonts/notosanssymbols2-regular.ttf",
-	"fonts/notosansmath-regular.ttf",
-	"fonts/notosanshebrew-regular.ttf",
-	"fonts/notosanssyriac-regular.ttf",
-	"fonts/notosansmongolian-regular.ttf",
-	"fonts/notosanstaiviet-regular.ttf",
-	"fonts/notosanstaitham-regular.ttf",
-	"fonts/notosansnewtailue-regular.ttf",
-	"fonts/notosanslimbu-regular.ttf",
-	"fonts/notosansmeeteimayek-regular.ttf",
-	"fonts/notosansvai-regular.ttf",
-	"fonts/notosansbatak-regular.ttf",
-	"fonts/notosansegyptianhieroglyphs-regular.ttf",
-	"fonts/notosanscanadianaboriginal-regular.ttf",
-	"fonts/notosanscherokee-regular.ttf",
-	"fonts/notosansrunic-regular.ttf",
-	"fonts/notosanstifinagh-regular.ttf",
-	"fonts/notosansarmenian-regular.ttf",
-	"fonts/notosansgeorgian-regular.ttf",
-	"fonts/notosanscoptic-regular.ttf",
-	"fonts/notosansglagolitic-regular.ttf",
-	"fonts/notosansthaana-regular.ttf",
-	"fonts/notosansnko-regular.ttf",
-	"fonts/notosansadlam-regular.ttf",
-	"fonts/notosansolchiki-regular.ttf",
-	"fonts/notosansosage-regular.ttf",
-	"fonts/notosanslisu-regular.ttf",
-	"fonts/notosansjavanese-regular.ttf",
-	"fonts/notosansbalinese-regular.ttf",
-	"fonts/notosanssundanese-regular.ttf",
-	"fonts/notosansbuginese-regular.ttf",
-	"fonts/notosanstagalog-regular.ttf",
-	"fonts/notosansbamum-regular.ttf",
-	"fonts/notosansthai-regular.ttf",
-	"fonts/notosansdevanagari-regular.ttf",
-	"fonts/notosansbengali-regular.ttf",
-	"fonts/notosanstamil-regular.ttf",
-	"fonts/notosanstelugu-regular.ttf",
-	"fonts/notosanskannada-regular.ttf",
-	"fonts/notosansmalayalam-regular.ttf",
-	"fonts/notosansgujarati-regular.ttf",
-	"fonts/notosansgurmukhi-regular.ttf",
-	"fonts/notosansoriya-regular.ttf",
-	"fonts/notosanssinhala-regular.ttf",
-	"fonts/notosanslao-regular.ttf",
-	"fonts/notosanskhmer-regular.ttf",
-	"fonts/notosansmyanmar-regular.ttf",
-	"fonts/notosansethiopic-regular.ttf",
-	"fonts/notoemoji-regular.ttf",
-	"fonts/droidsansfallbackfull.ttf",
-};
 static int fallbackFontIds[ARRAY_LEN( fallbackFontPaths )];
 
 static void R_Font_AddFallbacks( int id ) {
@@ -513,6 +459,9 @@ void R_InitFonts( void ) {
 
 	for ( i = 0; i < (int)ARRAY_LEN( fallbackFontPaths ); i++ ) {
 		fallbackFontIds[i] = R_Font_LoadTTF( fallbackFontPaths[i], fallbackFontPaths[i] );
+		if ( !strcmp( fallbackFontPaths[i], ARABIC_FALLBACK_FONT ) ) {
+			fonsSetFontEmSize( fontContext, fallbackFontIds[i] );
+		}
 	}
 
 	fontIndexToId[0] = normal != FONS_INVALID ? normal : 0;

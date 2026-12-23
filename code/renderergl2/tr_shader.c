@@ -2369,6 +2369,39 @@ static void InitShader(const char* name, int lightmapIndex) {
     InitShaderEx(name, lightmapIndex, lightmapIndex);
 }
 
+static qboolean ColorIgnoresEntity(colorGen_t rgbGen, alphaGen_t alphaGen) {
+    return (rgbGen == CGEN_IDENTITY || rgbGen == CGEN_IDENTITY_LIGHTING || rgbGen == CGEN_EXACT_VERTEX || rgbGen == CGEN_VERTEX) &&
+           (alphaGen == AGEN_SKIP || alphaGen == AGEN_IDENTITY || alphaGen == AGEN_VERTEX);
+}
+
+static qboolean SpritesCanMerge(void) {
+    int i, n, m;
+
+    for (i = 0; i < shader.numDeforms; i++) {
+        if (shader.deforms[i].deformation != DEFORM_WAVE)
+            return qfalse;
+    }
+    for (i = 0; i < shader.numUnfoggedPasses; i++) {
+        if (!stages[i].active)
+            continue;
+        if (!ColorIgnoresEntity(stages[i].rgbGen, stages[i].alphaGen))
+            return qfalse;
+        for (n = 0; n < NUM_TEXTURE_BUNDLES; n++) {
+            const textureBundle_t* b = &stages[i].bundle[n];
+
+            if (!b->image[0])
+                continue;
+            if (b->tcGen != TCGEN_TEXTURE)
+                return qfalse;
+            for (m = 0; m < b->numTexMods; m++) {
+                if (b->texMods[m].type == TMOD_ENTITY_TRANSLATE)
+                    return qfalse;
+            }
+        }
+    }
+    return qtrue;
+}
+
 static shader_t* FinishShader(void) {
     int stage;
     qboolean hasLightmapStage;
@@ -2485,6 +2518,8 @@ static shader_t* FinishShader(void) {
 
     if (stage == 0 && !shader.isSky)
         shader.sort = SS_FOG;
+
+    shader.spriteMergable = SpritesCanMerge();
 
     ComputeStageIteratorFunc();
 

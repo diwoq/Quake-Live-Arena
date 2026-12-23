@@ -420,6 +420,7 @@ typedef struct shader_s {
     int contentFlags;
 
     qboolean entityMergable;
+    qboolean spriteMergable;
 
     qboolean isSky;
     skyParms_t sky;

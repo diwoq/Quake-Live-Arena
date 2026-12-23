@@ -726,6 +726,7 @@ static qboolean CG_ChatLineShowing(const chatLine_t* line) {
 }
 
 #define CHAT_TEXT_SHRINK 0.9f
+#define CHAT_LINE_HEIGHT (13.0f * ch_chatScale.value)
 
 static float CG_DrawChatLine(float x, float y, float scale, float* color, const chatLine_t* line, int style) {
     const clientInfo_t* ci;
@@ -763,6 +764,14 @@ static float CG_DrawChatLine(float x, float y, float scale, float* color, const 
             x += fw + 3.0f;
         }
         trap_R_SetColor(NULL);
+    }
+    if (ch_chatScale.value > 1.0f) {
+        float room = MAX(640.0f, 480.0f * cgs.glconfig.vidWidth / cgs.glconfig.vidHeight) - x;
+        float width = CG_DrawTextWidth(line->text, scale, 256, 1);
+
+        if (width > room && room > 0.0f) {
+            scale *= room / width;
+        }
     }
     CG_DrawText(x, y, 1, scale, color, line->text, 0, 256, style);
     return x;
@@ -823,7 +832,7 @@ static void CG_DrawCpmaChat(float x, float bottom, float scale) {
             continue;
         }
         color[3] = CG_CpmaFade(line->fadeTime, CHAT_FADEIN, CG_ChatLineHold(line), CHAT_FADEOUT);
-        CG_DrawChatLine(x, bottom + 13.0f * (slide - row), scale, color, line, 3);
+        CG_DrawChatLine(x, bottom + CHAT_LINE_HEIGHT * (slide - row), scale, color, line, 3);
         row++;
     }
     CG_SetWidescreen(WIDESCREEN_STRETCH);
@@ -870,7 +879,7 @@ static void CG_DrawChatHistory(float x, float bottom, float scale, int lines, fl
             continue;
         }
         color[3] = alpha;
-        CG_DrawChatLine(x, bottom + 13.0f * (slide - n), scale, color, line, n ? style : 3);
+        CG_DrawChatLine(x, bottom + CHAT_LINE_HEIGHT * (slide - n), scale, color, line, n ? style : 3);
     }
     CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
@@ -888,7 +897,7 @@ void CG_DrawChat(float x, float y, float w, float h, float scale) {
     } else if (scale > 0.22f) {
         scale = 0.22f;
     }
-    scale *= CHAT_TEXT_SHRINK;
+    scale *= CHAT_TEXT_SHRINK * ch_chatScale.value;
 
     if (cg.currentChatLine.startTime != 0 && cg.time > cg.currentChatLine.endTime) {
         cg.chatIndex = (cg.chatIndex + 1) % MAX_CHAT_LINES;
@@ -928,7 +937,7 @@ void CG_DrawChat(float x, float y, float w, float h, float scale) {
         i = cg.chatIndex;
         style = (lines > 10) ? 0 : 3;
         do {
-            bottom -= 13.0f;
+            bottom -= CHAT_LINE_HEIGHT;
             CG_SetWidescreen(WIDESCREEN_LEFT);
             CG_DrawChatLine(x, bottom, scale, colorWhite, &cg.chatLines[i], style);
             CG_SetWidescreen(WIDESCREEN_STRETCH);

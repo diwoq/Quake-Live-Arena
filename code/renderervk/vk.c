@@ -766,6 +766,11 @@ static void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice devi
 	desc.pQueueFamilyIndices = NULL;
 	desc.preTransform = surface_caps.currentTransform;
 	desc.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+#ifdef __APPLE__
+	if ( present_mode == VK_PRESENT_MODE_IMMEDIATE_KHR && ( surface_caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR ) ) {
+		desc.compositeAlpha = VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
+	}
+#endif
 	desc.presentMode = present_mode;
 	desc.clipped = VK_TRUE;
 	desc.oldSwapchain = VK_NULL_HANDLE;
@@ -2153,11 +2158,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 #endif
 		qvkGetPhysicalDeviceFeatures( physical_device, &device_features );
 
-		if ( device_features.fillModeNonSolid == VK_FALSE ) {
-			ri.Printf( PRINT_ERROR, "...fillModeNonSolid feature is not supported\n" );
-			return qfalse;
-		}
-
 		queue_desc.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
 		queue_desc.pNext = NULL;
 		queue_desc.flags = 0;
@@ -2166,7 +2166,12 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		queue_desc.pQueuePriorities = &priority;
 
 		Com_Memset( &features, 0, sizeof( features ) );
-		features.fillModeNonSolid = VK_TRUE;
+		vk.fillModeNonSolid = device_features.fillModeNonSolid ? qtrue : qfalse;
+		if ( vk.fillModeNonSolid ) {
+			features.fillModeNonSolid = VK_TRUE;
+		} else {
+			ri.Printf( PRINT_ALL, "...fillModeNonSolid is not supported, r_showtris disabled\n" );
+		}
 
 #ifdef _DEBUG
 		if ( device_features.shaderInt64 ) {
@@ -6894,7 +6899,9 @@ VkPipeline create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPassI
 	rasterization_state.flags = 0;
 	rasterization_state.depthClampEnable = VK_FALSE;
 	rasterization_state.rasterizerDiscardEnable = VK_FALSE;
-	if ( def->shader_type == TYPE_DOT ) {
+	if ( !vk.fillModeNonSolid ) {
+		rasterization_state.polygonMode = VK_POLYGON_MODE_FILL;
+	} else if ( def->shader_type == TYPE_DOT ) {
 		rasterization_state.polygonMode = VK_POLYGON_MODE_POINT;
 	} else {
 		rasterization_state.polygonMode = (state_bits & GLS_POLYMODE_LINE) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;

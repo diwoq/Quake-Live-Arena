@@ -120,7 +120,7 @@ void R_LoadBMP(const char* name, byte** pic, int* width, int* height) {
 
     buf_p = buffer.b + bmpHeader.bitmapDataOffset;
 
-    if (bmpHeader.id[0] != 'B' && bmpHeader.id[1] != 'M') {
+    if (bmpHeader.id[0] != 'B' || bmpHeader.id[1] != 'M') {
         ri.Error(ERR_DROP, "LoadBMP: only Windows-style BMP files supported (%s)", name);
     }
     if (bmpHeader.fileSize != length) {
@@ -182,8 +182,8 @@ void R_LoadBMP(const char* name, byte** pic, int* width, int* height) {
                     *pixbuf++ = 0xff;
                     break;
                 case 16:
-                    shortPixel = *(unsigned short*)pixbuf;
-                    pixbuf += 2;
+                    shortPixel = LittleShort(*(unsigned short*)buf_p);
+                    buf_p += 2;
                     *pixbuf++ = (shortPixel & (31 << 10)) >> 7;
                     *pixbuf++ = (shortPixel & (31 << 5)) >> 2;
                     *pixbuf++ = (shortPixel & (31)) << 3;

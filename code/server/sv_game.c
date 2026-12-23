@@ -1084,7 +1084,7 @@ static void SV_PopulateGameImports(void) {
 }
 
 static void SV_UnloadGameLibrary(void) {
-    Sys_UnloadLibrary(sv_gameLibHandle);
+    VM_UnloadDll(sv_gameLibHandle, com_errorEntered);
     sv_gameLibHandle = NULL;
     memset(sv_vmMainTable, 0, sizeof(sv_vmMainTable));
 }

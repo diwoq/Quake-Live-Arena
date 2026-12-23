@@ -194,6 +194,53 @@ void CON_Init(void) {
     CON_Show();
 }
 
+static char* CON_PipeInput(void) {
+    static char text[4096];
+    static char pending[sizeof(text) - 1];
+    static int pendingLen;
+
+    for (;;) {
+        char* end = memchr(pending, '\n', pendingLen);
+        int len, used;
+
+        if (end) {
+            len = end - pending;
+            used = len + 1;
+        } else if (pendingLen == sizeof(pending) || (!stdin_active && pendingLen)) {
+            len = used = pendingLen;
+        } else if (!stdin_active) {
+            return NULL;
+        } else {
+            fd_set fdset;
+            struct timeval timeout = {0, 0};
+
+            FD_ZERO(&fdset);
+            FD_SET(STDIN_FILENO, &fdset);
+            if (select(STDIN_FILENO + 1, &fdset, NULL, NULL, &timeout) == -1 || !FD_ISSET(STDIN_FILENO, &fdset)) {
+                return NULL;
+            }
+
+            len = read(STDIN_FILENO, pending + pendingLen, sizeof(pending) - pendingLen);
+            if (len < 0) {
+                return NULL;
+            }
+            if (len == 0) {
+                stdin_active = qfalse;
+            }
+            pendingLen += len;
+            continue;
+        }
+
+        memcpy(text, pending, len);
+        text[len] = 0;
+        pendingLen -= used;
+        memmove(pending, pending + used, pendingLen);
+        if (len) {
+            return text;
+        }
+    }
+}
+
 char* CON_Input(void) {
     static char text[MAX_EDIT_LINE];
     int avail;
@@ -294,31 +341,8 @@ char* CON_Input(void) {
         }
 
         return NULL;
-    } else if (stdin_active) {
-        int len;
-        fd_set fdset;
-        struct timeval timeout;
-
-        FD_ZERO(&fdset);
-        FD_SET(STDIN_FILENO, &fdset);
-        timeout.tv_sec = 0;
-        timeout.tv_usec = 0;
-        if (select(STDIN_FILENO + 1, &fdset, NULL, NULL, &timeout) == -1 || !FD_ISSET(STDIN_FILENO, &fdset))
-            return NULL;
-
-        len = read(STDIN_FILENO, text, sizeof(text));
-        if (len == 0) {
-            stdin_active = qfalse;
-            return NULL;
-        }
-
-        if (len < 1)
-            return NULL;
-        text[len - 1] = 0;
-
-        return text;
     }
-    return NULL;
+    return CON_PipeInput();
 }
 
 void CON_Print(const char* msg) {

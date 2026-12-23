@@ -243,6 +243,8 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_drawRewardsRowSize", "medals shown side by side; past that, one medal with its count"},
     {"cg_drawFragMessages", "shows \"You fragged\" messages"},
     {"cg_obituaryRowSize", "frag messages shown at once"},
+    {"cg_obituaryDirectHit", "1 marks direct rocket, grenade and BFG hits with an arrow in the kill feed"},
+    {"cg_obituaryHighlight", "1 draws a red border around your own kills and deaths in the kill feed"},
     {"cg_scorePlums", "shows score changes over players"},
     {"cg_damagePlum", "weapons whose hits show the damage as a number, by their short names\n"
                       "(g mg sg gl rl lg rg pg bfg gh cg ng pl hmg); empty for none"},
@@ -1608,10 +1610,15 @@ static const cvarHelp_t cvarHelp[] = {
                          "lines come and go, and fade out; "
                          "the chat history and the chat behind the scoreboard come and go the same way"},
     {"ch_chatLines", "lines of chat shown with " HC("ch_animateScroll")},
+    {"ch_chatScale", "size of the chat text and its history, from 0.5 to 2; 1 is the standard size"},
+    {"ch_predictLocalProjectiles", "draws your own rockets, plasma and BFG shots at once, before the server confirms them; "
+                                   "hits are still decided by the server"},
     {"cg_zoomAnimationTime", "milliseconds the zoom takes to go in or out, up to 500"},
     {"cl_gametypeConfig", "automatically executes the corresponding game mode config when loading a map, "
                           "if the file exists in baseq3: ffa.cfg, duel.cfg, race.cfg, tdm.cfg, ca.cfg, ctf.cfg, "
                           "1f.cfg, ob.cfg, har.cfg, ft.cfg, dom.cfg, ad.cfg or rr.cfg"},
+    {"cl_mapConfig", "executes mapConfig-<map>.cfg before the map loads, if the file exists in baseq3, as in "
+                     "mapConfig-campgrounds.cfg; maps without a file of their own use mapConfig-default.cfg"},
     {"cg_drawCgaz", "displays a bar below the crosshair showing the angles at which speed can be gained while "
                     "strafing. grey indicates no gain, green indicates speed gain, bright green marks the optimal "
                     "angle and yellow indicates speed gain at wider angles. follows the server's movement rules"},

@@ -201,8 +201,8 @@ int AAS_PointReachabilityAreaIndex(vec3_t origin) {
     cluster = aasworld.areasettings[areanum].cluster;
     areanum = aasworld.areasettings[areanum].clusterareanum;
     if (cluster < 0) {
-        cluster = aasworld.portals[-cluster].frontcluster;
         areanum = aasworld.portals[-cluster].clusterareanum[0];
+        cluster = aasworld.portals[-cluster].frontcluster;
     }
 
     index = 0;

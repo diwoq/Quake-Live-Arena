@@ -631,14 +631,14 @@ int BotLoadChatMessage(source_t* source, char* chatmessagestring) {
             strcat(ptr, token.string);
         }
         else if (token.type == TT_NUMBER && (token.subtype & TT_INTEGER)) {
-            if (strlen(ptr) + 7 > MAX_MESSAGE_SIZE) {
+            if (strlen(ptr) + strlen(token.string) + 5 > MAX_MESSAGE_SIZE) {
                 SourceError(source, "chat message too long");
                 return qfalse;
             }
             sprintf(&ptr[strlen(ptr)], "%cv%ld%c", ESCAPE_CHAR, token.intvalue, ESCAPE_CHAR);
         }
         else if (token.type == TT_NAME) {
-            if (strlen(ptr) + 7 > MAX_MESSAGE_SIZE) {
+            if (strlen(ptr) + strlen(token.string) + 4 > MAX_MESSAGE_SIZE) {
                 SourceError(source, "chat message too long");
                 return qfalse;
             }
