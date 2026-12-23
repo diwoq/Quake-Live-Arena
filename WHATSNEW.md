@@ -2,6 +2,11 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-15
+
+- Updated to [Quake Zero 4.0.0](https://github.com/foressssst/quakezero/releases#release-v4.0.0)
+- cg_predictMissiles replaced with ch_predictLocalProjectiles
+
 ## 0.0.1-alpha-12
 
 - Restored +wstats
