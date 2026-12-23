@@ -2056,8 +2056,10 @@ extern vmCvar_t cg_demoName;
 extern vmCvar_t cg_rocketStyle;
 
 void CG_ProjectileLeadOffset(const centity_t* cent, vec3_t offset);
+#ifndef CGAME_Q3A
 void CG_LocalShotFired(void);
 void CG_LocalShotArrived(centity_t* cent);
+#endif
 extern vmCvar_t cg_smoke_SG;
 extern vmCvar_t cg_specFov;
 extern vmCvar_t cg_specCrosshair;

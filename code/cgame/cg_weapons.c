@@ -2201,9 +2201,11 @@ void CG_FireWeapon(centity_t* cent) {
     weap = &cg_weapons[ent->weapon];
 
     cent->muzzleFlashTime = cg.time;
+#ifndef CGAME_Q3A
     if (cent == &cg.predictedPlayerEntity) {
         CG_LocalShotFired();
     }
+#endif
 
     nonPredictedCent = cent;
     if (ent->eFlags & EF_PLAYER_EVENT) {

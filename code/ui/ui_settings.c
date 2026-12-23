@@ -2213,9 +2213,10 @@ static void ST_DrawTip(void) {
         return;
     }
     tip = stCvars[stTipRow].tip;
-    if (stCvars[stTipRow].only == ST_ONLY_Q3A) {
+    if (st.q3aPredictionFlags >= 0) {
         const char* name = stCvars[stTipRow].cvar;
-        int bit = !Q_stricmp(name, "cg_predictMissiles") ? 1 : !Q_stricmp(name, "cg_predictHitscan") ? 2 : 0;
+        int bit = (!Q_stricmp(name, "ch_predictlocalprojectiles") || !Q_stricmp(name, "cg_predictMissiles")) ? 1 :
+                  !Q_stricmp(name, "cg_predictHitscan") ? 2 : 0;
         if (bit) {
             Com_sprintf(predictionTip, sizeof(predictionTip), "%s %s", tip,
                         (st.q3aPredictionFlags & bit) ? "Supported on this server." : "Unavailable on this server.");

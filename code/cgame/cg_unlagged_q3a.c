@@ -140,7 +140,7 @@ static qboolean PredictHitscan(void) {
 }
 
 static qboolean PredictBolts(void) {
-    return (cfg.flags & 1) && cg_predictMissiles.integer && LocalPlayer();
+    return (cfg.flags & 1) && (ch_predictLocalProjectiles.integer || cg_predictMissiles.integer) && LocalPlayer();
 }
 
 static int Ping(void) {

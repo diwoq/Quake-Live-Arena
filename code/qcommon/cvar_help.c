@@ -1612,7 +1612,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"ch_chatLines", "lines of chat shown with " HC("ch_animateScroll")},
     {"ch_chatScale", "size of the chat text and its history, from 0.5 to 2; 1 is the standard size"},
     {"ch_predictLocalProjectiles", "draws your own rockets, plasma and BFG shots at once, before the server confirms them; "
-                                   "hits are still decided by the server"},
+                                   "hits are still decided by the server. On Quake III Arena this uses the server's projectile prediction"},
     {"cg_zoomAnimationTime", "milliseconds the zoom takes to go in or out, up to 500"},
     {"cl_gametypeConfig", "automatically executes the corresponding game mode config when loading a map, "
                           "if the file exists in baseq3: ffa.cfg, duel.cfg, race.cfg, tdm.cfg, ca.cfg, ctf.cfg, "

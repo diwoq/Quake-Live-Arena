@@ -1538,6 +1538,7 @@ static void CG_AddCEntity(centity_t* cent) {
     }
 }
 
+#ifndef CGAME_Q3A
 #define MAX_LOCAL_SHOTS 32
 #define MAX_SHOT_LEAD 250
 
@@ -1675,6 +1676,7 @@ static void CG_AddLocalShots(void) {
         CG_Missile(cent);
     }
 }
+#endif
 
 void CG_AddPacketEntities(void) {
     int num;
@@ -1722,5 +1724,7 @@ void CG_AddPacketEntities(void) {
         CG_AddCEntity(cent);
     }
 
+#ifndef CGAME_Q3A
     CG_AddLocalShots();
+#endif
 }
