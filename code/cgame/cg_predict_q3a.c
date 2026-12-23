@@ -724,6 +724,33 @@ void CG_PredictPlayerState(void) {
         CG_CheckPredictionError(&oldPlayerState);
     }
 
+    // High FPS keeps a short remainder in pending so committed cmds stay on the 4 ms grid.
+    // Predict that remainder locally for movement and view angles; do not record fire events.
+    if (trap_GetPendingCmd(&cg_pmove.cmd)) {
+        if (cg_pmove.cmd.serverTime > cg.predictedPlayerState.commandTime) {
+            int eventSequence = cg.predictedPlayerState.eventSequence;
+            int firing = cg.predictedPlayerState.eFlags & EF_FIRING;
+            int events[MAX_PS_EVENTS];
+            int eventParms[MAX_PS_EVENTS];
+
+            memcpy(events, cg.predictedPlayerState.events, sizeof(events));
+            memcpy(eventParms, cg.predictedPlayerState.eventParms, sizeof(eventParms));
+
+            cg_pmove.gauntletHit = qfalse;
+            Pmove(&cg_pmove);
+            CG_TouchTriggerPrediction();
+            moved = qtrue;
+
+            cg.predictedPlayerState.eventSequence = eventSequence;
+            memcpy(cg.predictedPlayerState.events, events, sizeof(events));
+            memcpy(cg.predictedPlayerState.eventParms, eventParms, sizeof(eventParms));
+            cg.predictedPlayerState.eFlags = (cg.predictedPlayerState.eFlags & ~EF_FIRING) | firing;
+        } else if (moved && cg_pmove.cmd.serverTime == cg.predictedPlayerState.commandTime &&
+                   !(cg.predictedPlayerState.pm_flags & PMF_PAUSED)) {
+            PM_UpdateViewAngles(&cg.predictedPlayerState, &cg_pmove.cmd);
+        }
+    }
+
     if (cg_showmiss.integer > 1) {
         CG_Printf("[%i : %i] ", cg_pmove.cmd.serverTime, cg.time);
     }

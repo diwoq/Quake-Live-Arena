@@ -1070,7 +1070,7 @@ static void CL_HoldTimeWhilePaused(void) {
 }
 
 static qboolean CL_SmoothTimeAllowed(void) {
-    return cl_smoothClock->integer && !clc.demoplaying && com_timescale->value == 1;
+    return cl_smoothClock->integer && !clc.demoplaying && com_timescale->value == 1 && !CL_UsesQ3A();
 }
 
 void CL_AdjustTimeDelta(void) {
