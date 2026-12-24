@@ -1028,6 +1028,15 @@ static void CG_Missile(centity_t* cent) {
         ent.customShader = cgs.media.noPlayerClipShader;
     }
     trap_R_AddRefEntityToScene(&ent);
+#ifdef CGAME_Q3A
+    // OSP2-BE draws a second copy with powerups/quad when the missile carries PW_QUAD.
+    if ((s1->weapon == WP_GRENADE_LAUNCHER || s1->weapon == WP_ROCKET_LAUNCHER ||
+         s1->weapon == WP_BFG) &&
+        (s1->powerups & (1 << PW_QUAD))) {
+        ent.customShader = cgs.media.quadShader;
+        trap_R_AddRefEntityToScene(&ent);
+    }
+#endif
 }
 
 static void CG_Grapple(centity_t* cent) {
