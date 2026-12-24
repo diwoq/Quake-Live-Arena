@@ -2084,6 +2084,11 @@ static void CG_DrawTeamAvgPing(rectDef_t *rect, float scale, int textStyle, int 
 
     for (i = 0; i < cg.numScores; i++) {
         if (cg.scores[i].team == team) {
+#ifdef CGAME_Q3A
+            if (cg.scores[i].ping < 0) {
+                continue;
+            }
+#endif
             total += cg.scores[i].ping;
             count++;
         }
@@ -2522,6 +2527,24 @@ static void CG_DrawDuelPlayerScore(int ownerDraw, rectDef_t *rect, float scale, 
     int score = (ownerDraw == CG_1ST_PLYR_SCORE) ? cgs.score1stPlayer : cgs.score2ndPlayer;
     const char *s;
 
+#ifdef CGAME_Q3A
+    {
+        int idx = (ownerDraw == CG_1ST_PLYR_SCORE) ? 0 : 1;
+        if (cg.duelScoresValid && cg.duelScores[idx].ping == -1) {
+            float width;
+
+            s = "connecting";
+            width = CG_DrawTextWidth(s, scale, 0, 0);
+            if (rect->w > 0.0f && width > rect->w) {
+                scale *= rect->w / width;
+            }
+            CG_AlignRectText(rect, s, scale, align);
+            CG_DrawText(rect->x, rect->y, 0, scale, color, s, 0, 0, textStyle);
+            return;
+        }
+    }
+#endif
+
     if (score == SCORE_NOT_PRESENT || score == -999) {
         return;
     }
@@ -2572,6 +2595,9 @@ static void CG_DrawDuelPlayerPing(rectDef_t *rect, float scale, int textStyle, i
     const char *s;
     vec4_t c;
     if (!CG_DuelStatShown(ds)) return;
+#ifdef CGAME_Q3A
+    if (ds->ping == -1) return;
+#endif
     if (ds->ping < 41) {
         c[0] = 0; c[1] = 1; c[2] = 0;
     } else if (ds->ping < 81) {

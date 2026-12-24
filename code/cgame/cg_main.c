@@ -3248,6 +3248,11 @@ static const char* CG_FeederColumnsCtf(score_t* sp, clientInfo_t* info, int colu
 }
 
 static const char* CG_FeederItemTextRace(clientInfo_t* info, score_t* sp, int column, qhandle_t* handle) {
+#ifdef CGAME_Q3A
+    if (sp->ping == -1 && column > 3) {
+        return column == 4 ? "connecting" : "";
+    }
+#endif
     switch (column) {
         case 0:
             *handle = CG_PlayerAvatar(info) ? info->avatar : info->modelIcon;
@@ -3375,6 +3380,9 @@ static const char* CG_FeederItemTextStats(float feederID, int index, int column,
     }
 
 #ifdef CGAME_Q3A
+    if (sp->ping == -1 && column > 0) {
+        return column == 1 ? "connecting" : "";
+    }
     if (column >= 2 && (cgs.q3aPhysics.osp || cgs.q3aScoreStats[sp->client].valid)) {
         return CG_Q3AFeederStats(sp, column);
     }
@@ -3654,6 +3662,12 @@ static const char* CG_FeederItemText(float feederID, int index, int column, qhan
             }
             return info->name;
     }
+
+#ifdef CGAME_Q3A
+    if (sp->ping == -1) {
+        return column == (team != -1 ? 6 : 7) ? "connecting" : "";
+    }
+#endif
 
     if (team != -1) {
         switch (CG_ScoreboardGameType()) {

@@ -3812,9 +3812,19 @@ void Item_ListBox_Paint(itemDef_t* item) {
                                 DC->drawHandlePic(tx + (boxW - dw) * 0.5f, py + (fh - dh) * 0.5f, dw, dh, prefix);
                                 tx += FEEDER_PREFIX_W;
                             }
-                            DC->drawText(tx, y + listPtr->elementHeight, Item_ListBox_ColumnScale(item, listPtr, j, tx - x - 4, text),
-                                         (i == item->cursorPos) ? item->window.selectedColor : item->window.elementColor,
-                                         text, 0, listPtr->columnInfo[j].maxChars, item->textStyle, item->fontIndex);
+                            {
+                                float scale = Item_ListBox_ColumnScale(item, listPtr, j, tx - x - 4, text);
+                                int maxChars = listPtr->columnInfo[j].maxChars;
+#ifdef CGAME_Q3A
+                                if (!Q_stricmp(text, "connecting")) {
+                                    scale = item->textscale;
+                                    maxChars = 0;
+                                }
+#endif
+                                DC->drawText(tx, y + listPtr->elementHeight, scale,
+                                             (i == item->cursorPos) ? item->window.selectedColor : item->window.elementColor,
+                                             text, 0, maxChars, item->textStyle, item->fontIndex);
+                            }
                         }
                     }
                 } else {
