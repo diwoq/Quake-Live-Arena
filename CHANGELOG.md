@@ -5,7 +5,7 @@ Dates follow the tagged commits. For alpha-1 through alpha-3, which have no loca
 ## 0.0.1-alpha-17 (2026-12-24)
 
 - On Quake III Arena servers, client time now follows the classic Quake3e clock. Shots stay aligned with the frame already on screen, and other players keep interpolating between snapshots when `cg_smoothClients` is 0.
-- Above 250 FPS, Q3A commands still use 4 ms steps, so strafe, jump and acceleration match 250 FPS. The leftover frame time is predicted locally, so your own player keeps moving between those steps.
+- Above 250 FPS, Q3A commands still use 4 ms steps, so strafe, jump and acceleration match 250 FPS. Extra frames update the view angles and leave the leftover movement for the next 4 ms command.
 
 ## 0.0.1-alpha-16 (2026-12-23)
 
