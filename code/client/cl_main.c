@@ -4360,6 +4360,32 @@ static void CL_LauncherJoinFrame(void) {
     }
 }
 
+static void CL_BackgroundFrame(void) {
+    Steam_SetPlaying(clc.state == CA_ACTIVE && !(Key_GetCatcher() & KEYCATCH_UI) ? qtrue : qfalse);
+
+    if (!com_serviceFrame) {
+        return;
+    }
+
+    CL_SteamServersFrame();
+
+    CL_WorkshopFrame();
+    CL_WarmPlayers();
+    if (!com_demoWindowParent) {
+        CL_UpdateFrame();
+        CL_LauncherJoinFrame();
+    }
+    CL_DemoWindowFrame();
+    CL_StreamerFrame();
+    CL_ReplayFrame();
+
+    CL_MatchReportFrame();
+    CL_VoiceFrame();
+
+    CL_WebImage_Frame();
+    CL_Discord_Frame();
+}
+
 void CL_Frame(int msec) {
     if (!com_cl_running->integer) {
         return;
@@ -4381,6 +4407,7 @@ void CL_Frame(int msec) {
             SCR_UpdateScreen();
             S_Update();
             Con_RunConsole();
+            CL_BackgroundFrame();
             cls.framecount++;
             return;
         }
@@ -4493,28 +4520,6 @@ void CL_Frame(int msec) {
     CL_RedirectFrame();
     CL_QueueFrame();
 
-    Steam_SetPlaying(clc.state == CA_ACTIVE && !(Key_GetCatcher() & KEYCATCH_UI) ? qtrue : qfalse);
-
-    if (com_serviceFrame) {
-        CL_SteamServersFrame();
-
-        CL_WorkshopFrame();
-        CL_WarmPlayers();
-        if (!com_demoWindowParent) {
-            CL_UpdateFrame();
-            CL_LauncherJoinFrame();
-        }
-        CL_DemoWindowFrame();
-        CL_StreamerFrame();
-        CL_ReplayFrame();
-
-        CL_MatchReportFrame();
-        CL_VoiceFrame();
-
-        CL_WebImage_Frame();
-        CL_Discord_Frame();
-    }
-
     SCR_UpdateScreen();
 
     S_Update();
@@ -4522,6 +4527,8 @@ void CL_Frame(int msec) {
     SCR_RunCinematic();
 
     Con_RunConsole();
+
+    CL_BackgroundFrame();
 
     cls.framecount++;
 }

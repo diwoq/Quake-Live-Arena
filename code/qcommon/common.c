@@ -2807,6 +2807,15 @@ static void Com_IdleExit(void) {
 
 #define COM_SERVICE_MSEC 4
 
+static void Com_RunServices(void) {
+    Com_FrameTimePart(COM_FT_OTHER);
+    Steam_Frame();
+    Com_FrameTimePart(COM_FT_STEAM);
+    Com_IdleExit();
+    SV_VoiceFrame();
+    ZMQ_Frame();
+}
+
 void Com_Frame(void) {
     static int serviceTime;
     Com_FrameTimePart(COM_FT_OTHER);
@@ -2822,12 +2831,9 @@ void Com_Frame(void) {
             priority = com_priority->integer;
             Sys_SetPriority(priority);
         }
-        Com_FrameTimePart(COM_FT_OTHER);
-        Steam_Frame();
-        Com_FrameTimePart(COM_FT_STEAM);
-        Com_IdleExit();
-        SV_VoiceFrame();
-        ZMQ_Frame();
+        if (com_dedicated->integer) {
+            Com_RunServices();
+        }
     }
     Com_FrameTimePart(COM_FT_SERVICES);
     int msec, minMsec;
@@ -3021,6 +3027,10 @@ void Com_Frame(void) {
     }
 
     NET_FlushPacketQueue();
+
+    if (!com_dedicated->integer && com_serviceFrame) {
+        Com_RunServices();
+    }
 
     if (com_speeds->integer) {
         int all, sv, ev, cl;
