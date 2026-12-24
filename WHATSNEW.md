@@ -2,6 +2,12 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-19
+
+- Lower input delay
+- Connecting players on the Q3A scoreboard
+- Quad shells on Q3A grenades, rockets and BFG
+
 ## 0.0.1-alpha-17
 
 - Improved shooting and player interpolation

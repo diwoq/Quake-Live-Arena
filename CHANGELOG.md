@@ -2,6 +2,12 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.1-alpha-19 (2026-12-24)
+
+- Mouse and keyboard are sampled after the FPS wait, and Steam, Discord, Workshop and other background work run after the frame is drawn. Input stays closer to the picture on screen.
+- On Quake III Arena servers, a joining player keeps their name on the scoreboard. The score column shows `connecting`, and ping is hidden instead of `-1`.
+- On Quake III Arena servers, grenades, rockets and BFG shots draw a quad shell when the server marks the missile with quad.
+
 ## 0.0.1-alpha-17 (2026-12-24)
 
 - On Quake III Arena servers, client time now follows the classic Quake3e clock. Shots stay aligned with the frame already on screen, and other players keep interpolating between snapshots when `cg_smoothClients` is 0.
