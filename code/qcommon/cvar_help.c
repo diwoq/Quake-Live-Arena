@@ -1166,6 +1166,7 @@ static const cvarHelp_t cvarHelp[] = {
 
     {"cl_anonymous", "kept from Quake 3, where it marked a player who gave no name (no effect in this build)"},
     {"cl_autoTimeNudge", "works the time nudge out from your ping instead of taking " HC("cl_timeNudge")},
+    {"cl_autoNudge", "on Quake III Arena, automatic time nudge as a fraction of median ping, from 0 to 1"},
     {"cl_demoFrags", "set by the game: where the frags are in the demo, for the marks on the demo bar"},
     {"cl_demoPauses", "set by the game: where each pause of the match starts and ends in the demo"},
     {"cl_downloadName", "set by the game: the file being downloaded"},

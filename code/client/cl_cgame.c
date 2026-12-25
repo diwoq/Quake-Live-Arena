@@ -868,6 +868,8 @@ void CL_RegisterCGameCvars(void) {
     cgvm = NULL;
 }
 
+static void CL_SyncTimeNudgeRange(void);
+
 void CL_InitCGame(void) {
     const char* info;
     const char* mapname;
@@ -886,6 +888,8 @@ void CL_InitCGame(void) {
     info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
     mapname = Info_ValueForKey(info, "mapname");
     Com_sprintf(cl.mapname, sizeof(cl.mapname), "maps/%s.bsp", mapname);
+
+    CL_SyncTimeNudgeRange();
 
     cgvm = VM_Create(CL_UsesQ3A() ? Q3A_CGAME_MODULE : "cgame",
                      CL_CgameSystemCalls);
@@ -1073,6 +1077,81 @@ static qboolean CL_SmoothTimeAllowed(void) {
     return cl_smoothClock->integer && !clc.demoplaying && com_timescale->value == 1 && !CL_UsesQ3A();
 }
 
+static void CL_SyncTimeNudgeRange(void) {
+    static int lastQ3A = -1;
+    int q3a = CL_UsesQ3A() ? 1 : 0;
+
+    if (q3a == lastQ3A || !cl_timeNudge) {
+        return;
+    }
+    lastQ3A = q3a;
+    if (q3a) {
+        Cvar_GetRange("cl_timeNudge", cl_timeNudge->string, "-30", "30", CVAR_ARCHIVE | CVAR_REPLICATE);
+    } else {
+        Cvar_GetRange("cl_timeNudge", cl_timeNudge->string, "-20", "0", CVAR_ARCHIVE | CVAR_REPLICATE);
+    }
+}
+
+static float CL_AvgPing(void) {
+    int ping[PACKET_BACKUP];
+    int count = 0;
+    int i, j, iTemp;
+    float result;
+
+    for (i = 0; i < PACKET_BACKUP; i++) {
+        if (cl.snapshots[i].ping > 0 && cl.snapshots[i].ping < 999) {
+            ping[count] = cl.snapshots[i].ping;
+            count++;
+        }
+    }
+
+    if (count == 0) {
+        return 0;
+    }
+
+    for (i = count - 1; i > 0; --i) {
+        for (j = 0; j < i; ++j) {
+            if (ping[j] > ping[j + 1]) {
+                iTemp = ping[j];
+                ping[j] = ping[j + 1];
+                ping[j + 1] = iTemp;
+            }
+        }
+    }
+
+    if ((count % 2) == 0) {
+        result = (ping[count / 2] + ping[(count / 2) - 1]) / 2.0f;
+    } else {
+        result = ping[count / 2];
+    }
+
+    return result;
+}
+
+static int CL_TimeNudge(void) {
+    float autoNudge;
+    int tn;
+
+    CL_SyncTimeNudgeRange();
+
+    if (CL_UsesQ3A()) {
+        autoNudge = cl_autoNudge ? cl_autoNudge->value : 0.0f;
+        if (autoNudge != 0.0f) {
+            tn = (int)((CL_AvgPing() * autoNudge) + 0.5f) * -1;
+        } else {
+            tn = cl_timeNudge->integer;
+        }
+        if (tn < -30) {
+            tn = -30;
+        } else if (tn > 30) {
+            tn = 30;
+        }
+        return tn;
+    }
+
+    return cl_timeNudge->integer;
+}
+
 void CL_AdjustTimeDelta(void) {
     int newDelta;
     int deltaDelta;
@@ -1220,6 +1299,7 @@ void CL_SetCGameTime(void) {
         }
     }
     cl.oldFrameServerTime = cl.snap.serverTime;
+    CL_SyncTimeNudgeRange();
 
     if (clc.demoplaying && cl_freezeDemo->integer) {
         cl.serverTimeDelta = cl.serverTime - cls.realtime;
@@ -1227,8 +1307,10 @@ void CL_SetCGameTime(void) {
         static int prevTimeNudge;
         int tn;
 
-        if (clc.demoplaying || Cvar_VariableIntegerValue("cg_spectating") ||
-            Sys_IsLANAddress(clc.netchan.remoteAddress)) {
+        if (CL_UsesQ3A()) {
+            tn = CL_TimeNudge();
+        } else if (clc.demoplaying || Cvar_VariableIntegerValue("cg_spectating") ||
+                   Sys_IsLANAddress(clc.netchan.remoteAddress)) {
             tn = 0;
         } else if (cl_autoTimeNudge->integer == 0) {
             tn = cl_timeNudge->integer;

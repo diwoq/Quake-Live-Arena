@@ -58,6 +58,7 @@ cvar_t* cl_packetdup;
 cvar_t* cl_cmdPerFrame;
 cvar_t* cl_timeNudge;
 cvar_t* cl_autoTimeNudge;
+cvar_t* cl_autoNudge;
 cvar_t* cl_showTimeDelta;
 cvar_t* cl_smoothClock;
 cvar_t* cl_freezeDemo;
@@ -5126,6 +5127,7 @@ void CL_Init(void) {
 
     cl_timeNudge = Cvar_GetRange("cl_timeNudge", "0", "-20", "0", CVAR_ARCHIVE | CVAR_REPLICATE);
     cl_autoTimeNudge = Cvar_GetRange("cl_autoTimeNudge", "0", "0", "1", CVAR_ARCHIVE | CVAR_REPLICATE);
+    cl_autoNudge = Cvar_GetRange("cl_autoNudge", "0", "0", "1", CVAR_ARCHIVE);
     cl_shownet = Cvar_Get("cl_shownet", "0", CVAR_TEMP);
     cl_showSend = Cvar_Get("cl_showSend", "0", CVAR_TEMP);
     cl_showTimeDelta = Cvar_Get("cl_showTimeDelta", "0", CVAR_TEMP);
