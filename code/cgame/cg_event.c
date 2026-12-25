@@ -150,7 +150,8 @@ static int CG_Q3AObituaryTeam(int clientNum) {
 
 static void CG_AddObituary(const char *victimName, const char *attackerName,
                             int victimTeam, int attackerTeam,
-                            int hasAttacker, qhandle_t weaponIcon, int mod, qboolean localEvent) {
+                            int hasAttacker, qhandle_t weaponIcon, int mod, qboolean localEvent,
+                            qboolean localKill) {
     int idx;
     int rowSize;
     qboolean dropped = qfalse;
@@ -172,6 +173,7 @@ static void CG_AddObituary(const char *victimName, const char *attackerName,
     Q_strncpyz(cg.obituaries[idx].attackerName, attackerName, sizeof(cg.obituaries[idx].attackerName));
     cg.obituaries[idx].hasAttacker = hasAttacker;
     cg.obituaries[idx].localEvent = localEvent;
+    cg.obituaries[idx].localKill = localKill;
     cg.obituaries[idx].directHit = (mod == MOD_ROCKET || mod == MOD_GRENADE || mod == MOD_BFG);
     cg.obituaries[idx].victimTeam = victimTeam;
     cg.obituaries[idx].attackerTeam = attackerTeam;
@@ -248,10 +250,10 @@ void CG_AddGameEvent(int clientNum, qhandle_t icon, const char* what) {
     }
 #ifdef CGAME_Q3A
     CG_AddObituary(what, cgs.clientinfo[clientNum].name, TEAM_FREE, CG_Q3AObituaryTeam(clientNum),
-                   1, icon, MOD_UNKNOWN, clientNum == cg.clientNum);
+                   1, icon, MOD_UNKNOWN, clientNum == cg.clientNum, qfalse);
 #else
     CG_AddObituary(what, cgs.clientinfo[clientNum].name, TEAM_FREE, cgs.clientinfo[clientNum].team,
-                   1, icon, MOD_UNKNOWN, clientNum == cg.clientNum);
+                   1, icon, MOD_UNKNOWN, clientNum == cg.clientNum, qfalse);
 #endif
 }
 
@@ -321,13 +323,14 @@ static void CG_Obituary(const entityState_t* ent, int mod, qboolean isQ3AThaw) {
 #endif
         CG_AddObituary(cgs.clientinfo[target].name, cgs.clientinfo[attacker].name,
                        victimTeam, attackerTeam, 1, weaponIcon, mod,
-                       target == cg.clientNum || attacker == cg.clientNum);
+                       target == cg.clientNum || attacker == cg.clientNum,
+                       attacker == cg.clientNum);
         if (!isQ3AThaw) {
             CG_SpecFollowKiller(attacker);
         }
     } else {
         CG_AddObituary(cgs.clientinfo[target].name, "",
-                       victimTeam, 0, 0, weaponIcon, mod, target == cg.clientNum);
+                       victimTeam, 0, 0, weaponIcon, mod, target == cg.clientNum, qfalse);
     }
     ci = &cgs.clientinfo[target];
 
