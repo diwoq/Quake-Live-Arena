@@ -698,6 +698,7 @@ typedef struct {
 #endif
     int numScores;
     int selectedScore;
+    int focusedScore;
     int teamScores[2];
     score_t scores[MAX_CLIENTS];
     qboolean showScores;

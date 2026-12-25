@@ -3039,6 +3039,13 @@ static int CG_FeederCount(float feederID) {
     return count;
 }
 
+static void CG_FocusOwnScore(menuDef_t* menu, int feeder) {
+    if (cg.selectedScore != cg.focusedScore) {
+        Menu_ShowFeederSelection(menu, feeder);
+        cg.focusedScore = cg.selectedScore;
+    }
+}
+
 void CG_SetScoreSelection(void* p) {
     menuDef_t* menu = (menuDef_t*)p;
     playerState_t* ps = &cg.snap->ps;
@@ -3100,8 +3107,10 @@ void CG_SetScoreSelection(void* p) {
         }
         Menu_SetFeederSelection(menu, feeder, cg.selectedScore, NULL);
         Menu_SetFeederSelection(menu, other, -1, NULL);
+        CG_FocusOwnScore(menu, feeder);
     } else {
         Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD, cg.selectedScore, NULL);
+        CG_FocusOwnScore(menu, FEEDER_SCOREBOARD);
     }
 #endif
 }

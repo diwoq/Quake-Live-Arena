@@ -4196,6 +4196,25 @@ void Menu_SetFeederSelection(menuDef_t* menu, int feeder, int index, const char*
     }
 }
 
+void Menu_ShowFeederSelection(menuDef_t* menu, int feeder) {
+    int i;
+
+    for (i = 0; i < menu->itemCount; i++) {
+        itemDef_t* item = menu->items[i];
+        listBoxDef_t* list = (listBoxDef_t*)item->typeData;
+        int rows;
+
+        if (item->special != feeder || item->type != ITEM_TYPE_LISTBOX || !list || list->elementHeight <= 0) {
+            continue;
+        }
+        if (item->cursorPos >= 0) {
+            rows = MAX(1, (int)((item->window.rect.h - 2) / list->elementHeight));
+            list->startPos = MAX(0, item->cursorPos - rows + 1);
+        }
+        return;
+    }
+}
+
 qboolean Menus_AnyFullScreenVisible(void) {
     int i;
     for (i = 0; i < menuCount; i++) {
