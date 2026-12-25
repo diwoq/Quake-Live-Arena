@@ -285,6 +285,7 @@ typedef struct {
     int       stacks;
     int       popTime;
     qboolean  ospRise;
+    int       target;
 } floatingEffect_t;
 
 #define MAX_SPEC_ITEM_TIMERS 10
@@ -2424,7 +2425,7 @@ void CG_DamagePlum(int damage, int weapon, vec3_t org);
 #ifdef CGAME_Q3A
 void CG_Q3ADamagePlum(int damage, const vec3_t org);
 #endif
-void CG_DamagePlumKill(void);
+void CG_DamagePlumKill(int target);
 
 floatingEffect_t* CG_AllocFloatingEffect(void);
 qboolean CG_ProjectFloatingEffect(const vec3_t point, float* x, float* y);
@@ -2791,6 +2792,9 @@ extern vmCvar_t cg_damagePlumStackTime;
 extern vmCvar_t cg_damagePlumScale;
 extern vmCvar_t cg_damagePlumOutline;
 extern vmCvar_t cg_damagePlumColor;
+extern vmCvar_t cg_damagePlumYellow;
+extern vmCvar_t cg_damagePlumOrange;
+extern vmCvar_t cg_damagePlumRed;
 extern vmCvar_t cg_damagePlumOutlineColor;
 extern vmCvar_t cg_damagePlumStackWeapons;
 extern vmCvar_t cg_damagePlumPosition;

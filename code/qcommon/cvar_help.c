@@ -253,6 +253,9 @@ static const cvarHelp_t cvarHelp[] = {
                                 HV("2") "By damage\n"
                                 HV("3") "By weapon\n"
                                 HV("4") "Custom, " HC("cg_damagePlumColor") ""},
+    {"cg_damagePlumYellow", "minimum damage for yellow numbers when " HC("cg_damagePlumColorStyle") " is 2. Lower values appear in blue"},
+    {"cg_damagePlumOrange", "minimum damage for orange numbers when " HC("cg_damagePlumColorStyle") " is 2"},
+    {"cg_damagePlumRed", "minimum damage for red numbers when " HC("cg_damagePlumColorStyle") " is 2"},
     {"cg_damagePlumStack", "how damage numbers of hits close together are shown\n"
                            HV("0") "One number per hit\n"
                            HV("1") "Combine: each hit replaces the recent numbers with one new number (OSP)\n"

@@ -337,6 +337,9 @@ vmCvar_t cg_damagePlumStackTime;
 vmCvar_t cg_damagePlumScale;
 vmCvar_t cg_damagePlumOutline;
 vmCvar_t cg_damagePlumColor;
+vmCvar_t cg_damagePlumYellow;
+vmCvar_t cg_damagePlumOrange;
+vmCvar_t cg_damagePlumRed;
 vmCvar_t cg_damagePlumOutlineColor;
 vmCvar_t cg_damagePlumStackWeapons;
 vmCvar_t cg_damagePlumPosition;
@@ -880,6 +883,9 @@ static cvarTable_t cvarTable[] = {
     {&cg_damagePlumScale, "cg_damagePlumScale", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.5", "4"},
     {&cg_damagePlumOutline, "cg_damagePlumOutline", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "4"},
     {&cg_damagePlumColor, "cg_damagePlumColor", "0xFFFFFFFF", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE},
+    {&cg_damagePlumYellow, "cg_damagePlumYellow", "26", CVAR_USERSAVE | CVAR_ARCHIVE, "1", "999"},
+    {&cg_damagePlumOrange, "cg_damagePlumOrange", "51", CVAR_USERSAVE | CVAR_ARCHIVE, "1", "999"},
+    {&cg_damagePlumRed, "cg_damagePlumRed", "76", CVAR_USERSAVE | CVAR_ARCHIVE, "1", "999"},
     {&cg_damagePlumOutlineColor, "cg_damagePlumOutlineColor", "0x000000FF", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_damagePlumStackWeapons, "cg_damagePlumStackWeapons", "g mg sg gl rl lg rg pg bfg gh cg ng pl hmg", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_damagePlumPosition, "cg_damagePlumPosition", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},

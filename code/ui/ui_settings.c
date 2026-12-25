@@ -579,6 +579,8 @@ static qboolean ST_RowShown(int i) {
             return (int)trap_Cvar_VariableValue("cg_damagePlumStack") != 0;
         case ST_ONLY_PLUMCUSTOM:
             return (int)trap_Cvar_VariableValue("cg_damagePlumColorStyle") == 4;
+        case ST_ONLY_PLUMRANGES:
+            return (int)trap_Cvar_VariableValue("cg_damagePlumColorStyle") == 2;
         case ST_ONLY_PLUMOUTLINE:
             return trap_Cvar_VariableValue("cg_damagePlumOutline") > 0.0f;
         default:

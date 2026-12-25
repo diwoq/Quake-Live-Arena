@@ -81,6 +81,7 @@ typedef struct {
 #define ST_ONLY_PLUMCUSTOM 4
 #define ST_ONLY_PLUMOUTLINE 5
 #define ST_ONLY_Q3A 6
+#define ST_ONLY_PLUMRANGES 7
 
 int UI_SettingsCount(void);
 const stCvar_t* UI_SettingsAt(int i);
