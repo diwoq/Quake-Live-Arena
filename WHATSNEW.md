@@ -2,6 +2,18 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-20
+
+- Updated to Quake Zero 4.1.0-beta-1
+- Q3A time nudge and player interpolation
+- Lightning effects wait until the shaft is ready
+- Predicted Q3A pickups stay hidden until they respawn
+- Pickup sound and announcement fix
+- Separate damage numbers per enemy
+- HUD chat size, scoreboard row and kill feed colors
+- Crosshair preview background
+- Launcher downloads from QLA Launcher
+
 ## 0.0.1-alpha-19
 
 - Lower input delay

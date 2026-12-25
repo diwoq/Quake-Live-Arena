@@ -2,12 +2,20 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.1-alpha-20 (2026-12-25)
+
+- Updated the Quake Zero base to `4.1.0-beta-1`. On Quake Live servers, commands stay on 4 ms steps above 250 FPS even with `cl_cmdPerFrame 1`, so air acceleration and footsteps stay correct. Jumping or firing right after picking up armor or Mega no longer drops the pickup sound and announcement, and the jump or shot sound no longer plays twice. Damage to several enemies shows a separate total for each player. With Damage Colors, **Yellow From**, **Orange From** and **Red From** set the damage where each color starts (`cg_damagePlumYellow`, `cg_damagePlumOrange`, `cg_damagePlumRed`). Chat text uses the size chosen in the HUD editor. The scoreboard keeps your own row on screen. The crosshair preview can use a chosen background. **Highlight Your Kills** can use a green border for enemy kills, red for deaths and team kills, and gray for suicides (`cg_obituaryHighlight 2`). The update notice shows the release name. On Quake Zero servers, the client reads the server version from `qz` when that key is present.
+- On Quake III Arena servers, `cl_timeNudge` now ranges from `-30` to `30`, and `cl_autoNudge` can set the nudge as a fraction of median ping. Other players interpolate between snapshots from the current command time, including when `cg_smoothClients` is 0.
+- On Quake III Arena servers, console prints keep `^` digit and `^` letter color codes inside a nickname, so the name is no longer painted entirely in the color of its first code.
+- The lightning gun beam, impact, muzzle flash, light and fire sound appear only after the weapon is ready to fire. Holding attack while the shaft is still raising no longer draws those effects early.
+- On Quake III Arena servers, a predicted pickup stays hidden until the item respawns. The later server event no longer plays the pickup sound and message a second time.
+- Game releases no longer include launcher files. Download the launcher from [QLA Launcher](https://github.com/diwoq/QLA-Launcher/releases/latest).
+
 ## 0.0.1-alpha-19 (2026-12-24)
 
 - Mouse and keyboard are sampled after the FPS wait, and Steam, Discord, Workshop and other background work run after the frame is drawn. Input stays closer to the picture on screen.
 - On Quake III Arena servers, a joining player keeps their name on the scoreboard. The score column shows `connecting`, and ping is hidden instead of `-1`.
 - On Quake III Arena servers, grenades, rockets and BFG shots draw a quad shell when the server marks the missile with quad.
-- On Quake III Arena servers, console prints keep `^` digit and `^` letter color codes inside a nickname, so the name is no longer painted entirely in the color of its first code.
 
 ## 0.0.1-alpha-17 (2026-12-24)
 
