@@ -137,7 +137,7 @@ void CG_DrawSpectatorHud(void) {
     Menu_Paint(menuSpecBlueBottom, qtrue);
 
     if (!cg.scoreBoardShowing) {
-        CG_DrawChat(5, 287, 634, 120, 1.0f);
+        CG_DrawChat(5, 287, 634, 120, CHAT_STANDARD_SCALE);
     }
 }
 
@@ -4760,7 +4760,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 	if (g_training.integer) {
 		CG_DrawLetterbox();
 		if (cg.snap->ps.pm_type == PM_TUTORIAL) {
-			CG_DrawChat(5, 287, 634, 120, 1.0f);
+			CG_DrawChat(5, 287, 634, 120, CHAT_STANDARD_SCALE);
 			CG_SetWidescreen(WIDESCREEN_CENTER);
 			CG_DrawCenterString();
 			CG_DrawWarmupTutorial();
