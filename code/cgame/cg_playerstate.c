@@ -193,6 +193,42 @@ extern char* eventnames[];
 
 #define PICKUP_CONFIRM_MSEC 1000
 
+#ifdef CGAME_Q3A
+int CG_Q3APickupDelayMsec(void) {
+    int ping = cg.snap ? cg.snap->ping : 0;
+    int delay = ping > 0 ? ping * 2 + 100 : 333;
+
+    return delay > PICKUP_CONFIRM_MSEC ? delay : PICKUP_CONFIRM_MSEC;
+}
+
+centity_t* CG_Q3ADelayedPickup(int item) {
+    int i;
+    centity_t* played = NULL;
+
+    for (i = MAX_CLIENTS; i < MAX_GENTITIES; i++) {
+        centity_t* cent = &cg_entities[i];
+
+        if (cent->currentState.eType != ET_ITEM || cent->currentState.modelindex != item ||
+            cent->delaySpawn <= cg.time) {
+            continue;
+        }
+        if (!cent->delaySpawnPlayed) {
+            return cent;
+        }
+        played = cent;
+    }
+    return played;
+}
+#endif
+
+static int CG_PickupConfirmMsec(void) {
+#ifdef CGAME_Q3A
+    return CG_Q3APickupDelayMsec();
+#else
+    return PICKUP_CONFIRM_MSEC;
+#endif
+}
+
 static void CG_NotePickup(int item) {
     int slot = cg.pickupNext++ & (MAX_PREDICTED_PICKUPS - 1);
 
@@ -205,7 +241,7 @@ static qboolean CG_ConfirmPickup(int item) {
 
     for (i = 0; i < MAX_PREDICTED_PICKUPS; i++) {
         if (cg.pickupItems[i] == item && cg.time >= cg.pickupTimes[i] &&
-            cg.time - cg.pickupTimes[i] < PICKUP_CONFIRM_MSEC) {
+            cg.time - cg.pickupTimes[i] < CG_PickupConfirmMsec()) {
             cg.pickupItems[i] = 0;
             return qtrue;
         }
@@ -371,6 +407,16 @@ void CG_CheckChangedPredictableEvents(playerState_t* ps) {
                 event = ps->events[i & (MAX_PS_EVENTS - 1)];
                 cent->currentState.event = event;
                 cent->currentState.eventParm = ps->eventParms[i & (MAX_PS_EVENTS - 1)];
+#ifdef CGAME_Q3A
+                if (event == EV_ITEM_PICKUP) {
+                    centity_t* itemEnt = CG_Q3ADelayedPickup(cent->currentState.eventParm);
+
+                    if (itemEnt && itemEnt->delaySpawnPlayed) {
+                        cg.predictableEvents[i & (MAX_PREDICTED_EVENTS - 1)] = event;
+                        continue;
+                    }
+                }
+#endif
                 CG_EntityEvent(cent, cent->lerpOrigin);
 
                 cg.predictableEvents[i & (MAX_PREDICTED_EVENTS - 1)] = event;

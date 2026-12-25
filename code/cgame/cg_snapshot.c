@@ -68,6 +68,13 @@ static void CG_TransitionEntity(centity_t* cent) {
     }
 #endif
 
+#ifdef CGAME_Q3A
+    if (cent->nextState.eType != ET_ITEM ||
+        cent->currentState.modelindex != cent->nextState.modelindex) {
+        cent->delaySpawn = 0;
+        cent->delaySpawnPlayed = qfalse;
+    }
+#endif
     cent->currentState = cent->nextState;
     cent->currentValid = qtrue;
 #ifdef CGAME_Q3A

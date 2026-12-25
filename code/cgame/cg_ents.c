@@ -664,6 +664,11 @@ static void CG_Item(centity_t* cent) {
     if (es->eFlags & EF_NODRAW) {
         return;
     }
+#ifdef CGAME_Q3A
+    if (cent->delaySpawn > cg.time) {
+        return;
+    }
+#endif
 
     if (item->giType == IT_TEAM) {
         if (item->giTag == PW_REDFLAG) {

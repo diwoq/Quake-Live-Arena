@@ -148,6 +148,8 @@ typedef struct centity_s {
     int dustTrailTime;
     int miscTime;
     int pickupFrame;
+    int delaySpawn;
+    qboolean delaySpawnPlayed;
 
     int snapShotTime;
     int stuckAxes;
@@ -2557,6 +2559,10 @@ float CG_CpmaSlide(int start, int time);
 qhandle_t CG_ChatBalloonShader(void);
 void CG_ServerPickups(const playerState_t* server, playerState_t* ops);
 void CG_CheckChangedPredictableEvents(playerState_t* ps);
+#ifdef CGAME_Q3A
+int CG_Q3APickupDelayMsec(void);
+centity_t* CG_Q3ADelayedPickup(int item);
+#endif
 
 void trap_Print(const char* fmt);
 

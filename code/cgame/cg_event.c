@@ -1120,6 +1120,16 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
                 item = &bg_itemlist[index];
 
 #ifdef CGAME_Q3A
+                if (es->number == cg.snap->ps.clientNum) {
+                    centity_t* itemEnt = CG_Q3ADelayedPickup(index);
+
+                    if (itemEnt && itemEnt->delaySpawnPlayed) {
+                        break;
+                    }
+                    if (itemEnt) {
+                        itemEnt->delaySpawnPlayed = qtrue;
+                    }
+                }
                 if (es->number == cg.clientNum && item->classname && cg_teamTask.integer &&
                     CG_IS_LOCAL_CLIENT_ON_SCREEN()) {
                     int markType = 0;
@@ -1189,6 +1199,18 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
                     CG_Error("CG_EntityEvent: invalid item index %d\n", index);
                 }
                 item = &bg_itemlist[index];
+#ifdef CGAME_Q3A
+                if (es->number == cg.snap->ps.clientNum) {
+                    centity_t* itemEnt = CG_Q3ADelayedPickup(index);
+
+                    if (itemEnt && itemEnt->delaySpawnPlayed) {
+                        break;
+                    }
+                    if (itemEnt) {
+                        itemEnt->delaySpawnPlayed = qtrue;
+                    }
+                }
+#endif
                 if (item->pickup_sound) {
                     trap_S_StartSound(NULL, cg.snap->ps.clientNum, CHAN_AUTO, trap_S_RegisterSound(item->pickup_sound, qfalse));
                 }

@@ -279,7 +279,27 @@ static void CG_InterpolatePlayerState(qboolean grabAngles) {
 static void CG_TouchItem(centity_t* cent) {
     gitem_t* item;
 
-    if (!cg_predictItems.integer || (cent->currentState.eFlags & EF_NODRAW)) {
+    if (!cg_predictItems.integer) {
+        return;
+    }
+    if (cent->currentState.modelindex <= 0 || cent->currentState.modelindex >= bg_numItems) {
+        return;
+    }
+    item = &bg_itemlist[cent->currentState.modelindex];
+
+    if (cent->delaySpawn > cg.time) {
+        cent->currentState.eFlags |= EF_NODRAW;
+        cent->nextState.eFlags |= EF_NODRAW;
+        if (item->giType == IT_WEAPON) {
+            cg.predictedPlayerState.stats[STAT_WEAPONS] |= 1 << item->giTag;
+            if (!cg.predictedPlayerState.ammo[item->giTag]) {
+                cg.predictedPlayerState.ammo[item->giTag] = 1;
+            }
+        }
+        return;
+    }
+
+    if (cent->currentState.eFlags & EF_NODRAW) {
         return;
     }
     if (!BG_PlayerTouchesItem(&cg.predictedPlayerState, &cent->currentState, cg.time, cgs.itemHeight)) {
@@ -295,8 +315,6 @@ static void CG_TouchItem(centity_t* cent) {
         return;
     }
 
-    item = &bg_itemlist[cent->currentState.modelindex];
-
     if (item->giType == IT_TEAM && item->giTag >= PW_REDFLAG && item->giTag <= PW_NEUTRALFLAG) {
         return;
     }
@@ -304,9 +322,12 @@ static void CG_TouchItem(centity_t* cent) {
     BG_AddPredictableEventToPlayerstate(EV_ITEM_PICKUP, cent->currentState.modelindex, &cg.predictedPlayerState);
 
     cent->currentState.eFlags |= EF_NODRAW;
+    cent->nextState.eFlags |= EF_NODRAW;
 
     cent->miscTime = cg.time;
     cent->pickupFrame = cg.clientFrame;
+    cent->delaySpawn = cg.time + CG_Q3APickupDelayMsec();
+    cent->delaySpawnPlayed = qfalse;
 
     if (item->giType == IT_WEAPON) {
         cg.predictedPlayerState.stats[STAT_WEAPONS] |= 1 << item->giTag;
