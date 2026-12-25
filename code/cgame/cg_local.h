@@ -2483,7 +2483,7 @@ int CG_Q3AOverlayTeam(void);
 void CG_Q3ARequestFreezeStatus(void);
 void CG_Q3ARequestScoreStats(void);
 void CG_Q3AUpdateOSPUserInfo(void);
-extern vmCvar_t cg_predictMissiles, cg_predictHitscan;
+extern vmCvar_t cg_predictHitscan;
 void CG_Q3AParseWeaponPrediction(void);
 void CG_Q3AResetWeaponPrediction(void);
 void CG_Q3ARecordFire(int before, const playerState_t* ps);

@@ -2215,7 +2215,7 @@ static void ST_DrawTip(void) {
     tip = stCvars[stTipRow].tip;
     if (st.q3aPredictionFlags >= 0) {
         const char* name = stCvars[stTipRow].cvar;
-        int bit = (!Q_stricmp(name, "ch_predictlocalprojectiles") || !Q_stricmp(name, "cg_predictMissiles")) ? 1 :
+        int bit = !Q_stricmp(name, "ch_predictlocalprojectiles") ? 1 :
                   !Q_stricmp(name, "cg_predictHitscan") ? 2 : 0;
         if (bit) {
             Com_sprintf(predictionTip, sizeof(predictionTip), "%s %s", tip,

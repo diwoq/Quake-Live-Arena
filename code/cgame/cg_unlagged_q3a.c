@@ -54,7 +54,7 @@ static struct {
     int tick, candidate, snapTime;
 } pred;
 
-vmCvar_t cg_predictMissiles, cg_predictHitscan;
+vmCvar_t cg_predictHitscan;
 
 void CG_Q3AResetWeaponPrediction(void) {
     memset(&pred, 0, sizeof(pred));
@@ -140,7 +140,7 @@ static qboolean PredictHitscan(void) {
 }
 
 static qboolean PredictBolts(void) {
-    return (cfg.flags & 1) && (ch_predictLocalProjectiles.integer || cg_predictMissiles.integer) && LocalPlayer();
+    return (cfg.flags & 1) && ch_predictLocalProjectiles.integer && LocalPlayer();
 }
 
 static int Ping(void) {
