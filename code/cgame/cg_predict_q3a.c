@@ -665,6 +665,8 @@ void CG_PredictPlayerState(void) {
     }
     cg.predictedPlayerState = *base;
 
+    CG_ServerPickups(&cg.predictedPlayerState, &oldPlayerState);
+
     if (BG_Q3MSKMovement(&cgs.q3aPhysics) && (cgs.q3aPhysics.ratFlags & Q3A_RAT_NOOVERBOUNCE)) {
         int commandTime = cg.predictedPlayerState.commandTime;
         if (cg.thisFrameTeleport) {

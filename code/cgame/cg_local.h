@@ -592,6 +592,7 @@ typedef struct teamStatsRow_s {
 } teamStatsRow_t;
 
 #define MAX_PREDICTED_EVENTS 16
+#define MAX_PREDICTED_PICKUPS 8
 
 #ifdef CGAME_Q3A
 #include "cg_teamtasks.h"
@@ -791,6 +792,11 @@ typedef struct {
     int lastAutoFireTime;
     int lastOwnFiringTime;
 
+    qboolean serverEventsValid;
+    int serverEvents;
+    int pickupNext;
+    int pickupItems[MAX_PREDICTED_PICKUPS];
+    int pickupTimes[MAX_PREDICTED_PICKUPS];
     int itemPickup;
     int itemPickupLast;
     int itemPickupCount;
@@ -2545,6 +2551,7 @@ qboolean CG_CpmaFadingOut(int start, int fadein, int fadedelay, int time);
 float CG_CpmaSlide(int start, int time);
 
 qhandle_t CG_ChatBalloonShader(void);
+void CG_ServerPickups(const playerState_t* server, playerState_t* ops);
 void CG_CheckChangedPredictableEvents(playerState_t* ps);
 
 void trap_Print(const char* fmt);
