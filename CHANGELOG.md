@@ -7,6 +7,7 @@ Dates follow the tagged commits. For alpha-1 through alpha-3, which have no loca
 - Mouse and keyboard are sampled after the FPS wait, and Steam, Discord, Workshop and other background work run after the frame is drawn. Input stays closer to the picture on screen.
 - On Quake III Arena servers, a joining player keeps their name on the scoreboard. The score column shows `connecting`, and ping is hidden instead of `-1`.
 - On Quake III Arena servers, grenades, rockets and BFG shots draw a quad shell when the server marks the missile with quad.
+- On Quake III Arena servers, console prints keep `^` digit and `^` letter color codes inside a nickname, so the name is no longer painted entirely in the color of its first code.
 
 ## 0.0.1-alpha-17 (2026-12-24)
 

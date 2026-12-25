@@ -1435,8 +1435,14 @@ void CL_ConsolePrint(char* txt) {
             int rgb;
             int token = Q_OSPColorToken(txt, &rgb);
             if (token) {
-                if (rgb >= 0)
+                if (rgb >= 0) {
                     color = CON_RGB_COLOR | rgb;
+                } else {
+                    int code = Con_ColorCode(txt);
+                    if (code >= 0) {
+                        color = code;
+                    }
+                }
                 txt += token;
                 continue;
             }
