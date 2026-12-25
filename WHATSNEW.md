@@ -6,6 +6,7 @@ Short notes for players. The full changelog is in CHANGELOG.md.
 
 - Updated to Quake Zero 4.1.0-beta-1
 - Q3A time nudge and player interpolation
+- Smooth Q3A player movement above 250 FPS
 - Lightning effects wait until the shaft is ready
 - Predicted Q3A pickups stay hidden until they respawn
 - Pickup sound and announcement fix
