@@ -694,7 +694,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_statsPosition, "cg_statsPosition", "1", CVAR_ARCHIVE, "1", "4"},
     {&cg_wstatsAuto, "cg_wstatsAuto", "1", CVAR_ARCHIVE},
     {&cg_freezeSoundFix, "cg_freezeSoundFix", "0", CVAR_ARCHIVE},
-    {&cg_smoothClients, "cg_smoothClients", "0", CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "1"},
+    {&cg_smoothClients, "cg_smoothClients", "0", CVAR_ARCHIVE | CVAR_USERINFO, "0", "1"},
     {&cg_teamTask, "cg_teamTask", "31", CVAR_ARCHIVE},
     {&cg_teamTaskMarkTime, "cg_teamTaskMarkTime", "5000", CVAR_ARCHIVE},
     {&cg_teamTaskScale, "cg_teamTaskScale", "1.0", CVAR_ARCHIVE},

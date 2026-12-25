@@ -50,6 +50,7 @@ static void CG_CacheFrozenBody(centity_t* cent) {
 #endif
 
 static void CG_TransitionEntity(centity_t* cent) {
+#ifndef CGAME_Q3A
     int i;
 
     cent->stuckAxes = 0;
@@ -65,6 +66,7 @@ static void CG_TransitionEntity(centity_t* cent) {
             }
         }
     }
+#endif
 
     cent->currentState = cent->nextState;
     cent->currentValid = qtrue;

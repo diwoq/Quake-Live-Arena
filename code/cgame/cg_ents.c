@@ -1219,6 +1219,24 @@ void CG_AdjustPositionForMover(const vec3_t in, int moverNum, int fromTime, int 
     VectorAdd(angles_in, deltaAngles, angles_out);
 }
 
+#ifdef CGAME_Q3A
+static int CG_Q3APlayerLerpTime(void) {
+    usercmd_t cmd;
+    int lerpTime = cg.time;
+
+    if (trap_GetPendingCmd(&cmd) && trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd)) {
+        lerpTime = cmd.serverTime;
+    }
+    if (cg.snap && lerpTime < cg.snap->serverTime) {
+        lerpTime = cg.snap->serverTime;
+    }
+    if (cg.nextSnap && lerpTime >= cg.nextSnap->serverTime) {
+        lerpTime = cg.nextSnap->serverTime - 1;
+    }
+    return lerpTime;
+}
+#endif
+
 static void CG_InterpolateEntityPosition(centity_t* cent) {
     vec3_t current, next;
     float f;
@@ -1228,6 +1246,13 @@ static void CG_InterpolateEntityPosition(centity_t* cent) {
     }
 
     f = cg.frameInterpolation;
+#ifdef CGAME_Q3A
+    if (cent->currentState.eType == ET_PLAYER) {
+        int delta = cg.nextSnap->serverTime - cg.snap->serverTime;
+
+        f = delta ? (float)(CG_Q3APlayerLerpTime() - cg.snap->serverTime) / delta : 0.0f;
+    }
+#endif
 
     BG_EvaluateTrajectory(&cent->currentState.pos, cg.snap->serverTime, current);
     BG_EvaluateTrajectory(&cent->nextState.pos, cg.nextSnap->serverTime, next);
@@ -1244,6 +1269,7 @@ static void CG_InterpolateEntityPosition(centity_t* cent) {
     cent->lerpAngles[2] = LerpAngle(current[2], next[2], f);
 }
 
+#ifndef CGAME_Q3A
 static void CG_EvaluateTrajectoryFrac(const trajectory_t* tr, int atTime, vec3_t result) {
     vec3_t next;
 
@@ -1256,13 +1282,16 @@ static void CG_EvaluateTrajectoryFrac(const trajectory_t* tr, int atTime, vec3_t
     result[1] += cg.timeFraction * (next[1] - result[1]);
     result[2] += cg.timeFraction * (next[2] - result[2]);
 }
+#endif
 
 static void CG_CalcEntityLerpPositions(centity_t* cent) {
     static int lastNudge;
     int frameMsec = cg_svFps.integer > 0 ? (int)(1000.0f / cg_svFps.integer) : 0;
     int timeshift = 0;
+#ifndef CGAME_Q3A
     qboolean remotePlayer = cent->currentState.number < MAX_CLIENTS &&
                             cent->currentState.clientNum != cg.predictedPlayerState.clientNum;
+#endif
 
 #ifdef CGAME_Q3A
     // OSP2-BE / ioquake3: interpolate snapshot origins when cg_smoothClients is 0.
@@ -1283,15 +1312,13 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
         return;
     }
 
-    if (remotePlayer
-#ifdef CGAME_Q3A
-        && cg_smoothClients.integer
-#endif
-    ) {
+#ifndef CGAME_Q3A
+    if (remotePlayer) {
         cent->currentState.pos.trType = TR_LINEAR_STOP;
         cent->currentState.pos.trTime = cg.snap->serverTime;
         cent->currentState.pos.trDuration = frameMsec * 2;
     }
+#endif
 
     if (cent->currentState.eType == ET_MISSILE && cent->currentState.weapon != WP_GRAPPLING_HOOK) {
         if (cent->currentState.otherEntityNum == cg.clientNum) {
@@ -1318,6 +1345,10 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
         }
     }
 
+#ifdef CGAME_Q3A
+    BG_EvaluateTrajectory(&cent->currentState.pos, cg.time + timeshift, cent->lerpOrigin);
+    BG_EvaluateTrajectory(&cent->currentState.apos, cg.time + timeshift, cent->lerpAngles);
+#else
     CG_EvaluateTrajectoryFrac(&cent->currentState.pos, cg.time + timeshift, cent->lerpOrigin);
     CG_EvaluateTrajectoryFrac(&cent->currentState.apos, cg.time + timeshift, cent->lerpAngles);
 
@@ -1330,6 +1361,7 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
             }
         }
     }
+#endif
 
     if (timeshift != 0) {
         trace_t tr;
