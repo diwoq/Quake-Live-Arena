@@ -925,6 +925,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cl_crosshairCode", "current crosshair code (set by the game)"},
     {"cl_crosshairShare", "1 = share your crosshair code with spectators, 0 = do not share"},
     {"cl_updateStatus", "set by the game: latest if this is the newest stable version, available if there is a newer one"},
+    {"cl_updateName", "set by the game: the name of the version in cl_updateVersion, such as 4.0.0 Hotfix"},
     {"cl_updateVersion", "set by the game: the version the main menu shows, yours when it is the newest, the new one when there is one"},
     {"cl_autoRecordDemo", "records a demo of every map you play"},
     {"cl_matchAlerts", "lets you know a match or a round is starting while the game is minimized; add the values\n"
