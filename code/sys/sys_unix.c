@@ -38,6 +38,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <sys/file.h>
 #include <fenv.h>
 #include <sys/wait.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <pthread.h>
 #include <time.h>
 #include <spawn.h>
 #if defined(__GLIBC__) || defined(__APPLE__)
@@ -1469,19 +1472,117 @@ static void Sys_HoldGameLock(const char* path) {
     close(fd);
 }
 
+static pthread_mutex_t sys_joinLock = PTHREAD_MUTEX_INITIALIZER;
+static char sys_joinText[128];
+static volatile int sys_joinReady;
+static int sys_joinStarted;
+
+static qboolean Sys_JoinAddress(const char* text) {
+    int i;
+
+    if (!text || !text[0]) {
+        return qfalse;
+    }
+    for (i = 0; text[i]; i++) {
+        char c = text[i];
+
+        if (!(c >= '0' && c <= '9') && c != '.' && c != ':') {
+            return qfalse;
+        }
+    }
+    return i < (int)sizeof(sys_joinText) ? qtrue : qfalse;
+}
+
+static void Sys_GameSocketPath(char* out, int size) {
+    const char* dir = getenv("XDG_RUNTIME_DIR");
+
+    if (dir && dir[0]) {
+        Com_sprintf(out, size, "%s/qla-game.sock", dir);
+    } else {
+        Com_sprintf(out, size, "/tmp/qla-game-%u.sock", (unsigned)getuid());
+    }
+}
+
+static void* Sys_GameSockThread(void* unused) {
+    char path[MAX_OSPATH];
+    int listenfd;
+    struct sockaddr_un addr;
+
+    (void)unused;
+    Sys_GameSocketPath(path, sizeof(path));
+    unlink(path);
+    listenfd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (listenfd < 0) {
+        return NULL;
+    }
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    Q_strncpyz(addr.sun_path, path, sizeof(addr.sun_path));
+    if (bind(listenfd, (struct sockaddr*)&addr, sizeof(addr)) != 0 || listen(listenfd, 4) != 0) {
+        close(listenfd);
+        return NULL;
+    }
+    chmod(path, 0600);
+    for (;;) {
+        int fd = accept(listenfd, NULL, NULL);
+        char buf[128];
+        ssize_t got;
+
+        if (fd < 0) {
+            continue;
+        }
+        got = recv(fd, buf, sizeof(buf) - 1, 0);
+        if (got > 0) {
+            int i;
+            const char* reply = "ERR invalid\n";
+            char* address;
+
+            buf[got] = '\0';
+            for (i = 0; buf[i] && buf[i] != '\r' && buf[i] != '\n'; i++) {
+            }
+            buf[i] = '\0';
+            address = buf;
+            while (*address == ' ' || *address == '\t') {
+                address++;
+            }
+            if (!Q_stricmpn(address, "CONNECT ", 8)) {
+                address += 8;
+                while (*address == ' ') {
+                    address++;
+                }
+                if (Sys_JoinAddress(address)) {
+                    pthread_mutex_lock(&sys_joinLock);
+                    Q_strncpyz(sys_joinText, address, sizeof(sys_joinText));
+                    pthread_mutex_unlock(&sys_joinLock);
+                    sys_joinReady = 1;
+                    reply = "OK\n";
+                }
+            }
+            send(fd, reply, strlen(reply), 0);
+        }
+        close(fd);
+    }
+}
+
 void Sys_GameLock(void) {
     const char* dir = getenv("XDG_RUNTIME_DIR");
     const char* tmp = getenv("TMPDIR");
     char path[MAX_OSPATH];
+    pthread_t thread;
 
     if (dir && dir[0]) {
         Com_sprintf(path, sizeof(path), "%s/qla-game.lock", dir);
         Sys_HoldGameLock(path);
-        return;
+    } else {
+        Com_sprintf(path, sizeof(path), "%s/qla-game-%u.lock", tmp && tmp[0] ? tmp : "/tmp", (unsigned)getuid());
+        Sys_HoldGameLock(path);
+        Sys_HoldGameLock("/tmp/qla-game.lock");
     }
-    Com_sprintf(path, sizeof(path), "%s/qla-game-%u.lock", tmp && tmp[0] ? tmp : "/tmp", (unsigned)getuid());
-    Sys_HoldGameLock(path);
-    Sys_HoldGameLock("/tmp/qla-game.lock");
+    if (!sys_joinStarted) {
+        sys_joinStarted = 1;
+        pthread_create(&thread, NULL, Sys_GameSockThread, NULL);
+        pthread_detach(thread);
+    }
 }
 
 static qboolean sys_launcherOpened;
@@ -1500,27 +1601,14 @@ void Sys_ReturnToLauncher(void) {
 }
 
 qboolean Sys_LauncherJoin(char* out, int size) {
-    const char* path = getenv("QLA_JOIN");
-    char text[128];
-    FILE* f;
-    size_t got;
-
-    if (!path || !path[0]) {
-        struct stat st;
-
-        path = va("%s/qla-join.txt", Cvar_VariableString("fs_basepath"));
-        if (stat(path, &st) != 0 || time(NULL) - st.st_mtime > 30) {
-            return qfalse;
-        }
-    }
-    if ((f = fopen(path, "rb")) == NULL) {
+    if (!sys_joinReady) {
         return qfalse;
     }
-    got = fread(text, 1, sizeof(text) - 1, f);
-    fclose(f);
-    unlink(path);
-    text[got] = '\0';
-    Q_strncpyz(out, text, size);
+    pthread_mutex_lock(&sys_joinLock);
+    Q_strncpyz(out, sys_joinText, size);
+    sys_joinText[0] = '\0';
+    sys_joinReady = 0;
+    pthread_mutex_unlock(&sys_joinLock);
     return qtrue;
 }
 

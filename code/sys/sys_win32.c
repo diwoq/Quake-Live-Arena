@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "sys_local.h"
 
 #include <windows.h>
+#include <sddl.h>
 #include <winhttp.h>
 #include <shellapi.h>
 #ifdef _MSC_VER
@@ -1464,8 +1465,93 @@ qboolean Sys_LauncherHandoff(int argc, char** argv) {
     return Sys_StartLauncher(p, LAUNCHER_WAIT_MS);
 }
 
+static CRITICAL_SECTION sys_joinLock;
+static char sys_joinText[128];
+static volatile LONG sys_joinReady;
+static volatile LONG sys_joinStarted;
+
+static qboolean Sys_JoinAddress(const char* text) {
+    int i;
+
+    if (!text || !text[0]) {
+        return qfalse;
+    }
+    for (i = 0; text[i]; i++) {
+        char c = text[i];
+
+        if (!(c >= '0' && c <= '9') && c != '.' && c != ':') {
+            return qfalse;
+        }
+    }
+    return i < (int)sizeof(sys_joinText) ? qtrue : qfalse;
+}
+
+static void Sys_HandleJoinLine(char* line, HANDLE pipe) {
+    const char* reply = "ERR invalid\n";
+    DWORD wrote = 0;
+    char* address = line;
+
+    while (*address == ' ' || *address == '\t') {
+        address++;
+    }
+    if (!Q_stricmpn(address, "CONNECT ", 8)) {
+        address += 8;
+        while (*address == ' ') {
+            address++;
+        }
+        if (Sys_JoinAddress(address)) {
+            EnterCriticalSection(&sys_joinLock);
+            Q_strncpyz(sys_joinText, address, sizeof(sys_joinText));
+            LeaveCriticalSection(&sys_joinLock);
+            InterlockedExchange(&sys_joinReady, 1);
+            reply = "OK\n";
+        }
+    }
+    WriteFile(pipe, reply, (DWORD)strlen(reply), &wrote, NULL);
+}
+
+static DWORD WINAPI Sys_GamePipeThread(LPVOID unused) {
+    PSECURITY_DESCRIPTOR sd = NULL;
+    SECURITY_ATTRIBUTES sa;
+
+    (void)unused;
+    ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;;GA;;;OW)", SDDL_REVISION_1, &sd, NULL);
+    sa.nLength = sizeof(sa);
+    sa.lpSecurityDescriptor = sd;
+    sa.bInheritHandle = FALSE;
+    for (;;) {
+        HANDLE pipe = CreateNamedPipeW(L"\\\\.\\pipe\\qla-game", PIPE_ACCESS_DUPLEX,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 4, 256, 256, 0, sd ? &sa : NULL);
+        char buf[128];
+        DWORD got = 0;
+        BOOL connected;
+
+        if (pipe == INVALID_HANDLE_VALUE) {
+            Sleep(200);
+            continue;
+        }
+        connected = ConnectNamedPipe(pipe, NULL) ? TRUE : GetLastError() == ERROR_PIPE_CONNECTED;
+        if (connected && ReadFile(pipe, buf, sizeof(buf) - 1, &got, NULL) && got) {
+            int i;
+
+            buf[got] = '\0';
+            for (i = 0; buf[i] && buf[i] != '\r' && buf[i] != '\n'; i++) {
+            }
+            buf[i] = '\0';
+            Sys_HandleJoinLine(buf, pipe);
+            FlushFileBuffers(pipe);
+        }
+        DisconnectNamedPipe(pipe);
+        CloseHandle(pipe);
+    }
+}
+
 void Sys_GameLock(void) {
     CreateMutexW(NULL, FALSE, L"Local\\qla-game");
+    if (InterlockedCompareExchange(&sys_joinStarted, 1, 0) == 0) {
+        InitializeCriticalSection(&sys_joinLock);
+        CloseHandle(CreateThread(NULL, 0, Sys_GamePipeThread, NULL, 0, NULL));
+    }
 }
 
 static qboolean sys_launcherOpened;
@@ -1484,30 +1570,28 @@ void Sys_ReturnToLauncher(void) {
     }
 }
 
-qboolean Sys_LauncherJoin(char* out, int size) {
-    wchar_t path[MAX_OSPATH];
-    DWORD n = GetEnvironmentVariableW(L"QLA_JOIN", path, ARRAY_LEN(path));
-    char text[128];
-    FILE* f;
-    size_t got;
+static BOOL CALLBACK Sys_RaiseGameWindow(HWND hwnd, LPARAM pid) {
+    DWORD windowPid = 0;
 
-    if (!n || n >= ARRAY_LEN(path)) {
-        struct _stat64 st;
-
-        if (!MultiByteToWideChar(CP_UTF8, 0, va("%s\\qla-join.txt", Cvar_VariableString("fs_basepath")), -1, path,
-                                 ARRAY_LEN(path)) ||
-            _wstat64(path, &st) != 0 || _time64(NULL) - st.st_mtime > 30) {
-            return qfalse;
-        }
+    GetWindowThreadProcessId(hwnd, &windowPid);
+    if (windowPid != (DWORD)pid || !IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) {
+        return TRUE;
     }
-    if ((f = _wfopen(path, L"rb")) == NULL) {
+    ShowWindow(hwnd, SW_RESTORE);
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    return FALSE;
+}
+
+qboolean Sys_LauncherJoin(char* out, int size) {
+    if (!InterlockedCompareExchange(&sys_joinReady, 0, 1)) {
         return qfalse;
     }
-    got = fread(text, 1, sizeof(text) - 1, f);
-    fclose(f);
-    _wremove(path);
-    text[got] = '\0';
-    Q_strncpyz(out, text, size);
+    EnterCriticalSection(&sys_joinLock);
+    Q_strncpyz(out, sys_joinText, size);
+    sys_joinText[0] = '\0';
+    LeaveCriticalSection(&sys_joinLock);
+    EnumWindows(Sys_RaiseGameWindow, (LPARAM)GetCurrentProcessId());
     return qtrue;
 }
 
