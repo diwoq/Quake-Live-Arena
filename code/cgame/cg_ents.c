@@ -1252,7 +1252,8 @@ static void CG_InterpolateEntityPosition(centity_t* cent) {
 
     f = cg.frameInterpolation;
 #ifdef CGAME_Q3A
-    if (cent->currentState.eType == ET_PLAYER) {
+    if (cent->currentState.eType == ET_PLAYER &&
+        (cg_comMaxfps.integer == 125 || cg_comMaxfps.integer == 250)) {
         int delta = cg.nextSnap->serverTime - cg.snap->serverTime;
 
         f = delta ? (float)(CG_Q3APlayerLerpTime() - cg.snap->serverTime) / delta : 0.0f;
