@@ -1152,6 +1152,26 @@ static unsigned int CG_LightningColor(void) {
     return (color >> 8) && (color & 0xff) ? color : 0;
 }
 
+static qboolean CG_OwnCanFire(const playerState_t* ps, int weapon) {
+    return ps->weapon == weapon && ps->stats[STAT_HEALTH] > 0 && ps->pm_type == PM_NORMAL &&
+           ps->ammo[weapon] != 0 && (ps->eFlags & EF_FIRING);
+}
+
+static qboolean CG_OwnLightningFiring(void) {
+    return CG_OwnCanFire(&cg.predictedPlayerState, WP_LIGHTNING) &&
+           cg.predictedPlayerState.weaponstate == WEAPON_FIRING;
+}
+
+static qboolean CG_OwnFiringSoundAllowed(int clientNum) {
+    int weaponstate;
+
+    if (clientNum != cg.predictedPlayerState.clientNum) {
+        return qtrue;
+    }
+    weaponstate = cg.predictedPlayerState.weaponstate;
+    return weaponstate == WEAPON_READY || weaponstate == WEAPON_FIRING;
+}
+
 static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     trace_t trace;
     refEntity_t beam;
@@ -1162,6 +1182,10 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     unsigned int color;
 
     if (cent->currentState.weapon != WP_LIGHTNING) {
+        return;
+    }
+
+    if (cent->currentState.number == cg.predictedPlayerState.clientNum && !CG_OwnLightningFiring()) {
         return;
     }
 
@@ -1498,7 +1522,8 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
     if (!ps || ps->pm_type == PM_SPECTATOR) {
         cent->pe.lightningFiring = qfalse;
         cent->pe.continuousFiring = qfalse;
-        if ((cent->currentState.eFlags & EF_FIRING) && weapon->firingSound) {
+        if ((cent->currentState.eFlags & EF_FIRING) && weapon->firingSound &&
+            CG_OwnFiringSoundAllowed(cent->currentState.number)) {
             if (VectorCompare(cg.snap->ps.grapplePoint, vec3_origin)) {
                 trap_S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
                                        weapon->firingSound);
@@ -1628,7 +1653,13 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
         nonPredictedCent = cent;
     }
 
-    if ((weaponNum == WP_LIGHTNING || weaponNum == WP_GAUNTLET || weaponNum == WP_GRAPPLING_HOOK) && (nonPredictedCent->currentState.eFlags & EF_FIRING)) {
+    if (weaponNum == WP_LIGHTNING &&
+        cent->currentState.number == cg.predictedPlayerState.clientNum) {
+        if (!CG_OwnLightningFiring()) {
+            return;
+        }
+    } else if ((weaponNum == WP_LIGHTNING || weaponNum == WP_GAUNTLET || weaponNum == WP_GRAPPLING_HOOK) &&
+               (nonPredictedCent->currentState.eFlags & EF_FIRING)) {
     } else {
         if (cg.time - cent->muzzleFlashTime > MUZZLE_FLASH_TIME && !cent->pe.railgunFlash) {
             return;
@@ -1739,7 +1770,8 @@ void CG_AddViewWeapon(playerState_t* ps) {
         }
         CG_RegisterWeapon(ps->weapon);
         weapon = &cg_weapons[ps->weapon];
-        if (cg.predictedPlayerState.eFlags & EF_FIRING) {
+        if ((cg.predictedPlayerState.eFlags & EF_FIRING) &&
+            CG_OwnFiringSoundAllowed(cg.predictedPlayerEntity.currentState.number)) {
             cg.predictedPlayerEntity.pe.lightningFiring = qtrue;
             sfx = weapon->pullSound;
             if (!sfx || VectorCompare(cg.snap->ps.grapplePoint, vec3_origin)) {
