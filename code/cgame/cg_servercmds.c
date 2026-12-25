@@ -1243,6 +1243,7 @@ static void CG_ParseQ3APhysics(void) {
 void CG_ParseServerinfo(void) {
     const char* info;
     const char* mapname;
+    const char* number;
     const char* version;
 
     info = CG_ConfigString(CS_SERVERINFO);
@@ -1263,8 +1264,11 @@ void CG_ParseServerinfo(void) {
         const char* game = Info_ValueForKey(info, "com_gamename");
 
         cgs.ioqlServer = !Q_stricmp(game, "ioquakelive") || !Q_stricmp(game, "quakezero");
+        number = Info_ValueForKey(info, "qz");
         version = Info_ValueForKey(info, "version");
-        if (!Q_stricmpn(version, "ioquakelive v", 13)) {
+        if (number[0]) {
+            cgs.ioqlVersion = BG_IoqlVersion(number);
+        } else if (!Q_stricmpn(version, "ioquakelive v", 13)) {
             cgs.ioqlVersion = BG_IoqlVersion(version + 13);
         } else if (!Q_stricmpn(version, "quakezero v", 11)) {
             cgs.ioqlVersion = BG_IoqlVersion(version + 11);

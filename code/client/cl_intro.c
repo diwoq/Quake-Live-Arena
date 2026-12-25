@@ -910,7 +910,7 @@ static void Intro_Version(float t, float x0) {
     float line = INTRO_VER_SIZE * 1.15f, x = x0, px, py, wide;
     int i, n = 0;
 
-    for (i = 0; to[i] && to[i] != '-' && to[i] != '+'; i++) {
+    for (i = 0; to[i] && to[i] != '-' && to[i] != '+' && to[i] != ' '; i++) {
         float late = n * 0.09f, at, part;
         int last, digit, k;
 
