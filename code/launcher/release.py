@@ -49,22 +49,20 @@ def reuse_inputs(previous, source, public, serial):
         label = target.replace("x86_64", "x64")
         archive = previous/("qla-"+label+(".zip" if win else ".tar.gz"))
         manual = read_archive(archive)
-        launcher = previous/("qla-launcher-"+label+(".exe" if win else ""))
         parts = old["platforms"][target]
         verified = {}
-        for component in ("engine", "vm", "renderers", "dependencies", "launcher"):
+        for component in ("engine", "vm", "renderers", "dependencies"):
             for name, info in parts[component]["files"].items():
-                data = launcher.read_bytes() if component=="launcher" else manual[name]
+                data = manual[name]
                 if hashlib.sha256(data).hexdigest() != info["sha256"]:
                     raise ValueError("Invalid previous file: "+name)
-                if component!="launcher":
-                    verified[name] = data
+                verified[name] = data
         for extra in ("COPYING.txt", "README.txt", "q3a/Copy pak0-pak8 here.txt"):
             if extra in manual:
                 verified[extra] = manual[extra]
         path = source/f"verified-{target}.zip"
         path.write_bytes(pack(verified))
-        inputs.append((target,path,launcher))
+        inputs.append((target,path))
     return inputs
 
 
@@ -73,8 +71,7 @@ def prepare(source, out, version, serial, repo, previous=None):
     for target in targets:
         win = target.startswith("windows")
         archive = source / ("qla-" + version + "-" + target + (".zip" if win else ".tar.gz"))
-        launcher = source / ("qla-launcher-" + target + (".exe" if win else ""))
-        inputs.append((target, archive, launcher))
+        inputs.append((target, archive))
     if previous:
         inputs = reuse_inputs(previous, source, os.environ["QLA_PUBLIC_KEY"], serial)
     # Use one checkout for the shared PK3, independent of OS checkout line endings.
@@ -86,7 +83,7 @@ def prepare(source, out, version, serial, repo, previous=None):
     if previous:
         old = json.loads((previous/"manifest.json").read_bytes())
         for target in targets:
-            for part in ("engine", "vm", "renderers", "dependencies", "launcher"):
+            for part in ("engine", "vm", "renderers", "dependencies"):
                 if old["platforms"][target][part]["files"] != manifest["platforms"][target][part]["files"]:
                     raise ValueError("Resource-only release changed "+part)
     for arch in ("x86_64", "arm64"):
@@ -197,31 +194,25 @@ def finalize(version, folder, public, digest, unlock):
     manifest = json.loads(raw)
     if manifest["version"] != version or manifest["schema"] != 2 or set(manifest["platforms"]) != set(targets):
         raise ValueError("Unexpected release")
-    expected = {"manifest.json", "qla-launcher-win64.zip", "qla-macos-x64.zip", "qla-macos-arm64.zip"}
+    expected = {"manifest.json", "qla-macos-x64.zip", "qla-macos-arm64.zip"}
     for target, parts in manifest["platforms"].items():
-        if set(parts) != {"engine","renderers","dependencies","vm","launcher","assets"}:
+        if set(parts) != {"engine","renderers","dependencies","vm","assets"}:
             raise ValueError("Incomplete release")
         label = target.replace("x86_64", "x64")
         name = "qla-"+label+(".zip" if target.startswith("windows") else ".tar.gz")
         expected.add(name)
         manual = read_archive(folder/name)
         if set(manual) - {"COPYING.txt","README.txt","q3a/Copy pak0-pak8 here.txt"} != {
-                n for part, item in parts.items() if part != "launcher" for n in item["files"]}:
+                n for item in parts.values() for n in item["files"]}:
             raise ValueError(name)
         for part, item in parts.items():
             asset = item["asset"]
             if asset not in names or Path(asset).name != asset or checksum(folder/asset) != item["sha256"]:
                 raise ValueError(asset)
-            if part == "launcher" and public.encode() not in (folder/asset).read_bytes():
-                raise ValueError("Wrong public key embedded in "+asset)
             expected.add(asset)
             for path, meta in item["files"].items():
-                data = (folder/asset).read_bytes() if part == "launcher" else manual[path]
-                if hashlib.sha256(data).hexdigest() != meta["sha256"]:
+                if hashlib.sha256(manual[path]).hexdigest() != meta["sha256"]:
                     raise ValueError(path)
-    win = manifest["platforms"]["windows-x86_64"]["launcher"]["asset"]
-    if read_archive(folder/"qla-launcher-win64.zip") != {"qla-launcher.exe": (folder/win).read_bytes()}:
-        raise ValueError("Launcher ZIP mismatch")
     if names != expected:
         raise ValueError("Unexpected draft assets")
     key = unlock()

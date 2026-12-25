@@ -34,7 +34,6 @@ with tempfile.TemporaryDirectory() as tmp:
                     info = tarfile.TarInfo(n)
                     info.size = len(data)
                     archive.addfile(info, io.BytesIO(data))
-        (root/("qla-launcher-"+target+(".exe" if windows else ""))).write_bytes(public.encode())
         (root/f"qla-1-macos-{arch}.zip").write_bytes(pack({"app":b"app"}))
     assert whatsnew_items("0.0.1-alpha-12")[0] == "Restored +wstats"
     try:
@@ -64,8 +63,12 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-win-arm64.zip" in notes
     for arch in ("x64", "arm64"):
         assert f"https://github.com/diwoq/QLA-Launcher/releases/latest/download/qla-launcher-linux-{arch}.tar.gz" in notes
+    manifest = json.loads((out/"manifest.json").read_bytes())
+    for parts in manifest["platforms"].values():
+        assert "launcher" not in parts
+    assert not any(asset.name.startswith("qla-launcher-") for asset in out.iterdir())
     for asset in out.iterdir():
-        if asset.name != "manifest.json" and not asset.name.startswith("qla-launcher-"):
+        if asset.name != "manifest.json":
             assert f"/releases/download/v1/{asset.name}" in notes, asset.name
     checks = "".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"
                      for p in sorted(out.iterdir(),key=lambda p:p.name))

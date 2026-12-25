@@ -36,7 +36,7 @@ def build(version, serial, inputs, out, key, assets_path=None, *, reuse_vm=False
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"schema": 2, "version": version, "serial": serial, "platforms": {}}
     shared = assets_path.read_bytes() if assets_path else None
-    for target, archive, launcher in inputs:
+    for target, archive in inputs:
         system, arch = target.split("-")
         windows = system == "windows"
         if target in manifest["platforms"] or system not in ("windows", "linux") or arch not in ("x86_64", "arm64"):
@@ -84,11 +84,6 @@ def build(version, serial, inputs, out, key, assets_path=None, *, reuse_vm=False
                         info.size = len(content)
                         info.mode = 0o755 if name in groups["engine"] else 0o644
                         tar.addfile(info, io.BytesIO(content))
-        suffix = ".exe" if windows else ""
-        binary = Path(launcher).read_bytes()
-        emit("launcher", f"qla-launcher-{label}{suffix}", binary, {"qla-launcher"+suffix: binary})
-        if target == "windows-x86_64":
-            (out/"qla-launcher-win64.zip").write_bytes(pack({"qla-launcher.exe": binary}))
     data = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
     (out / "manifest.json").write_bytes(data)
     if key is not None:
@@ -108,8 +103,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--serial", type=int, required=True)
-    parser.add_argument("--input", nargs=3, action="append", required=True,
-                        metavar=("PLATFORM", "ARCHIVE", "LAUNCHER"))
+    parser.add_argument("--input", nargs=2, action="append", required=True,
+                        metavar=("PLATFORM", "ARCHIVE"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--assets", type=Path, help="Override pak01 with a canonical QLA content package")
     args = parser.parse_args()

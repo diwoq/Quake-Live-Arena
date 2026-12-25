@@ -117,23 +117,6 @@ jobs:
       run: |
         export PKG_CONFIG_PATH="$GITHUB_WORKSPACE/sdl3-local/lib/pkgconfig"
         make release -j$(nproc)
-    - name: Fetch the compatibility launcher for legacy clients
-      if: vars.QLA_PUBLIC_KEY != ''
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: diwoq/QLA-Launcher
-        ref: 300b991a0d5e03496a8e393163db9bc70ac79ec4
-        path: bridge
-        persist-credentials: false
-        submodules: recursive
-    - name: Build Linux update launcher
-      if: vars.QLA_PUBLIC_KEY != ''
-      env:
-        QLA_PUBLIC_KEY: ${{ vars.QLA_PUBLIC_KEY }}
-      run: |
-        cmake -S bridge/code/launcher -B build/launcher -DCMAKE_BUILD_TYPE=Release -DQLA_PUBLIC_KEY="$QLA_PUBLIC_KEY"
-        cmake --build build/launcher --target qla-launcher --parallel 4
-        cp build/launcher/qla-launcher "qla-launcher-linux-$BIN_ARCH"
     - name: Package Linux archive
       run: |
         output="build/release-linux-$BIN_ARCH"
@@ -152,9 +135,7 @@ jobs:
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: qla-linux-${{ matrix.arch }}
-        path: |
-          qla-*-linux-${{ matrix.arch }}.tar.gz
-          qla-launcher-linux-${{ matrix.arch }}
+        path: qla-*-linux-${{ matrix.arch }}.tar.gz
         if-no-files-found: error
 
   macos:
@@ -327,26 +308,6 @@ jobs:
     - name: Package Windows archive
       shell: pwsh
       run: ./code/tools/Build-QLA-Release.ps1 -PackageOnly -Platform ${{ matrix.dir }} -Destination .
-    - name: Fetch the compatibility launcher for legacy clients
-      if: vars.QLA_PUBLIC_KEY != ''
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        repository: diwoq/QLA-Launcher
-        ref: 300b991a0d5e03496a8e393163db9bc70ac79ec4
-        path: bridge
-        persist-credentials: false
-        submodules: recursive
-    - name: Package standalone Windows launcher
-      if: vars.QLA_PUBLIC_KEY != ''
-      shell: pwsh
-      env:
-        QLA_PUBLIC_KEY: ${{ vars.QLA_PUBLIC_KEY }}
-      run: |
-        cmake -S bridge/code/launcher -B build/launcher -A ${{ matrix.platform }} "-DQLA_PUBLIC_KEY=$env:QLA_PUBLIC_KEY"
-        if ($LASTEXITCODE) { exit 1 }
-        cmake --build build/launcher --target qla-launcher --config Release --parallel 4
-        if ($LASTEXITCODE) { exit 1 }
-        Copy-Item build/launcher/Release/qla-launcher.exe qla-launcher-windows-${{ matrix.arch }}.exe
     - name: Collect Windows linker maps
       shell: pwsh
       run: |
@@ -363,9 +324,7 @@ jobs:
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: qla-windows-${{ matrix.arch }}
-        path: |
-          qla-*-windows-${{ matrix.arch }}.zip
-          qla-launcher-windows-${{ matrix.arch }}.exe
+        path: qla-*-windows-${{ matrix.arch }}.zip
         if-no-files-found: error
 
 
@@ -413,7 +372,7 @@ jobs:
         options=()
         if [[ "$RESOURCES_ONLY" == "$VERSION" && "$VERSION" != "0.0.1-alpha-10" ]]; then
           python -m pip install 'cryptography>=41'
-          gh release download --dir previous -p 'manifest.json*' -p 'qla-windows-*.zip' -p 'qla-linux-*.tar.gz' -p 'qla-launcher-windows-*.exe' -p 'qla-launcher-linux-*'
+          gh release download --dir previous -p 'manifest.json*' -p 'qla-windows-*.zip' -p 'qla-linux-*.tar.gz'
           options+=(--previous previous)
         fi
         python -B code/launcher/release.py --version "$VERSION" --repo "$GITHUB_REPOSITORY" prepare \
