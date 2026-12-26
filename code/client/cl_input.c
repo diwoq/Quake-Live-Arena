@@ -954,10 +954,15 @@ qboolean CL_ReadyToSendPacket(void) {
         Cvar_Set("cl_maxpackets", "125");
     }
     oldPacketNum = (clc.netchan.outgoingSequence - 1) & PACKET_MASK;
-    if (CL_CommandChangedSinceSent(oldPacketNum)) {
-        return qtrue;
+    if (CL_UsesQ3A()) {
+        // Quake3e batches button and weapon changes on the regular packet clock.
+        delta = cls.realtime - cl.outPackets[oldPacketNum].p_realtime;
+    } else {
+        if (CL_CommandChangedSinceSent(oldPacketNum)) {
+            return qtrue;
+        }
+        delta = (int)((com_frameStartUs - cl.outPackets[oldPacketNum].p_realtimeUs + 500) / 1000);
     }
-    delta = (int)((com_frameStartUs - cl.outPackets[oldPacketNum].p_realtimeUs + 500) / 1000);
     if (delta < 1000 / cl_maxpackets->integer) {
         return qfalse;
     }
