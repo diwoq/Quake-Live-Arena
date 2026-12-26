@@ -468,8 +468,7 @@ static void PM_AirMove(void) {
         PM_AirControl(wishdir, originalWishspeed);
     }
     if (pm_airControl || (pm->q3aPhysics.osp && !pm->q3aPhysics.movementLock)) {
-        const float* direction = cpma ? wishvel : wishdir;
-        if (DotProduct(pm->ps->velocity, direction) < 0) {
+        if (DotProduct(pm->ps->velocity, wishvel) < 0) {
             accel = pm_airStopAccel;
         }
         if (pm->ps->movementDir == 2 || pm->ps->movementDir == 6) {
