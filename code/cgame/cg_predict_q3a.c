@@ -25,6 +25,8 @@ static pmove_t cg_pmove;
 
 static int cg_numSolidEntities;
 static centity_t* cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
+static int cg_numBrushEntities;
+static centity_t* cg_brushEntities[MAX_ENTITIES_IN_SNAPSHOT];
 static int cg_numTriggerEntities;
 static centity_t* cg_triggerEntities[MAX_ENTITIES_IN_SNAPSHOT];
 
@@ -35,6 +37,7 @@ void CG_BuildSolidList(void) {
     entityState_t* ent;
 
     cg_numSolidEntities = 0;
+    cg_numBrushEntities = 0;
     cg_numTriggerEntities = 0;
 
     if (cg.nextSnap && !cg.nextFrameTeleport && !cg.thisFrameTeleport) {
@@ -54,6 +57,10 @@ void CG_BuildSolidList(void) {
         }
 
         if (cent->nextState.solid) {
+            // The list can outlive the transition to nextState. Recheck currentState at use.
+            if (ent->solid == SOLID_BMODEL || cent->nextState.solid == SOLID_BMODEL) {
+                cg_brushEntities[cg_numBrushEntities++] = cent;
+            }
             cg_solidEntities[cg_numSolidEntities] = cent;
             cg_numSolidEntities++;
             continue;
@@ -77,10 +84,25 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
     vec3_t origin, angles;
     centity_t* cent;
 
-    for (i = 0; i < cg_numSolidEntities; i++) {
+    // Temporary boxes only contain CONTENTS_BODY. Capsule collision uses a separate path.
+    qboolean brushesOnly = !capsule && !(mask & CONTENTS_BODY);
+    centity_t** entities = brushesOnly ? cg_brushEntities : cg_solidEntities;
+    int count = brushesOnly ? cg_numBrushEntities : cg_numSolidEntities;
+    vec3_t sweepMin, sweepMax;
+
+    if (!brushesOnly && !capsule) {
+        // Keep a margin for the collision code's surface epsilon and rounding.
+        for (i = 0; i < 3; i++) {
+            sweepMin[i] = MIN(start[i], end[i]) + (mins ? mins[i] : 0) - 1.0f;
+            sweepMax[i] = MAX(start[i], end[i]) + (maxs ? maxs[i] : 0) + 1.0f;
+        }
+    }
+
+    for (i = 0; i < count; i++) {
         qboolean playerShot;
-        cent = cg_solidEntities[i];
+        cent = entities[i];
         ent = &cent->currentState;
+        if (brushesOnly && ent->solid != SOLID_BMODEL) continue;
         playerShot = shot && ent->eType == ET_PLAYER && ent->number >= 0 &&
                      ent->number < MAX_CLIENTS && ent->solid != SOLID_BMODEL;
         if (playerShot) {
@@ -120,6 +142,12 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
 
             VectorCopy(cent->lerpOrigin, origin);
             if (playerShot) CG_Q3AShotBounds(cent, origin, bmins, bmaxs, shot->predicted);
+            // Test the final bounds, including any rewound pose and hitbox expansion.
+            if (!capsule && (origin[0] + bmins[0] > sweepMax[0] || origin[0] + bmaxs[0] < sweepMin[0] ||
+                             origin[1] + bmins[1] > sweepMax[1] || origin[1] + bmaxs[1] < sweepMin[1] ||
+                             origin[2] + bmins[2] > sweepMax[2] || origin[2] + bmaxs[2] < sweepMin[2])) {
+                continue;
+            }
             cmodel = capsule ? trap_CM_TempCapsuleModel(bmins, bmaxs)
                              : trap_CM_TempBoxModel(bmins, bmaxs);
             VectorCopy(vec3_origin, angles);
@@ -201,8 +229,8 @@ int CG_PointContents(const vec3_t point, int passEntityNum) {
 
     contents = trap_CM_PointContents(point, 0);
 
-    for (i = 0; i < cg_numSolidEntities; i++) {
-        cent = cg_solidEntities[i];
+    for (i = 0; i < cg_numBrushEntities; i++) {
+        cent = cg_brushEntities[i];
 
         ent = &cent->currentState;
 
