@@ -2286,6 +2286,7 @@ qboolean CG_YourTeamHasFlag(void);
 qboolean CG_OtherTeamHasFlag(void);
 qhandle_t CG_StatusHandle(int task);
 
+void CG_PreparePlayerRendering(void);
 void CG_Player(centity_t* cent);
 #ifdef CGAME_Q3A
 int CG_Q3AFrozenBodyOwner(const entityState_t* state);

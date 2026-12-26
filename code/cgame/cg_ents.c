@@ -1756,6 +1756,7 @@ void CG_AddPacketEntities(void) {
     AnglesToAxis(cg.autoAngles, cg.autoAxis);
     AnglesToAxis(cg.autoAnglesFast, cg.autoAxisFast);
 
+    CG_PreparePlayerRendering();
     ps = &cg.predictedPlayerState;
     BG_PlayerStateToEntityState(ps, &cg.predictedPlayerEntity.currentState, qfalse);
     if ((ps->pm_flags & PMF_FOLLOW) && ps->stats[STAT_HEALTH] > GIB_HEALTH) {

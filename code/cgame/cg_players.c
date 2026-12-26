@@ -2304,6 +2304,32 @@ static qboolean CG_IsDeadOrFrozen(const entityState_t* state) {
     return (state->eFlags & EF_DEAD) || (state->powerups & (1 << PW_FREEZE));
 }
 
+typedef struct {
+    float pixels;
+    int color;
+    qboolean edge;
+} playerOutline_t;
+
+static int playerColorScale;
+static float outlinePixelsPerUnit;
+static playerOutline_t enemyOutline, teamOutline;
+
+static void CG_PrepareOutline(playerOutline_t* style, int level, int color, int edge) {
+    static const float pixels[] = {0.0f, 1.4f, 2.2f, 3.2f};
+    style->pixels = pixels[MAX(0, MIN(level, 3))];
+    style->color = color;
+    style->edge = edge != 0;
+}
+
+void CG_PreparePlayerRendering(void) {
+    playerColorScale = trap_Cvar_VariableValue("r_colorCorrectActive") == 0 ? 2 : 1;
+    CG_PrepareOutline(&enemyOutline, cg_enemyOutline.integer, cg_enemyOutlineColor.integer, cg_enemyOutlineEdge.integer);
+    CG_PrepareOutline(&teamOutline, cg_teamOutline.integer, cg_teamOutlineColor.integer, cg_teamOutlineEdge.integer);
+    if (enemyOutline.pixels || teamOutline.pixels) {
+        outlinePixelsPerUnit = cg.refdef.height * 0.5f / tan(DEG2RAD(cg.refdef.fov_y * 0.5f));
+    }
+}
+
 static qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity_t* torso, refEntity_t* head) {
     int viewerTeam;
     int playerTeam;
@@ -2333,10 +2359,7 @@ static qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity
         useEnemy = qtrue;
     }
 
-    scale = 1;
-    if (trap_Cvar_VariableValue("r_colorCorrectActive") == 0) {
-        scale = 2;
-    }
+    scale = playerColorScale;
 
     if (cg_deadBodyDarken.integer && CG_IsDeadOrFrozen(&cent->currentState)) {
         Color_UnpackScale(legs, cg_deadBodyColor.integer, scale);
@@ -2655,37 +2678,30 @@ static qhandle_t CG_PlayerOutlineShader(float want) {
     return cgs.media.enemyOutlineShader[i];
 }
 
-static void CG_AddPlayerOutline(const refEntity_t* part, const centity_t* cent, qboolean enemy) {
-    static const float pixels[] = {0.0f, 1.4f, 2.2f, 3.2f};
+static void CG_AddPlayerOutline(const refEntity_t* part, const playerOutline_t* style) {
     refEntity_t outline;
-    float perUnit, unitsPerPixel;
-    int packed, level;
+    float unitsPerPixel;
+    int packed;
 
-    level = enemy ? cg_enemyOutline.integer : cg_teamOutline.integer;
-    if (level <= 0 || !part->hModel || cent->currentState.number == cg.snap->ps.clientNum ||
-        CG_IsDeadOrFrozen(&cent->currentState) || (cent->currentState.powerups & (1 << PW_INVIS))) {
+    if (!style || !part->hModel) {
         return;
     }
-    if (level > 3) {
-        level = 3;
-    }
 
-    perUnit = cg.refdef.height * 0.5f / tan(DEG2RAD(cg.refdef.fov_y * 0.5f));
-    unitsPerPixel = Distance(cg.refdef.vieworg, part->origin) / perUnit;
+    unitsPerPixel = Distance(cg.refdef.vieworg, part->origin) / outlinePixelsPerUnit;
 
     outline = *part;
     outline.customSkin = 0;
     outline.renderfx = (outline.renderfx & ~RF_SHADOW_PLANE) | RF_NOSHADOW;
-    packed = enemy ? cg_enemyOutlineColor.integer : cg_teamOutlineColor.integer;
+    packed = style->color;
 
-    if (enemy ? cg_enemyOutlineEdge.integer : cg_teamOutlineEdge.integer) {
-        outline.customShader = CG_PlayerOutlineShader((pixels[level] + 1.0f) * unitsPerPixel);
+    if (style->edge) {
+        outline.customShader = CG_PlayerOutlineShader((style->pixels + 1.0f) * unitsPerPixel);
         outline.shaderRGBA[0] = outline.shaderRGBA[1] = outline.shaderRGBA[2] = 0;
         outline.shaderRGBA[3] = packed & 0xff;
         trap_R_AddRefEntityToScene(&outline);
     }
 
-    outline.customShader = CG_PlayerOutlineShader(pixels[level] * unitsPerPixel);
+    outline.customShader = CG_PlayerOutlineShader(style->pixels * unitsPerPixel);
     outline.shaderRGBA[0] = (packed >> 24) & 0xff;
     outline.shaderRGBA[1] = (packed >> 16) & 0xff;
     outline.shaderRGBA[2] = (packed >> 8) & 0xff;
@@ -2749,6 +2765,7 @@ void CG_Player(centity_t* cent) {
     float angle;
     vec3_t dir, angles;
     qboolean enemy;
+    const playerOutline_t* outline;
 
     clientNum = cent->currentState.clientNum;
     if (clientNum < 0 || clientNum >= MAX_CLIENTS) {
@@ -2776,6 +2793,11 @@ void CG_Player(centity_t* cent) {
     memset(&head, 0, sizeof(head));
 
     enemy = CG_PlayerTeamSkins(cent, &legs, &torso, &head);
+    outline = enemy ? &enemyOutline : &teamOutline;
+    if (!outline->pixels || cent->currentState.number == cg.snap->ps.clientNum ||
+        CG_IsDeadOrFrozen(&cent->currentState) || (cent->currentState.powerups & (1 << PW_INVIS))) {
+        outline = NULL;
+    }
 
     CG_PlayerAngles(cent, legs.axis, torso.axis, head.axis);
 
@@ -2820,7 +2842,7 @@ void CG_Player(centity_t* cent) {
     VectorCopy(legs.origin, legs.oldorigin);
 
     CG_AddRefEntityWithPowerups(&legs, &cent->currentState, ci->team);
-    CG_AddPlayerOutline(&legs, cent, enemy);
+    CG_AddPlayerOutline(&legs, outline);
 
     if (!legs.hModel) {
         return;
@@ -2841,7 +2863,7 @@ void CG_Player(centity_t* cent) {
     torso.renderfx = renderfx;
 
     CG_AddRefEntityWithPowerups(&torso, &cent->currentState, ci->team);
-    CG_AddPlayerOutline(&torso, cent, enemy);
+    CG_AddPlayerOutline(&torso, outline);
 
     if (cent->currentState.eFlags & EF_KAMIKAZE) {
         memset(&skull, 0, sizeof(skull));
@@ -3034,7 +3056,7 @@ void CG_Player(centity_t* cent) {
     head.renderfx = renderfx;
 
     CG_AddRefEntityWithPowerups(&head, &cent->currentState, ci->team);
-    CG_AddPlayerOutline(&head, cent, enemy);
+    CG_AddPlayerOutline(&head, outline);
     CG_AddSantaHat(&head, ci, cent, renderfx, shadowPlane);
 
     CG_DustTrail(cent);
