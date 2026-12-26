@@ -688,7 +688,7 @@ void CG_PredictPlayerState(void) {
 
     CG_ServerPickups(&cg.predictedPlayerState, &oldPlayerState);
 
-    if (BG_Q3MSKMovement(&cgs.q3aPhysics) && (cgs.q3aPhysics.ratFlags & Q3A_RAT_NOOVERBOUNCE)) {
+    if (cgs.q3aPhysics.q3msk && (cgs.q3aPhysics.ratFlags & Q3A_RAT_NOOVERBOUNCE)) {
         int commandTime = cg.predictedPlayerState.commandTime;
         if (cg.thisFrameTeleport) {
             memset(cg.q3mskOverbounceTimes, 0, sizeof(cg.q3mskOverbounceTimes));

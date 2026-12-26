@@ -502,7 +502,7 @@ static void PM_AirMove(void) {
 
     PM_StepSlideMove(qtrue);
 
-    if (BG_Q3MSKMovement(&pm->q3aPhysics) && (pm->q3aPhysics.ratFlags & Q3A_RAT_NOOVERBOUNCE)) {
+    if (pm->q3aPhysics.q3msk && (pm->q3aPhysics.ratFlags & Q3A_RAT_NOOVERBOUNCE)) {
         pm->q3mskOverbounce = zspeed >= pm->ps->velocity[2];
     }
 }
@@ -577,10 +577,12 @@ static void PM_WalkMove(void) {
     }
 
     if (pm->waterlevel
-        && !(BG_Q3MSKMovement(&pm->q3aPhysics) && pm->waterlevel == 1)
+        && !(pm->q3aPhysics.q3msk && pm->waterlevel == 1)
     ) {
         float waterScale;
-        if (pm->waterlevel == 1) {
+        if (pm->q3aPhysics.q3msk) {
+            waterScale = pm_swimScale;
+        } else if (pm->waterlevel == 1) {
             waterScale = pm_waterWadeScale;
         } else {
             waterScale = pm_waterSwimScale;
@@ -1506,7 +1508,7 @@ void PmoveSingle(pmove_t* pmove) {
 
     PM_GroundTrace();
 
-    if (pml.groundPlane && !BG_Q3MSKMovement(&pm->q3aPhysics) &&
+    if (pml.groundPlane && !pm->q3aPhysics.q3msk &&
         (pm->q3aPhysics.ratFlags & Q3A_RAT_NOOVERBOUNCE) &&
         DotProduct(pm->ps->velocity, pml.groundTrace.plane.normal) < 0.0f) {
         PM_ClipVelocity(pm->ps->velocity, pml.groundTrace.plane.normal,
