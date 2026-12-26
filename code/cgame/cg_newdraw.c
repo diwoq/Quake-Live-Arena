@@ -569,6 +569,12 @@ static qboolean CG_PlaceIsIndividual(void) {
     return cgs.gametype >= GT_FFA && (cgs.gametype < GT_TEAM || cgs.gametype == GT_RR);
 }
 
+#ifdef CGAME_Q3A
+static qboolean CG_Q3AMissingPlaceNames(void) {
+    return CG_PlaceIsIndividual() && !cgs.firstPlaceName[0] && !cgs.secondPlaceName[0];
+}
+#endif
+
 static qboolean CG_LocalTiedAndListedFirst(void) {
     const char* name;
 
@@ -578,6 +584,12 @@ static qboolean CG_LocalTiedAndListedFirst(void) {
     if (cg.snap->ps.persistant[PERS_RANK] != RANK_TIED_FLAG) {
         return qfalse;
     }
+#ifdef CGAME_Q3A
+    // With no named leader, show a tied player's own name in the first row.
+    if (CG_Q3AMissingPlaceNames()) {
+        return qtrue;
+    }
+#endif
     name = Info_ValueForKey(CG_ConfigString(CS_PLAYERS + cg.snap->ps.clientNum), "n");
     return (name[0] && !strcmp(cgs.firstPlaceName, name)) ? qtrue : qfalse;
 }
@@ -626,6 +638,7 @@ static void CG_DrawFirstPlaceScore(rectDef_t* rect, float scale, vec4_t color, i
     char scoreText[15];
     char teamName[64];
     int score = cgs.scores1;
+    const char* name = cgs.firstPlaceName;
 
     if (score == SCORE_NOT_PRESENT) {
         if (CG_PlaceIsIndividual()) {
@@ -648,7 +661,13 @@ static void CG_DrawFirstPlaceScore(rectDef_t* rect, float scale, vec4_t color, i
         } else {
             Q_strncpyz(scoreText, va(" %d", score), sizeof(scoreText));
         }
-        CG_DrawPlaceLine(rect, scale, color, textStyle, "1. ", cgs.firstPlaceName, scoreText);
+#ifdef CGAME_Q3A
+        if (CG_Q3AMissingPlaceNames()) {
+            name = (CG_LocalPlayerLeads() || CG_LocalTiedAndListedFirst())
+                       ? cgs.clientinfo[cg.snap->ps.clientNum].name : "Leader";
+        }
+#endif
+        CG_DrawPlaceLine(rect, scale, color, textStyle, "1. ", name, scoreText);
         return;
     }
 
@@ -700,8 +719,14 @@ static void CG_DrawSecondPlaceScore(rectDef_t* rect, float scale, vec4_t color, 
                 score = cg.snap->ps.persistant[PERS_SCORE];
             }
         } else {
-            Q_strncpyz(name, cgs.secondPlaceName, sizeof(name));
+            const char* second = cgs.secondPlaceName;
             place = (cgs.scores1 != cgs.scores2) ? 2 : 1;
+#ifdef CGAME_Q3A
+            if (CG_Q3AMissingPlaceNames()) {
+                second = place == 1 ? "Leader" : "Runner-up";
+            }
+#endif
+            Q_strncpyz(name, second, sizeof(name));
             score = cgs.scores2;
         }
 
@@ -1246,6 +1271,11 @@ qboolean CG_OwnerDrawVisible(int flags, int flags2) {
     }
 
     if (flags & CG_SHOW_IF_PLYR_IS_NOT_FIRST_PLACE) {
+#ifdef CGAME_Q3A
+        if (CG_Q3AMissingPlaceNames() && ps && ps->persistant[PERS_TEAM] == TEAM_SPECTATOR) {
+            return qfalse;
+        }
+#endif
         return CG_PlayerIsFirstPlace() ? qfalse : qtrue;
     }
 
