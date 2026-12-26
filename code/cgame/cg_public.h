@@ -192,7 +192,8 @@ typedef enum {
     CG_CVAR_GENERATION,
     CG_GETMOUSEGRAB,
     CG_GET_FOLLOW_TARGET,
-    CG_SET_FOLLOW_TARGET
+    CG_SET_FOLLOW_TARGET,
+    CG_Q3A_AUTO_RECORD
 } cgameImport_t;
 
 // Frame result flags. Legacy modules return zero.

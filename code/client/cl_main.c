@@ -231,6 +231,10 @@ void CL_WriteDemoMessage(msg_t* msg, int headerBytes) {
     FS_Write(msg->data + headerBytes, len, clc.demofile);
 }
 
+static int CL_RecordProtocol(void) {
+    return CL_UsesQ3A() ? clc.protocol : com_protocol->integer;
+}
+
 void CL_StopRecord_f(void) {
     int len;
 
@@ -245,9 +249,10 @@ void CL_StopRecord_f(void) {
     FS_FCloseFile(clc.demofile);
     clc.demofile = 0;
     clc.demorecording = qfalse;
+    clc.q3aAutoRecording = qfalse;
     Cvar_Set("cl_demorecording", "0");
     Cvar_Set("cl_demoname", "");
-    Com_Printf("Recording finished: demos/%s.%s%d\n", clc.demoName, DEMOEXT, com_protocol->integer);
+    Com_Printf("Recording finished: demos/%s.%s%d\n", clc.demoName, DEMOEXT, CL_RecordProtocol());
 }
 
 static void CL_StopRecordCommand_f(void) {
@@ -272,9 +277,7 @@ void CL_DemoFilename(int number, char* fileName, int fileNameSize) {
     Com_sprintf(fileName, fileNameSize, "demo%i%i%i%i", a, b, c, d);
 }
 
-static char demoName[MAX_QPATH];
-void CL_Record_f(void) {
-    char name[MAX_OSPATH];
+static void CL_StartRecording(const char* name, const char* demoName) {
     byte bufData[MAX_MSGLEN];
     msg_t buf;
     int i;
@@ -283,62 +286,8 @@ void CL_Record_f(void) {
     entityState_t nullstate;
     char* s;
 
-    if (CL_UsesQ3A()) {
-        Com_Printf("Recording Q3A demos is not supported.\n");
-        return;
-    }
-
-    if (clc.demorecording) {
-        Com_Printf("Already recording.\n");
-        CL_StopRecord_f();
-        if (clc.demorecording) {
-            Com_Error(ERR_DROP, "stoprecord failed");
-        }
-    }
-
-    if (clc.state != CA_ACTIVE) {
-        Com_Printf("You must be in a level to record.\n");
-        return;
-    }
-
-    if (Cmd_Argc() == 2) {
-        s = Cmd_Argv(1);
-        Q_strncpyz(demoName, s, sizeof(demoName));
-        Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_protocol->integer);
-    } else {
-        int number;
-
-        if (Cmd_Argc() > 2) {
-            Com_Printf("Correct usage: record <demoname>\n");
-        }
-
-        for (number = 0; number <= 9999; number++) {
-            CL_DemoFilename(number, demoName, sizeof(demoName));
-            Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, com_protocol->integer);
-
-            if (!FS_FileExists(name))
-                break;
-        }
-    }
-
-    Com_Printf("recording to %s.\n", name);
-    clc.demofile = FS_FOpenFileWrite(name);
-    if (clc.demofile) {
-        CL_MatchMedia(name);
-    }
-    if (!clc.demofile) {
-        Com_Printf("ERROR: couldn't open.\n");
-        return;
-    }
-    clc.demorecording = qtrue;
-
-    Q_strncpyz(clc.demoName, demoName, sizeof(clc.demoName));
-    Cvar_Set("cl_demorecording", "1");
-    Cvar_Set("cl_demoname", clc.demoName);
-
-    clc.demowaiting = qtrue;
-
-    MSG_Init(&buf, bufData, sizeof(bufData));
+    MSG_Init(&buf, bufData, CL_UsesQ3A() ? Q3A_MAX_MSGLEN : sizeof(bufData));
+    buf.q3a = CL_UsesQ3A();
     MSG_Bitstream(&buf);
 
     MSG_WriteLong(&buf, clc.reliableSequence);
@@ -373,13 +322,102 @@ void CL_Record_f(void) {
 
     MSG_WriteByte(&buf, svc_EOF);
 
+    if (buf.overflowed) {
+        Com_Printf("Cannot record demo: gamestate exceeds the protocol message limit.\n");
+        return;
+    }
+
+    Com_Printf("recording to %s.\n", name);
+    clc.demofile = FS_FOpenFileWrite(name);
+    if (clc.demofile) {
+        CL_MatchMedia(name);
+    }
+    if (!clc.demofile) {
+        Com_Printf("ERROR: couldn't open.\n");
+        return;
+    }
+    clc.demorecording = qtrue;
+
+    Q_strncpyz(clc.demoName, demoName, sizeof(clc.demoName));
+    Cvar_Set("cl_demorecording", "1");
+    Cvar_Set("cl_demoname", clc.demoName);
+
+    clc.demowaiting = qtrue;
+
     len = LittleLong(clc.serverMessageSequence - 1);
     FS_Write(&len, 4, clc.demofile);
 
     len = LittleLong(buf.cursize);
     FS_Write(&len, 4, clc.demofile);
     FS_Write(buf.data, buf.cursize, clc.demofile);
+}
 
+void CL_Record_f(void) {
+    char name[MAX_OSPATH];
+    char demoName[MAX_QPATH];
+    char* s;
+
+    if (clc.demorecording) {
+        Com_Printf("Already recording.\n");
+        CL_StopRecord_f();
+        if (clc.demorecording) {
+            Com_Error(ERR_DROP, "stoprecord failed");
+        }
+    }
+
+    if (clc.state != CA_ACTIVE) {
+        Com_Printf("You must be in a level to record.\n");
+        return;
+    }
+
+    if (Cmd_Argc() == 2) {
+        s = Cmd_Argv(1);
+        Q_strncpyz(demoName, s, sizeof(demoName));
+        Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, CL_RecordProtocol());
+    } else {
+        int number;
+
+        if (Cmd_Argc() > 2) {
+            Com_Printf("Correct usage: record <demoname>\n");
+        }
+
+        for (number = 0; number <= 9999; number++) {
+            CL_DemoFilename(number, demoName, sizeof(demoName));
+            Com_sprintf(name, sizeof(name), "demos/%s.%s%d", demoName, DEMOEXT, CL_RecordProtocol());
+
+            if (!FS_FileExists(name))
+                break;
+        }
+    }
+
+    CL_StartRecording(name, demoName);
+}
+
+// Only the recording started by this match may be stopped by cgame.
+void CL_Q3AAutoRecord(const char* base) {
+    char path[MAX_OSPATH], name[MAX_OSPATH];
+    int i;
+
+    if (!base || !*base) {
+        if (clc.q3aAutoRecording)
+            CL_StopRecord_f();
+        return;
+    }
+    if (clc.state != CA_ACTIVE || clc.demorecording || cl_autoRecordDemo->integer ||
+        strlen(base) + 32 >= sizeof(path) || strpbrk(base, "/\\:\"\r\n;") || strstr(base, "..")) {
+        return;
+    }
+    Q_strncpyz(name, base, sizeof(name));
+    for (i = 0; i < 1000; ++i) {
+        if (i)
+            Com_sprintf(name, sizeof(name), "%s-%03d", base, i);
+        Com_sprintf(path, sizeof(path), "demos/%s.%s%d", name, DEMOEXT, clc.protocol);
+        if (!FS_FileExists(path)) {
+            CL_StartRecording(path, name);
+            clc.q3aAutoRecording = clc.demorecording;
+            return;
+        }
+    }
 }
 
 static float CL_DemoFrameDurationSDev(void) {
@@ -4464,7 +4502,7 @@ void CL_Frame(int msec) {
         }
     }
 
-    if (cl_autoRecordDemo->integer && !CL_UsesQ3A()) {
+    if (cl_autoRecordDemo->integer) {
         if (clc.state == CA_ACTIVE && !clc.demorecording && !clc.demoplaying && !cl.autoRecordStopped) {
             qtime_t now;
             char* nowString;

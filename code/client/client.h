@@ -191,7 +191,8 @@ typedef struct {
     int q3aSentDamagePlumsWeapons;
     uint64_t q3aGuidSteamId;
 
-    char demoName[MAX_QPATH];
+    char demoName[MAX_OSPATH];
+    qboolean q3aAutoRecording;
     qboolean demorecording;
     qboolean demoplaying;
     qboolean demowaiting;
@@ -424,6 +425,7 @@ void CL_Snd_Restart_f(void);
 void CL_StartDemoLoop(void);
 void CL_NextDemo(void);
 void CL_ReadDemoMessage(void);
+void CL_Q3AAutoRecord(const char* name);
 void CL_StopRecord_f(void);
 
 qboolean CL_InitDownloads(void);

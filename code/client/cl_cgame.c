@@ -531,6 +531,10 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
             return 0;
         case CG_FS_SEEK:
             return FS_Seek(args[1], args[2], args[3]);
+        case CG_Q3A_AUTO_RECORD:
+            if (CL_UsesQ3A() && !clc.demoplaying)
+                CL_Q3AAutoRecord(VMA(1));
+            return 0;
         case CG_SENDCONSOLECOMMAND:
             Cbuf_AddText(VMA(1));
             return 0;

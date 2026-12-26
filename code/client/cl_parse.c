@@ -518,7 +518,8 @@ void CL_ParseGamestate(msg_t* msg) {
     CL_VoipResetMap();
 #endif
 
-    if (cl_autoRecordDemo->integer && clc.demorecording)
+    // Q3A always restarts the filesystem below, closing the recording handle.
+    if ((msg->q3a || cl_autoRecordDemo->integer) && clc.demorecording)
         CL_StopRecord_f();
 
     if (!cl_oldGameSet && (Cvar_Flags("fs_game") & CVAR_MODIFIED)) {

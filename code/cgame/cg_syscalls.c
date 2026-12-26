@@ -117,6 +117,12 @@ int trap_FS_GetFileList(const char* path, const char* extension, char* listbuf, 
     return syscall(CG_FS_GETFILELIST, path, extension, listbuf, bufsize);
 }
 
+#ifdef CGAME_Q3A
+void trap_Q3AAutoRecord(const char* name) {
+    syscall(CG_Q3A_AUTO_RECORD, name);
+}
+#endif
+
 void trap_SendConsoleCommand(const char* text) {
     syscall(CG_SENDCONSOLECOMMAND, text);
 }
