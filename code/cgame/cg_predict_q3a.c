@@ -436,14 +436,9 @@ static void CG_CheckPredictionError(const playerState_t* base) {
         CG_AdjustPositionForMover(cg.predictedPlayerState.origin,
                                   cg.predictedPlayerState.groundEntityNum, cg.physicsTime, cg.oldTime, adjusted, cg.predictedPlayerState.viewangles, new_angles);
 
-        if (cg_showmiss.integer) {
-            if (!VectorCompare(base->origin, adjusted)) {
-                CG_Printf("prediction error\n");
-            }
-        }
         VectorSubtract(base->origin, adjusted, delta);
         len = VectorLength(delta);
-        if (len > 0.1) {
+        if (len > 0.1f) {
             if (cg_showmiss.integer) {
                 CG_Printf(" Prediction miss: %f { %f %f %f }\n", len, delta[0], delta[1], delta[2]);
                 if (cg_showmiss.integer >= 2) {
