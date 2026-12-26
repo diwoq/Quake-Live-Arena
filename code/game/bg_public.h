@@ -261,7 +261,6 @@ typedef enum {
 #define MAXTOUCH 32
 #ifdef CGAME_Q3A
 #define Q3A_CS_OSP_MODE 806
-#define Q3A_CS_OSP_PMOVE_FIXED 809
 #define Q3A_CS_OSP_FREEZE 873
 #define Q3A_CS_PREDICT 910
 #define Q3A_CS_HITBOX 911

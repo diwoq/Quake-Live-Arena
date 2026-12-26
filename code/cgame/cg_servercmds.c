@@ -1226,8 +1226,14 @@ static void CG_ParseQ3APhysics(void) {
     physics.movementLock = *lock != '\0';
     physics.lockFps = MAX(0, atoi(lock));
     physics.accurate = atoi(Info_ValueForKey(system, "pmove_accurate"));
-    if (physics.movementLock || physics.accurate < 1 || physics.accurate > 2) {
+    if (physics.movementLock) {
+        // With CS 912, OSP2-BE interprets a positive override as an FPS target.
+        if (physics.accurate > 0) {
+            physics.lockFps = physics.accurate;
+        }
         physics.accurate = 0;
+    } else {
+        physics.accurate = MAX(0, MIN(2, physics.accurate));
     }
     physics.floatVelocity = atoi(Info_ValueForKey(system, "pmove_float")) != 0;
 
@@ -1480,16 +1486,12 @@ void CG_ParseWeaponInfo(void) {
 void CG_ParsePmoveParams(void) {
 #ifdef CGAME_Q3A
     const char* info = CG_ConfigString(CS_SYSTEMINFO);
-    const char* fixed;
     qboolean useFixed;
     int msec;
 
     CG_ParseQ3APhysics();
-    fixed = Info_ValueForKey(info, "pmove_fixed");
-    if (!*fixed && cgs.q3aPhysics.osp) {
-        fixed = cgs.gameState.stringData + cgs.gameState.stringOffsets[Q3A_CS_OSP_PMOVE_FIXED];
-    }
-    useFixed = atoi(fixed) != 0;
+    // OSP CS 809 permits fixed sampling but does not enable it.
+    useFixed = atoi(Info_ValueForKey(info, "pmove_fixed")) != 0;
     msec = atoi(Info_ValueForKey(info, "pmove_msec"));
 
     cgs.q3aSynchronousClients = atoi(Info_ValueForKey(info, "g_synchronousClients")) != 0;
@@ -1742,7 +1744,7 @@ static void CG_ConfigStringModified(void) {
         CG_Q3AParseWeaponPrediction();
         return;
     }
-    if (num == Q3A_CS_OSP_MODE || num == Q3A_CS_MOVEMENT_LOCK || num == Q3A_CS_OSP_PMOVE_FIXED) {
+    if (num == Q3A_CS_OSP_MODE || num == Q3A_CS_MOVEMENT_LOCK) {
         CG_ParsePmoveParams();
         return;
     }
