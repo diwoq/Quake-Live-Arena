@@ -1573,6 +1573,21 @@ typedef struct {
     int q3aDstatusReceivedTime;
     int q3aDstatusNextRequest;
     q3aPhysics_t q3aPhysics;
+    struct {
+        int fallbackTime, weaponTime;
+        uint64_t received, processed;
+        qboolean collecting, saved;
+        char stamp[18]; // YYYY.MM.DD/HHMMSS
+        char text[16384];
+        int length;
+    } q3aReport;
+    int q3aReportTarget;
+    char q3aScreenshotName[192];
+    int q3aScreenshotTime;
+    qboolean q3aScreenshotTaken;
+    char q3aDemoName[192];
+    qboolean q3aDemoAttempted;
+    int q3aDemoEndTime;
     qboolean q3aOspUserInfo;
     char q3aOspSent[64];
     char q3aOspPending[64];
@@ -2486,6 +2501,7 @@ void CG_ExecuteNewServerCommands(int latestSequence);
 #ifdef CGAME_Q3A
 extern vmCvar_t cg_optimizePrediction;
 extern vmCvar_t cg_q3aMaxPackets;
+extern vmCvar_t cg_q3aAutoRecordDemo;
 extern vmCvar_t cg_q3aTimeNudge;
 extern vmCvar_t cg_statsPosition, cg_wstatsAuto;
 void CG_Q3AUpdateWStats(void);
@@ -2495,6 +2511,16 @@ qboolean CG_Q3AFollowing(void);
 int CG_Q3AOverlayTeam(void);
 void CG_Q3ARequestFreezeStatus(void);
 void CG_Q3ARequestScoreStats(void);
+void trap_Q3AAutoRecord(const char* name);
+enum {
+    Q3A_AUTO_STATS = 1,
+    Q3A_AUTO_SCREENSHOT = 2,
+    Q3A_AUTO_DEMO = 4,
+    Q3A_AUTO_TEAM_STATS = 8,
+    Q3A_AUTO_ALL_STATS = 16
+};
+void CG_Q3AAutoActions(void);
+void CG_Q3AAutoScreenshot(void);
 void CG_Q3AUpdateOSPUserInfo(void);
 extern vmCvar_t cg_predictHitscan;
 void CG_Q3AParseWeaponPrediction(void);

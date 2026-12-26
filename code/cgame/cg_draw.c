@@ -4792,6 +4792,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		if (cg.showWStats) {
 			CG_DrawWStats();
 		}
+		CG_Q3AAutoScreenshot();
 #endif
 		return;
 	}

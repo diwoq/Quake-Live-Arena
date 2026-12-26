@@ -89,6 +89,11 @@ static cvar_t* Cvar_FindVar(const char* var_name) {
     cvar_t* var;
     long hash;
 
+    // OSP and Quake Live assign different meanings to cg_autoAction.
+    if (!Q_stricmp(var_name, "cg_autoAction") && Cvar_VariableIntegerValue(Q3A_ASSETS_CVAR)) {
+        var_name = "cg_q3aAutoAction";
+    }
+
     hash = generateHashValue(var_name);
 
     for (var = hashTable[hash]; var; var = var->hashNext) {

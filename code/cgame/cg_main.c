@@ -661,6 +661,7 @@ typedef struct {
 #ifdef CGAME_Q3A
 vmCvar_t cg_optimizePrediction;
 vmCvar_t cg_q3aMaxPackets;
+vmCvar_t cg_q3aAutoRecordDemo;
 vmCvar_t cg_q3aTimeNudge;
 vmCvar_t cg_statsPosition, cg_wstatsAuto;
 vmCvar_t cg_freezeSoundFix;
@@ -693,6 +694,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_predictHitscan, "cg_predictHitscan", "0", CVAR_ARCHIVE},
     {&cg_optimizePrediction, "cg_optimizePrediction", "1", CVAR_ARCHIVE},
     {&cg_q3aMaxPackets, "cl_maxpackets", "125", 0},
+    {&cg_q3aAutoRecordDemo, "cl_autoRecordDemo", "0", 0},
     {&cg_q3aTimeNudge, "cl_timeNudge", "0", 0},
     {&cg_statsPosition, "cg_statsPosition", "1", CVAR_ARCHIVE, "1", "4"},
     {&cg_wstatsAuto, "cg_wstatsAuto", "1", CVAR_ARCHIVE},
@@ -1138,7 +1140,11 @@ static cvarTable_t cvarTable[] = {
     {&cg_screenDamageAlpha_Team, "cg_screenDamageAlpha_Team", "200", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_scalePlayerModelsToBB, "cg_scalePlayerModelsToBB", "1", CVAR_CHEAT},
 
+#ifdef CGAME_Q3A
+    {&cg_autoAction, "cg_q3aAutoAction", "0", CVAR_ARCHIVE, "0", "31"},
+#else
     {&cg_autoAction, "cg_autoAction", "3", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_USERINFO | CVAR_ARCHIVE, "0", "3"},
+#endif
     {&cg_autoProjectileNudge, "cg_autoProjectileNudge", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_latchedHookOffset, "cg_latchedHookOffset", "1.0", CVAR_ROM},
     {&cg_overheadNamesWidth, "cg_overheadNamesWidth", "75", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "50", "100"},

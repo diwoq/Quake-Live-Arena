@@ -1122,6 +1122,11 @@ static void CG_AutoAction(void) {
     qtime_t now;
     char map[MAX_QPATH];
 
+#ifdef CGAME_Q3A
+    // OSP writes its own final report, including weapon stats.
+    if (cg_autoAction.integer & Q3A_AUTO_STATS)
+        return;
+#endif
     if (cg.demoPlayback || !cg.snap || !ch_autoStats.integer) {
         return;
     }
@@ -1243,6 +1248,7 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
         numSortedTeamPlayers = 0;
     }
     CG_Q3AUpdateOSPUserInfo();
+    CG_Q3AAutoActions();
     CG_Q3ARequestFreezeStatus();
 #endif
 

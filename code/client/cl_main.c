@@ -5181,6 +5181,7 @@ void CL_Init(void) {
 
     cl_timedemo = Cvar_Get("timedemo", "0", 0);
     cl_timedemoLog = Cvar_Get("cl_timedemoLog", "", CVAR_ARCHIVE);
+    Cvar_GetRange("cg_q3aAutoAction", "0", "0", "31", CVAR_ARCHIVE);
     cl_autoRecordDemo = Cvar_Get("cl_autoRecordDemo", "0", CVAR_ARCHIVE);
     cl_gametypeConfig = Cvar_Get("cl_gametypeConfig", "0", CVAR_ARCHIVE);
     cl_mapConfig = Cvar_Get("cl_mapConfig", "0", CVAR_ARCHIVE);

@@ -755,6 +755,8 @@ static void CG_ParseQ3AXStats(void) {
     stats.valid = qtrue;
     stats.bestWeapon = CG_Q3AGetBestWeapon(&stats);
     cgs.q3aScoreStats[client] = stats;
+    if (cg.intermissionStarted || (cg.snap && cg.snap->ps.pm_type == PM_INTERMISSION))
+        cgs.q3aReport.received |= (uint64_t)1 << client;
     cgs.q3aStatsDeadline = 0;
     cgs.q3aStatsTimeouts = 0;
     CG_Q3AUpdateScoreStats();
@@ -801,6 +803,417 @@ static void CG_Q3ACheckStatsRejection(const char* message) {
     }
 }
 
+enum { Q3A_CS_OSP_VERSION = 814 };
+
+static qboolean CG_Q3ARecordEnabled(void) {
+    return !cg.demoPlayback && (cg_autoAction.integer & Q3A_AUTO_DEMO) && !cg_q3aAutoRecordDemo.integer;
+}
+
+// OSP_SanitizeFilename without the quoting needed by OSP's console commands.
+static void CG_Q3AMatchNamePart(const char* src, char* dest, int size) {
+    int n = 0;
+
+    while (*src && n < size - 1) {
+        unsigned char ch = *src++;
+        if (ch == '^' || ch == 27) {
+            if ((*src == 'x' || *src == 'X') && strspn(src + 1, "0123456789abcdefABCDEF") >= 6)
+                src += 7;
+            else if (*src)
+                ++src;
+            continue;
+        }
+        if (ch <= ' ' || strchr("\\/:\"*?<>|;", ch) || (ch == '.' && n && dest[n - 1] == '.'))
+            continue;
+        dest[n++] = ch;
+    }
+    dest[n] = '\0';
+}
+
+static void CG_Q3AMatchName(char* name, int size) {
+    char player[MAX_QPATH], map[MAX_QPATH], match[2 * MAX_QPATH + 8];
+    qtime_t now;
+
+    CG_Q3AMatchNamePart(cgs.clientinfo[cg.clientNum].name, player, sizeof(player));
+    CG_Q3AMatchNamePart(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "mapname"), map, sizeof(map));
+    if (cgs.gametype == GT_DUEL) {
+        char duel[2][MAX_QPATH];
+        int i, count = 0;
+        for (i = 0; i < cgs.maxclients && count < 2; ++i) {
+            const clientInfo_t* ci = &cgs.clientinfo[i];
+            if (ci->infoValid && ci->team != TEAM_SPECTATOR) {
+                CG_Q3AMatchNamePart(ci->name, duel[count++], sizeof(duel[0]));
+            }
+        }
+        if (count == 2)
+            Com_sprintf(match, sizeof(match), "%s-vs-%s", duel[0], duel[1]);
+        else
+            Com_sprintf(match, sizeof(match), "1v1-unknown-%d", cg.time);
+    } else {
+        const char* mode = cgs.gametype == GT_TEAM ? "TDM" : cgs.gametype == GT_CTF ? "CTF" :
+                           cgs.gametype == GT_CA ? "CA" : "FFA";
+        Com_sprintf(match, sizeof(match), "%s-%s", player, mode);
+    }
+    trap_RealTime(&now);
+    Com_sprintf(name, size, "%.*s-%s%s-%04d.%02d.%02d-%02d.%02d.%02d",
+                size - 25 - (int)strlen(map) - (cgs.gametype == GT_DUEL ? (int)strlen(player) + 3 : 0),
+                match, map, cgs.gametype == GT_DUEL ? va("-(%s)", player) : "",
+                now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec);
+}
+
+// OSP brackets the final print messages with clear and currenttime/condump.
+// Keep the report separate from the player's console and chat history.
+static void CG_Q3AReportCommand(const char* args) {
+    static const char prefix[] = "currenttime; condump stats/";
+    static const char pattern[] = "0000.00.00/000000.txt";
+    const char* stamp;
+    int i;
+
+    if (!(cg_autoAction.integer & Q3A_AUTO_STATS) || cgs.q3aReport.saved)
+        return;
+    if (!strcmp(args, "clear;") || !strcmp(args, "clear")) {
+        cgs.q3aReport.collecting = qtrue;
+        cgs.q3aReport.length = 0;
+        cgs.q3aReport.text[0] = '\0';
+        return;
+    }
+    if (strncmp(args, prefix, sizeof(prefix) - 1))
+        return;
+    stamp = args + sizeof(prefix) - 1;
+    if (strlen(stamp) != sizeof(pattern) - 1)
+        return;
+    for (i = 0; pattern[i]; ++i) {
+        if (pattern[i] == '0' ? (stamp[i] < '0' || stamp[i] > '9') : stamp[i] != pattern[i])
+            return;
+    }
+    Q_strncpyz(cgs.q3aReport.stamp, stamp, sizeof(cgs.q3aReport.stamp));
+    cgs.q3aReport.collecting = qfalse;
+}
+
+static int CG_Q3AReportText(char* out, int size, const char* text) {
+    int length = 0;
+
+    while (*text && length < size - 1) {
+        int color = Q_OSPColorToken(text, NULL);
+        if (color) {
+            text += color;
+            continue;
+        }
+        if (*text == '\n' || *text == '\t' || (byte)*text >= ' ')
+            out[length++] = *text;
+        ++text;
+    }
+    out[length] = '\0';
+    return length;
+}
+
+static void CG_Q3AWriteStats(fileHandle_t file, const char* text) {
+    if (file)
+        trap_FS_Write(text, (int)strlen(text), file);
+    else
+        CG_Printf("%s", text);
+}
+
+// OSP can send xstats1 instead of printing the weapon table.
+static void CG_Q3AWriteWeapons(fileHandle_t file, int client) {
+    static const char* weapons[] = {"", "Gauntlet", "MachineGun", "Shotgun", "G.Launcher",
+                                    "R.Launcher", "LightningGun", "Railgun", "Plasmagun", "BFG"};
+    const q3aScoreStats_t* stats;
+    int i, rows = 0;
+    char name[MAX_QPATH];
+
+    if (client < 0 || client >= MAX_CLIENTS)
+        return;
+    stats = &cgs.q3aScoreStats[client];
+    if (!stats->valid && cg.wstats.target == client)
+        stats = &cg.wstats.stats;
+    if (!stats->valid)
+        return;
+    CG_Q3AReportText(name, sizeof(name), cgs.clientinfo[client].name);
+    CG_Q3AWriteStats(file, va("Accuracy info for: %s\n\n", name));
+    CG_Q3AWriteStats(file, "Weapon        Accrcy Hits/Atts Kills Deaths Pickup Drops\n"
+                            "--------------------------------------------------------\n");
+    for (i = WP_GAUNTLET; i <= WP_BFG; ++i) {
+        const duelWeaponStats_t* w = &stats->weapons[i];
+        if (!w->atts && !w->hits && !w->kills && !w->deaths && !w->pickups && !w->drops)
+            continue;
+        CG_Q3AWriteStats(file, va("%-12s: %6.1f %4d/%-4d %5d %6d", weapons[i],
+                                  w->atts ? 100.0 * w->hits / w->atts : 0.0, w->hits, w->atts, w->kills, w->deaths));
+        if (i > WP_MACHINEGUN)
+            CG_Q3AWriteStats(file, va(" %6d %5d", w->pickups, w->drops));
+        CG_Q3AWriteStats(file, "\n");
+        ++rows;
+    }
+    if (!rows)
+        CG_Q3AWriteStats(file, "No weapon info available.\n");
+    CG_Q3AWriteStats(file, va("\nDamage Given: %-6d Armor Taken : %d (%d GA, %d YA, %d RA)\n"
+                              "Damage Recvd: %-6d Health Taken: %d (%d MH)\n\n",
+                              stats->damageGiven, stats->armorTaken, stats->greenArmor, stats->yellowArmor,
+                              stats->redArmor, stats->damageReceived, stats->healthTaken, stats->megaHealth));
+}
+
+// Intermission can return a spectator's view to their own client slot.
+static int CG_Q3AReportTarget(void) {
+    int target = cg.snap->ps.clientNum;
+    if (cgs.clientinfo[cg.clientNum].team != TEAM_SPECTATOR)
+        return cg.clientNum;
+    if ((unsigned)target < MAX_CLIENTS && target != cg.clientNum)
+        return target;
+    return cgs.q3aReportTarget;
+}
+
+static void CG_Q3AReportWeapons(fileHandle_t file) {
+    const int target = CG_Q3AReportTarget();
+    const clientInfo_t* me = &cgs.clientinfo[cg.clientNum];
+    const int action = cg_autoAction.integer;
+    int i, team = me->team;
+
+    if (team == TEAM_SPECTATOR) {
+        if (me->q3aSpectatorTeam == TEAM_RED || me->q3aSpectatorTeam == TEAM_BLUE)
+            team = me->q3aSpectatorTeam;
+        else if ((unsigned)target < MAX_CLIENTS && cgs.clientinfo[target].infoValid)
+            team = cgs.clientinfo[target].team;
+    }
+
+    for (i = 0; i < cgs.maxclients; ++i) {
+        const clientInfo_t* ci = &cgs.clientinfo[i];
+        const uint64_t bit = (uint64_t)1 << i;
+
+        if (!ci->infoValid || ci->team == TEAM_SPECTATOR)
+            continue;
+        if (cgs.gametype == GT_DUEL) {
+            if (ci->team != TEAM_FREE)
+                continue;
+        } else if (!(action & Q3A_AUTO_ALL_STATS)) {
+            if (action & Q3A_AUTO_TEAM_STATS) {
+                // In FFA all players share TEAM_FREE.
+                if (team == TEAM_SPECTATOR || ci->team != team)
+                    continue;
+            } else if (i != target) {
+                continue;
+            }
+        }
+
+        // The scoreboard and OSP's end-of-match action can both send xstats1.
+        if (!file && (!(cgs.q3aReport.received & bit) || (cgs.q3aReport.processed & bit)))
+            continue;
+        CG_Q3AWriteWeapons(file, i);
+    }
+    if (!file)
+        cgs.q3aReport.processed = cgs.q3aReport.received;
+}
+
+static void CG_Q3ASaveReport(void) {
+    static const char* months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    char path[MAX_QPATH], name[MAX_QPATH];
+    fileHandle_t file;
+    qtime_t now;
+    int i;
+
+    cgs.q3aReport.saved = qtrue;
+    cgs.q3aReport.collecting = qfalse;
+    trap_RealTime(&now);
+    if (!cgs.q3aReport.stamp[0])
+        Com_sprintf(cgs.q3aReport.stamp, sizeof(cgs.q3aReport.stamp), "%04d.%02d.%02d/%02d%02d%02d",
+                    now.tm_year + 1900, now.tm_mon + 1, now.tm_mday, now.tm_hour, now.tm_min, now.tm_sec);
+    Com_sprintf(path, sizeof(path), "stats/%s.txt", cgs.q3aReport.stamp);
+    for (i = 1; trap_FS_FOpenFile(path, NULL, FS_READ) > 0; ++i) {
+        if (i > 999)
+            return;
+        Com_sprintf(path, sizeof(path), "stats/%s-%03d.txt", cgs.q3aReport.stamp, i);
+    }
+    trap_FS_FOpenFile(path, &file, FS_WRITE);
+    if (!file) {
+        CG_Printf("Could not save %s\n", path);
+        return;
+    }
+
+    if (!strstr(cgs.q3aReport.text, "Accuracy info for"))
+        CG_Q3AReportWeapons(file);
+    if (cgs.q3aReport.length) {
+        CG_Q3AWriteStats(file, cgs.q3aReport.text);
+    } else {
+        CG_Q3AWriteStats(file, va("Map: %s\n", Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "mapname")));
+        if (cgs.gametype >= GT_TEAM)
+            CG_Q3AWriteStats(file, va("Red: %d  Blue: %d\n", cgs.scores1, cgs.scores2));
+        CG_Q3AWriteStats(file, "Team  Player           Score Ping Time Acc\n");
+        for (i = 0; i < cg.numScores; ++i) {
+            const score_t* row = &cg.scores[i];
+            if (row->team == TEAM_SPECTATOR)
+                continue;
+            CG_Q3AReportText(name, sizeof(name), cgs.clientinfo[row->client].name);
+            CG_Q3AWriteStats(file, va("%-5s %-16s %5d %4d %4d %3d\n",
+                                      row->team == TEAM_RED ? "Red" : row->team == TEAM_BLUE ? "Blue" : "",
+                                      name, row->score, row->ping, row->time, row->accuracy));
+        }
+    }
+    CG_Q3AWriteStats(file, va("\nCurrent time: %02d:%02d:%02d (%02d %s %d)\n\n", now.tm_hour, now.tm_min,
+                              now.tm_sec, now.tm_mday, months[now.tm_mon], now.tm_year + 1900));
+    trap_FS_FCloseFile(file);
+    CG_Printf("Stats saved to %s\n", path);
+}
+
+// Accept only known OSP wrappers. Never execute stuff.
+static void CG_Q3AAutoActionStuff(void) {
+    static const char record[] = "set g_synchronousclients 1;record ' ";
+    static const char jpeg[] = "screenshotJPEG ' ";
+    static const char screenshot[] = "screenshot ' ";
+    char args[MAX_STRING_CHARS];
+    char *start, *end, *name;
+    const char* suffix;
+    int size;
+
+    if (cg.demoPlayback || !cgs.q3aOspSent[0])
+        return;
+    trap_Args(args, sizeof(args));
+    if (!strncmp(args, "clear", 5) || !strncmp(args, "currenttime", 11)) {
+        CG_Q3AReportCommand(args);
+        return;
+    }
+    if (!strcmp(args, "stoprecord")) {
+        if (CG_Q3ARecordEnabled())
+            trap_Q3AAutoRecord("");
+        return;
+    }
+    if (!strncmp(args, record, sizeof(record) - 1)) {
+        if (!CG_Q3ARecordEnabled() || cgs.q3aDemoAttempted)
+            return;
+        start = args + sizeof(record) - 1;
+        suffix = "' ;set g_synchronousclients 0;";
+        name = cgs.q3aDemoName;
+        size = sizeof(cgs.q3aDemoName);
+    } else {
+        if (!(cg_autoAction.integer & Q3A_AUTO_SCREENSHOT) || cgs.q3aScreenshotTaken)
+            return;
+        if (!strncmp(args, jpeg, sizeof(jpeg) - 1))
+            start = args + sizeof(jpeg) - 1;
+        else if (!strncmp(args, screenshot, sizeof(screenshot) - 1))
+            start = args + sizeof(screenshot) - 1;
+        else
+            return;
+        suffix = "';";
+        name = cgs.q3aScreenshotName;
+        size = sizeof(cgs.q3aScreenshotName);
+    }
+    end = strstr(start, suffix);
+    if (!end || end[strlen(suffix)])
+        return;
+    *end = '\0';
+    // OSP doubles apostrophes inside the quoted name.
+    for (end = start; (end = strstr(end, "''")) != NULL; ++end)
+        memmove(end, end + 1, strlen(end));
+    CG_Q3AMatchNamePart(start, name, size);
+}
+
+static qboolean CG_Q3AFinalRound(void) {
+    return (cgs.gametype != GT_CA && !cgs.q3aFreeze) || cgs.roundlimit <= 0 ||
+           cgs.scores1 >= cgs.roundlimit || cgs.scores2 >= cgs.roundlimit;
+}
+
+// Called after the intermission scoreboard has been painted.
+void CG_Q3AAutoScreenshot(void) {
+    char name[sizeof(cgs.q3aScreenshotName) + 4];
+    int i;
+
+    if (cg.demoPlayback || !cgs.q3aScreenshotTime || cgs.q3aScreenshotTaken || !cg.scoreBoardShowing ||
+        !cg.numScores || cg.time < cgs.q3aScreenshotTime)
+        return;
+
+    // Give the OSP command carrying the server's team names time to arrive.
+    if (!cgs.q3aScreenshotName[0] && cgs.q3aOspSent[0] && cg.time < cgs.q3aScreenshotTime + 300)
+        return;
+    cgs.q3aScreenshotTaken = qtrue;
+    if (!cgs.q3aScreenshotName[0] || !Q_stricmp(cgs.q3aScreenshotName, "levelshot") ||
+        !Q_stricmp(cgs.q3aScreenshotName, "silent"))
+        CG_Q3AMatchName(cgs.q3aScreenshotName, sizeof(cgs.q3aScreenshotName));
+
+    Q_strncpyz(name, cgs.q3aScreenshotName, sizeof(name));
+    for (i = 0; i < 1000; ++i) {
+        if (i)
+            Com_sprintf(name, sizeof(name), "%s-%03d", cgs.q3aScreenshotName, i);
+        if (trap_FS_FOpenFile(va("screenshots/%s.jpg", name), NULL, FS_READ) <= 0) {
+            trap_SendConsoleCommand(va("screenshotncJPEG \"%s\"\n", name));
+            CG_QueueSaveNotice("Screenshot Saved\n");
+            return;
+        }
+    }
+}
+
+void CG_Q3AAutoActions(void) {
+    const char* warmup = CG_ConfigString(CS_WARMUP);
+    const int deadline = *warmup == '\\' ? cg.warmup : atoi(warmup);
+    const qboolean intermission = cg.intermissionStarted || cg.snap->ps.pm_type == PM_INTERMISSION;
+    const qboolean final = deadline >= 0 && cg.snap->ps.pm_type == PM_INTERMISSION && CG_Q3AFinalRound();
+
+    if (cg.demoPlayback)
+        return;
+    if (!intermission || deadline < 0 || !CG_Q3AFinalRound()) {
+        if (!intermission)
+            cgs.q3aReportTarget = cg.snap->ps.clientNum;
+        if (cgs.q3aReport.fallbackTime || cgs.q3aReport.weaponTime || cgs.q3aReport.received ||
+            cgs.q3aReport.collecting || cgs.q3aReport.stamp[0])
+            memset(&cgs.q3aReport, 0, sizeof(cgs.q3aReport));
+        cgs.q3aScreenshotTime = 0;
+        cgs.q3aScreenshotTaken = qfalse;
+        cgs.q3aScreenshotName[0] = '\0';
+    } else if (!(cg_autoAction.integer & Q3A_AUTO_SCREENSHOT)) {
+        cgs.q3aScreenshotTime = 0;
+    } else if (cg.snap->ps.pm_type == PM_INTERMISSION && !cgs.q3aScreenshotTime) {
+        cgs.q3aScreenshotTime = cg.time + 800;
+    }
+
+    if (final && (cg_autoAction.integer & (Q3A_AUTO_TEAM_STATS | Q3A_AUTO_ALL_STATS))) {
+        if (!cgs.q3aReport.weaponTime)
+            cgs.q3aReport.weaponTime = cg.time + 1200;
+        if (cg.time >= cgs.q3aReport.weaponTime && cgs.q3aReport.received != cgs.q3aReport.processed)
+            CG_Q3AReportWeapons(0);
+    }
+
+    if (final && (cg_autoAction.integer & Q3A_AUTO_STATS) && !cgs.q3aReport.saved) {
+        // OSP normally finishes its report at 1800 ms. Allow for late replies.
+        if (!cgs.q3aReport.fallbackTime)
+            cgs.q3aReport.fallbackTime = cg.time + 3000;
+        if ((cgs.q3aReport.stamp[0] || cg.time >= cgs.q3aReport.fallbackTime) &&
+            (cgs.q3aReport.length || cg.numScores > 0))
+            CG_Q3ASaveReport();
+    }
+
+    if (!CG_Q3ARecordEnabled() || deadline < 0) {
+        if (cgs.q3aDemoAttempted)
+            trap_Q3AAutoRecord("");
+        cgs.q3aDemoAttempted = qfalse;
+        cgs.q3aDemoEndTime = 0;
+        cgs.q3aDemoName[0] = '\0';
+        return;
+    }
+    if (intermission) {
+        // OSP sets CS_INTERMISSION before PM_INTERMISSION starts the six-second timer.
+        if (!final)
+            return;
+        if (!cgs.q3aDemoEndTime)
+            cgs.q3aDemoEndTime = cg.time + 6000;
+        if (cgs.q3aDemoAttempted && cg.time >= cgs.q3aDemoEndTime) {
+            trap_Q3AAutoRecord("");
+            cgs.q3aDemoAttempted = qfalse;
+        }
+        return;
+    }
+    if (cgs.q3aDemoEndTime) {
+        if (cgs.q3aDemoAttempted)
+            trap_Q3AAutoRecord("");
+        cgs.q3aDemoEndTime = 0;
+        cgs.q3aDemoAttempted = qfalse;
+    }
+    if (cgs.q3aDemoAttempted)
+        return;
+    // One attempt per match, even if the player stops the demo manually.
+    cgs.q3aDemoAttempted = qtrue;
+    if (!cgs.q3aDemoName[0])
+        CG_Q3AMatchName(cgs.q3aDemoName, sizeof(cgs.q3aDemoName));
+    trap_Q3AAutoRecord(cgs.q3aDemoName);
+    cgs.q3aDemoName[0] = '\0';
+}
+
 static qboolean CG_Q3ASupportsOSPUserInfo(const char* info) {
     const char* version = Info_ValueForKey(info, "gameversion");
 
@@ -813,15 +1226,22 @@ void CG_Q3AUpdateOSPUserInfo(void) {
     char args[64];
     int flags, maxPackets;
 
-    if (!cgs.q3aOspUserInfo || cg.demoPlayback) {
+    const int action = (cg_autoAction.integer & (Q3A_AUTO_STATS | Q3A_AUTO_SCREENSHOT |
+                                                Q3A_AUTO_TEAM_STATS | Q3A_AUTO_ALL_STATS)) |
+                       (CG_Q3ARecordEnabled() ? Q3A_AUTO_DEMO : 0);
+    if (cg.demoPlayback)
         return;
+    if (!cgs.q3aOspUserInfo && !cgs.q3aOspSent[0]) {
+        const char* version = cgs.gameState.stringData + cgs.gameState.stringOffsets[Q3A_CS_OSP_VERSION];
+        if (!action || !Q_stristr(version, "OSP Tourney"))
+            return;
     }
 
     flags = (cg_followPowerup.integer ? 1 : 0) | (cg_followKiller.integer ? 2 : 0);
     maxPackets = cg_q3aMaxPackets.integer > 0 ? cg_q3aMaxPackets.integer : 125;
     // maxpackets, snaps, timeNudge, custom locations, follow flags, autoAction, JPEG
-    Com_sprintf(args, sizeof(args), "%d %d %d 0 %d 0 1", maxPackets, Q3A_REQUESTED_SNAPS,
-                cg_q3aTimeNudge.integer, flags);
+    Com_sprintf(args, sizeof(args), "%d %d %d 0 %d %d 1", maxPackets, Q3A_REQUESTED_SNAPS,
+                cg_q3aTimeNudge.integer, flags, action);
 
     if (cgs.q3aOspSent[0]) {
         if (!strcmp(args, cgs.q3aOspSent)) {
@@ -1649,6 +2069,7 @@ void CG_SetConfigValues(void) {
     }
     cgs.levelStartTime = atoi(CG_ConfigString(CS_LEVEL_START_TIME));
 #ifdef CGAME_Q3A
+    cgs.q3aReportTarget = cg.clientNum;
     CG_ParseQ3ATeamScores();
 #else
     if (cgs.gametype >= GT_TEAM) {
@@ -1831,6 +2252,9 @@ static void CG_ConfigStringModified(void) {
         }
 #ifdef CGAME_Q3A
         if (!str[0]) {
+            const uint64_t bit = (uint64_t)1 << (num - CS_PLAYERS);
+            cgs.q3aReport.received &= ~bit;
+            cgs.q3aReport.processed &= ~bit;
             memset(&cgs.q3aScoreStats[num - CS_PLAYERS], 0, sizeof(cgs.q3aScoreStats[0]));
             CG_Q3AUpdateScoreStats();
         }
@@ -2277,6 +2701,10 @@ static void CG_MapRestart(void) {
     cgs.q3aDstatusNextRequest = 0;
     cgs.q3aStatsDeadline = cgs.q3aStatsNextRequest = cgs.q3aStatsTimeouts = 0;
     cgs.q3aFinalStatsRequested = cgs.q3aFinalScoreRequested = qfalse;
+    memset(&cgs.q3aReport, 0, sizeof(cgs.q3aReport));
+    cgs.q3aScreenshotTime = 0;
+    cgs.q3aScreenshotTaken = qfalse;
+    cgs.q3aScreenshotName[0] = '\0';
     memset(cgs.q3aScoreStats, 0, sizeof(cgs.q3aScoreStats));
     memset(&cg.wstats, 0, sizeof(cg.wstats));
     cg.showWStats = qfalse;
@@ -2611,6 +3039,10 @@ static void CG_ServerCommand(void) {
     }
 
 #ifdef CGAME_Q3A
+    if (!strcmp(cmd, "stuff")) {
+        CG_Q3AAutoActionStuff();
+        return;
+    }
     // OSP switches the wire format of tinfo when the view list is nonempty.
     if (!strcmp(cmd, "viewlist")) {
         long long count;
@@ -2694,6 +3126,11 @@ static void CG_ServerCommand(void) {
 
     if (!strcmp(cmd, "print")) {
 #ifdef CGAME_Q3A
+        if (cgs.q3aReport.collecting && !cg.demoPlayback) {
+            int offset = cgs.q3aReport.length;
+            cgs.q3aReport.length += CG_Q3AReportText(cgs.q3aReport.text + offset,
+                                                     (int)sizeof(cgs.q3aReport.text) - offset, CG_Argv(1));
+        }
         CG_Q3ACheckStatsRejection(CG_Argv(1));
 #endif
         CG_Printf("%s", CG_Argv(1));
