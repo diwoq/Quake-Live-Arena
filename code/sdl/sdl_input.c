@@ -938,6 +938,25 @@ static void IN_ClearDeadKey(void) {
     SDL_ClearComposition(SDL_window);
 }
 
+static int IN_KeyEventTime(Uint64 timestamp) {
+    Uint64 now, age;
+    int time;
+
+    if (!CL_UsesQ3A()) {
+        return in_eventTime;
+    }
+
+    // SDL and the engine have different clock origins. CL_KeyState already
+    // accounted for held keys through the previous frame.
+    now = SDL_GetTicksNS();
+    time = Sys_Milliseconds();
+    age = timestamp && timestamp < now ? SDL_NS_TO_MS(now - timestamp) : 0;
+    if (age > (unsigned)(time - com_frameTime)) {
+        return com_frameTime;
+    }
+    return time - (int)age;
+}
+
 static void IN_ProcessEvents(void) {
     SDL_Event e;
     keyNum_t key = 0;
@@ -967,7 +986,7 @@ static void IN_ProcessEvents(void) {
                 }
 
                 if ((key = IN_TranslateSDLToQ3Key(&e.key, qtrue)))
-                    Com_QueueEvent(in_eventTime, SE_KEY, key, qtrue, 0, NULL);
+                    Com_QueueEvent(IN_KeyEventTime(e.key.timestamp), SE_KEY, key, qtrue, 0, NULL);
 
                 if (e.key.scancode < SDL_SCANCODE_COUNT)
                     keyDownNum[e.key.scancode] = key;
@@ -1004,7 +1023,7 @@ static void IN_ProcessEvents(void) {
                     }
 
                     if (!repeatRelease) {
-                        Com_QueueEvent(in_eventTime, SE_KEY, key, qfalse, 0, NULL);
+                        Com_QueueEvent(IN_KeyEventTime(e.key.timestamp), SE_KEY, key, qfalse, 0, NULL);
                         if (e.key.scancode < SDL_SCANCODE_COUNT)
                             keyDownNum[e.key.scancode] = 0;
                     }
@@ -1091,7 +1110,7 @@ static void IN_ProcessEvents(void) {
                         b = K_AUX1 + (e.button.button - SDL_BUTTON_X2 + 1) % 16;
                         break;
                 }
-                Com_QueueEvent(in_eventTime, SE_KEY, b,
+                Com_QueueEvent(IN_KeyEventTime(e.button.timestamp), SE_KEY, b,
                                (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? qtrue : qfalse), 0, NULL);
             } break;
 

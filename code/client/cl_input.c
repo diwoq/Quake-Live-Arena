@@ -162,7 +162,7 @@ float CL_KeyState(kbutton_t* key) {
         key->downtime = com_frameTime;
     }
 
-    if (key->active && msec == 0) {
+    if (key->active && msec == 0 && !CL_UsesQ3A()) {
         return 1.0f;
     }
 
