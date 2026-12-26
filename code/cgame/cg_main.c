@@ -1667,6 +1667,15 @@ static void CG_RegisterSounds(void) {
     cgs.media.count1Sound = trap_S_RegisterSound(CG_AnnouncerSound("one.ogg"), qfalse);
     cgs.media.countFightSound = trap_S_RegisterSound(CG_AnnouncerSound("fight.ogg"), qfalse);
     cgs.media.countPrepareSound = trap_S_RegisterSound(CG_AnnouncerSound("prepare_to_fight.ogg"), qfalse);
+#ifdef CGAME_Q3A
+    if (cgs.gametype == GT_CA) {
+        cgs.media.count3Sound = trap_S_RegisterSound("sound/feedback/three.wav", qfalse);
+        cgs.media.count2Sound = trap_S_RegisterSound("sound/feedback/two.wav", qfalse);
+        cgs.media.count1Sound = trap_S_RegisterSound("sound/feedback/one.wav", qfalse);
+        cgs.media.countFightSound = trap_S_RegisterSound("sound/feedback/fight.wav", qfalse);
+        cgs.media.countPrepareSound = trap_S_RegisterSound("sound/feedback/prepare.wav", qfalse);
+    }
+#endif
     cgs.media.klaxon1Sound = trap_S_RegisterSound("sound/world/klaxon1.ogg", qfalse);
     cgs.media.klaxon2Sound = trap_S_RegisterSound("sound/world/klaxon2.ogg", qfalse);
     cgs.media.buzzerSound = trap_S_RegisterSound("sound/world/buzzer.ogg", qfalse);

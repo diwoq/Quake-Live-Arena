@@ -3589,6 +3589,43 @@ static void CG_DrawWarmupCountdown(int gt) {
 					  va(rounds ? "%i" : "Starts in: %i", cg.warmupCount), ITEM_TEXTSTYLE_SHADOWEDMORE);
 }
 
+#ifdef CGAME_Q3A
+static void CG_DrawQ3ACaWarmup(void) {
+	float subScale = CG_CenterTextScale(0.6f) * COUNTDOWN_SUB_RATIO;
+	float subY = CENTER_ROW_Y;
+	float headerY = subY - CG_DrawTextCapHeight(subScale, 0) - CENTER_GAP_TITLE;
+	int sec;
+
+	CG_DrawWarmupLine(headerY, 0, CG_CenterTextScale(0.6f), colorWhite, "Clan Arena", ITEM_TEXTSTYLE_SHADOWEDMORE);
+	if (cg.showScores) {
+		return;
+	}
+
+	sec = (cg.warmup - cg.time) / 1000;
+	if (sec < 0) {
+		cg.warmup = 0;
+		sec = 0;
+	}
+	if (sec != cg.warmupCount) {
+		cg.warmupCount = sec;
+		switch (sec) {
+			case 0:
+				trap_S_StartLocalSound(cgs.media.count1Sound, CHAN_ANNOUNCER);
+				break;
+			case 1:
+				trap_S_StartLocalSound(cgs.media.count2Sound, CHAN_ANNOUNCER);
+				break;
+			case 2:
+				trap_S_StartLocalSound(cgs.media.count3Sound, CHAN_ANNOUNCER);
+				break;
+			default:
+				break;
+		}
+	}
+	CG_DrawWarmupLine(subY, 0, subScale, colorWhite, va("Starts in: %i", cg.warmupCount + 1), ITEM_TEXTSTYLE_SHADOWEDMORE);
+}
+#endif
+
 static void CG_DrawWarmup(void) {
 	float y = (cgs.gametype == GT_RACE) ? 10.0f : 0.0f;
 	float secondY, pressY;
@@ -3602,6 +3639,15 @@ static void CG_DrawWarmup(void) {
 	if (cgs.practice) {
 		return;
 	}
+
+#ifdef CGAME_Q3A
+	if (cgs.gametype == GT_CA && cg.warmup >= 0) {
+		if (cg.warmup > 0) {
+			CG_DrawQ3ACaWarmup();
+		}
+		return;
+	}
+#endif
 
 	if (cgs.pauseEnd && cg.warmup > 0 && BG_IsRoundBasedGameType(cgs.gametype)) {
 		return;

@@ -1359,8 +1359,16 @@ static void CG_ParseWarmup(void) {
     if (cgs.gametype == GT_CA) {
         // OSP sends an integer deadline, including -1 while waiting for ready.
         warmup = atoi(info);
-        s = "";
-    } else
+        cg.warmupRound = 0;
+        cg.warmupGametype = -1;
+        cg.warmupCount = -1;
+        if (cg.snap && warmup > 0 && cg.warmup <= 0) {
+            trap_S_StartLocalSound(cgs.media.countPrepareSound, CHAN_ANNOUNCER);
+        }
+        cg.warmup = warmup;
+        trap_Cvar_Set("ui_warmup", va("%i", warmup));
+        return;
+    }
 #endif
     {
         warmup = atoi(Info_ValueForKey(info, "time"));
@@ -2322,6 +2330,14 @@ static void CG_MapRestart(void) {
     cg.obitSlideStart = 0;
     cg.obitSlideKey = 0;
 
+#ifdef CGAME_Q3A
+    if (cgs.gametype == GT_CA) {
+        if (cg.warmup == 0) {
+            trap_S_StartLocalSound(cgs.media.countFightSound, CHAN_ANNOUNCER);
+            CG_CenterPrint("FIGHT!", 101, 0.5f);
+        }
+    } else
+#endif
     if (!cg.warmup && !BG_IsRoundBasedGameType(cgs.gametype)) {
         CG_PlayFightSound();
     }
