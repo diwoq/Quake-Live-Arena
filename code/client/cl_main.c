@@ -482,6 +482,7 @@ void CL_ReadDemoMessage(void) {
 
     MSG_Init(&buf, bufData, sizeof(bufData));
 
+    buf.q3a = CL_UsesQ3A();
     r = FS_Read(&buf.cursize, 4, clc.demofile);
     if (r != 4) {
         CL_DemoCompleted();
@@ -524,7 +525,7 @@ static int CL_WalkDemoExt(char* arg, char* name, int* demofile) {
 
     Com_Printf("Not found: %s\n", name);
 
-    while (demo_protocols[i]) {
+    for (; demo_protocols[i]; i++) {
         if (demo_protocols[i] == com_protocol->integer)
             continue;
 
@@ -536,7 +537,6 @@ static int CL_WalkDemoExt(char* arg, char* name, int* demofile) {
             return demo_protocols[i];
         } else
             Com_Printf("Not found: %s\n", name);
-        i++;
     }
 
     return -1;
@@ -1006,6 +1006,7 @@ static void CL_DemoScan(const char *name) {
 				break;
 			}
 			MSG_Init(&buf, data, sizeof(data));
+			buf.q3a = CL_UsesQ3A();
 			buf.cursize = len;
 			MSG_Bitstream(&buf);
 			MSG_ReadLong(&buf);
@@ -1503,6 +1504,7 @@ void CL_PlayDemo_f(void) {
         Com_Error(ERR_DROP, "couldn't open %s", name);
         return;
     }
+    clc.protocol = protocol;
     Q_strncpyz(clc.demoName, arg, sizeof(clc.demoName));
 
     seekRestart = demoSeekRestart;

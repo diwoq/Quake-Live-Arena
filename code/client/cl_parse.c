@@ -539,7 +539,7 @@ void CL_ParseGamestate(msg_t* msg) {
         CL_ShutdownAll(qfalse);
         CL_Snd_Shutdown();
         FS_Restart(clc.checksumFeed);
-        if (CL_InitQ3ADownloads()) {
+        if (!clc.demoplaying && CL_InitQ3ADownloads()) {
             CL_DemoResume(demoPos);
             return;
         }
@@ -885,7 +885,7 @@ void CL_ParseServerMessage(msg_t* msg) {
     MSG_Bitstream(msg);
 
     clc.reliableAcknowledge = MSG_ReadLong(msg);
-    if (msg->q3a && (clc.reliableAcknowledge < 0 || clc.reliableAcknowledge > clc.reliableSequence)) {
+    if (msg->q3a && !clc.demoplaying && (clc.reliableAcknowledge < 0 || clc.reliableAcknowledge > clc.reliableSequence)) {
         Com_Error(ERR_DROP, "Invalid Q3A reliable acknowledgement");
     }
     if (clc.reliableAcknowledge < clc.reliableSequence - MAX_RELIABLE_COMMANDS) {
