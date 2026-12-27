@@ -1071,6 +1071,7 @@ static void CG_Q3AAutoActionStuff(void) {
         return;
     }
     if (!strcmp(args, "stoprecord")) {
+        cgs.q3aDemoName[0] = '\0';
         if (CG_Q3ARecordEnabled())
             trap_Q3AAutoRecord("");
         return;
@@ -1183,7 +1184,9 @@ void CG_Q3AAutoActions(void) {
             trap_Q3AAutoRecord("");
         cgs.q3aDemoAttempted = qfalse;
         cgs.q3aDemoEndTime = 0;
-        cgs.q3aDemoName[0] = '\0';
+        // OSP sends record before updating CS_WARMUP, possibly in a separate snapshot.
+        if (!CG_Q3ARecordEnabled())
+            cgs.q3aDemoName[0] = '\0';
         return;
     }
     if (intermission) {
@@ -1206,10 +1209,15 @@ void CG_Q3AAutoActions(void) {
     }
     if (cgs.q3aDemoAttempted)
         return;
+    if (!cgs.q3aDemoName[0]) {
+        // Only OSP's record command signals ready-up. A positive warmup
+        // deadline can also mean a long warmup, a timeout or another round.
+        if (cgs.q3aOspUserInfo || cgs.q3aOspSent[0])
+            return;
+        CG_Q3AMatchName(cgs.q3aDemoName, sizeof(cgs.q3aDemoName));
+    }
     // One attempt per match, even if the player stops the demo manually.
     cgs.q3aDemoAttempted = qtrue;
-    if (!cgs.q3aDemoName[0])
-        CG_Q3AMatchName(cgs.q3aDemoName, sizeof(cgs.q3aDemoName));
     trap_Q3AAutoRecord(cgs.q3aDemoName);
     cgs.q3aDemoName[0] = '\0';
 }
