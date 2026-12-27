@@ -491,6 +491,9 @@ void CL_GlobalServers_f(void);
 void CL_SteamServersFrame(void);
 void CL_WorkshopFrame(void);
 void CL_WarmPlayersChanged(void);
+#ifndef _WIN32
+qboolean CL_FetchMap(const char* url, const char* path, webDownloadProgress_t progress, void* context);
+#endif
 void CL_UpdateInit(void);
 void CL_UpdateFrame(void);
 int CL_UpdateNotes(char* buf, int size);

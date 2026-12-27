@@ -446,7 +446,7 @@ qboolean FS_SetQ3ASession(qboolean active);
 void FS_SetQ3AMap(const char* mapName);
 void FS_RequireQ3AMap(void);
 int FS_Q3ABuildDownloads(q3aDownload_t* downloads, int capacity);
-qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int checksum);
+qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int checksum, const char* mapName);
 void FS_Restart(int checksumFeed);
 void FS_WorkshopRestart(void);
 qboolean FS_WorkshopMounted(uint64_t item);
@@ -463,6 +463,7 @@ void FS_SetQLShaderImageSource(qboolean enabled);
 void FS_FreeFileList(char** list);
 
 qboolean FS_FileExists(const char* file);
+qboolean FS_SV_FileExists(const char* file);
 int FS_FileTime(const char* qpath);
 void FS_PakOnly(qboolean on);
 const char* FS_FindSystemFile(const char* file);
@@ -878,8 +879,8 @@ int64_t Sys_Microseconds(void);
 qboolean Sys_SleepMicroseconds(int64_t usec);
 
 qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes);
+typedef qboolean (*webDownloadProgress_t)(void* context, int received, int total);
 #ifdef _WIN32
-typedef void (*webDownloadProgress_t)(void* context, int received, int total);
 qboolean Sys_WebFetchDownload(const char* url, const char* ospath, int maxBytes,
                               webDownloadProgress_t progress, void* context);
 #endif

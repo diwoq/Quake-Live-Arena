@@ -2295,7 +2295,7 @@ qboolean FS_CompareZipChecksum(const char* zipfile) {
 	return qfalse;
 }
 
-qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int checksum) {
+qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int checksum, const char* mapName) {
 	char tempPath[MAX_OSPATH], localPath[MAX_OSPATH];
 	byte buffer[16384];
 	size_t expanded = 0;
@@ -2310,7 +2310,24 @@ qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int c
 	if (!pak) {
 		return qfalse;
 	}
-	if (pak->numfiles && pak->checksum == checksum) {
+	// Manual downloads have no server checksum. Require the requested BSP 46 instead.
+	if (mapName) {
+		char bsp[MAX_QPATH];
+		Com_sprintf(bsp, sizeof(bsp), "maps/%s.bsp", mapName);
+		for (i = 0; i < pak->numfiles; i++) {
+			const fileInPack_t* entry = &pak->buildBuffer[i];
+			if (!FS_FilenameCompare(entry->name, bsp) &&
+			    unzSetCurrentFileInfoPosition(pak->handle, entry->pos) == UNZ_OK &&
+			    FS_IsQ3ABspEntry(pak->handle, entry->name, entry->len)) {
+				break;
+			}
+		}
+		if (i == pak->numfiles) {
+			FS_FreePak(pak);
+			return qfalse;
+		}
+	}
+	if (pak->numfiles && (mapName || pak->checksum == checksum)) {
 		valid = qtrue;
 		// The package checksum covers the ZIP directory CRCs. Verify the actual entries too.
 		for (i = 0; i < pak->numfiles && valid; i++) {
@@ -2341,7 +2358,7 @@ qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int c
 	if (valid && pak->q3aMaps) {
 		valid = Com_sprintf(localPath, sizeof(localPath), "%s/q3a/%s",
 		                    fs_homepath->string, localName) < sizeof(localPath);
-		if (valid && FS_FileInPathExists(localPath)) {
+		if (valid && !mapName && FS_FileInPathExists(localPath)) {
 			char stem[MAX_QPATH];
 			COM_StripExtension(localName, stem, sizeof(stem));
 			valid = Com_sprintf(localPath, sizeof(localPath), "%s/q3a/%s-%08x.pk3",
@@ -2359,6 +2376,7 @@ qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int c
 		return qfalse;
 	}
 	FS_MarkDownloaded(localPath + strlen(fs_homepath->string) + 1);
+	fs_q3aPreviewsLoaded = qfalse;
 	return qtrue;
 }
 

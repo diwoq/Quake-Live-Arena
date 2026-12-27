@@ -34,6 +34,10 @@ QLA stores settings in `baseq3/qlaconfig.cfg` and `baseq3/repconfig.cfg` under t
 
 QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
 
+## Downloading Quake III Arena maps
+
+Enter `download cpm1a` or `dlmap cpm1a` in the console. QLA downloads the map from [ws.q3df.org](https://ws.q3df.org/), verifies the archive and saves it as `q3a/map_cpm1a.pk3` in your profile. Enter `download -` to cancel.
+
 ## Voice chat
 
 Use `bind v +voice` for push-to-talk. The same key works with Steam Voice on QL and with Opus on protocol 71 servers that support it.

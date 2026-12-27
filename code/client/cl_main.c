@@ -26,10 +26,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #ifdef USE_VOIP
 #include <opus.h>
 #endif
-#ifdef _WIN32
 #include <SDL3/SDL_atomic.h>
 #include <SDL3/SDL_thread.h>
-#endif
 
 #include "../qcommon/q_steam.h"
 #include "../qcommon/official_key.h"
@@ -2550,18 +2548,17 @@ void CL_BeginDownload(const char* localName, const char* remoteName) {
     CL_AddReliableCommand(va("download %s", remoteName), qfalse);
 }
 
-static void CL_Q3ADownloadTempName(void) {
+static void CL_Q3ADownloadTempName(char* name, int size) {
     unsigned nonce;
     static unsigned serial;
 
     if (!Sys_RandomBytes((byte*)&nonce, sizeof(nonce))) {
         nonce = (unsigned)Sys_Milliseconds();
     }
-    Com_sprintf(clc.downloadTempName, sizeof(clc.downloadTempName),
+    Com_sprintf(name, size,
                 "%s/%08x-%08x.tmp", Q3A_DOWNLOAD_CACHE, nonce, ++serial);
 }
 
-#ifdef _WIN32
 typedef struct {
     SDL_AtomicInt state, received, total;
     char url[MAX_CVAR_VALUE_STRING + MAX_QPATH + 2];
@@ -2569,19 +2566,27 @@ typedef struct {
 } q3aHttpJob_t;
 
 enum { Q3A_HTTP_PENDING, Q3A_HTTP_OK, Q3A_HTTP_FAILED, Q3A_HTTP_CANCELLED };
+static q3aHttpJob_t* cl_mapJob;
+static char cl_mapName[MAX_QPATH], cl_mapTemp[MAX_QPATH];
+#ifdef _WIN32
 static q3aHttpJob_t* cl_q3aHttpJob;
+#endif
 
-static void CL_Q3AHttpProgress(void* data, int received, int total) {
+static qboolean CL_Q3AHttpProgress(void* data, int received, int total) {
     q3aHttpJob_t* job = data;
     SDL_SetAtomicInt(&job->total, total);
     SDL_SetAtomicInt(&job->received, received);
+    return SDL_GetAtomicInt(&job->state) != Q3A_HTTP_CANCELLED;
 }
 
 static int SDLCALL CL_Q3AHttpThread(void* data) {
     q3aHttpJob_t* job = data;
+#ifdef _WIN32
     int state = Sys_WebFetchDownload(job->url, job->path, Q3A_MAX_DOWNLOAD_BYTES,
                                      CL_Q3AHttpProgress, job) ? Q3A_HTTP_OK : Q3A_HTTP_FAILED;
-
+#else
+    int state = CL_FetchMap(job->url, job->path, CL_Q3AHttpProgress, job) ? Q3A_HTTP_OK : Q3A_HTTP_FAILED;
+#endif
     if (!SDL_CompareAndSwapAtomicInt(&job->state, Q3A_HTTP_PENDING, state)) {
         remove(job->path);
         free(job);
@@ -2589,10 +2594,116 @@ static int SDLCALL CL_Q3AHttpThread(void* data) {
     return 0;
 }
 
-static qboolean CL_StartQ3AHttp(const char* remoteName, int flags) {
+static q3aHttpJob_t* CL_StartPakHttp(const char* url, const char* tempName) {
     q3aHttpJob_t* job;
     fileHandle_t file;
     SDL_Thread* thread;
+
+    job = calloc(1, sizeof(*job));
+    if (!job) {
+        return NULL;
+    }
+    Q_strncpyz(job->url, url, sizeof(job->url));
+    if (Com_sprintf(job->path, sizeof(job->path), "%s/%s", Cvar_VariableString("fs_homepath"), tempName) >= sizeof(job->path)) {
+        free(job);
+        return NULL;
+    }
+    file = FS_SV_FOpenFileWrite(tempName);
+    if (!file) {
+        free(job);
+        return NULL;
+    }
+    FS_FCloseFile(file);
+    thread = SDL_CreateThread(CL_Q3AHttpThread, "Q3A PK3 download", job);
+    if (!thread) {
+        FS_Remove(job->path);
+        free(job);
+        return NULL;
+    }
+    SDL_DetachThread(thread);
+    return job;
+}
+
+static void CL_CancelMapDownload(void) {
+    q3aHttpJob_t* job = cl_mapJob;
+    cl_mapJob = NULL;
+    if (job && SDL_SetAtomicInt(&job->state, Q3A_HTTP_CANCELLED) != Q3A_HTTP_PENDING) {
+        remove(job->path);
+        free(job);
+    }
+}
+
+static void CL_Download_f(void) {
+    const char* name = Cmd_Argv(1);
+    char url[128], local[MAX_QPATH];
+    size_t len = strlen(name);
+
+    if (Cmd_Argc() != 2 || !len) {
+        Com_Printf("usage: %s <mapname>  (- to cancel)\n", Cmd_Argv(0));
+        return;
+    }
+    if (!strcmp(name, "-")) {
+        if (cl_mapJob) {
+            CL_CancelMapDownload();
+            Com_Printf("Map download cancelled\n");
+        }
+        return;
+    }
+    if (cl_mapJob) {
+        Com_Printf("Already downloading %s (%d KiB). Use download - to cancel.\n",
+                   cl_mapName, SDL_GetAtomicInt(&cl_mapJob->received) / 1024);
+        return;
+    }
+    if (len > 4 && (!Q_stricmp(name + len - 4, ".pk3") || !Q_stricmp(name + len - 4, ".bsp"))) {
+        len -= 4;
+    }
+    if (len + sizeof("q3a/map_.pk3") > MAX_QPATH || name[0] == '.' || strstr(name, "..") ||
+        strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") < len) {
+        Com_Printf("Invalid map name\n");
+        return;
+    }
+    Q_strncpyz(cl_mapName, name, (int)len + 1);
+    Com_sprintf(local, sizeof(local), "q3a/map_%s.pk3", cl_mapName);
+    if (FS_SV_FileExists(local)) {
+        Com_Printf("%s already exists\n", local);
+        return;
+    }
+    Com_sprintf(url, sizeof(url), "https://ws.q3df.org/maps/download/%s", cl_mapName);
+    CL_Q3ADownloadTempName(cl_mapTemp, sizeof(cl_mapTemp));
+    cl_mapJob = CL_StartPakHttp(url, cl_mapTemp);
+    if (cl_mapJob) {
+        Com_Printf("Downloading %s\n", url);
+    } else {
+        Com_Printf("Could not start download for %s\n", cl_mapName);
+    }
+}
+
+static void CL_PollMapDownload(void) {
+    q3aHttpJob_t* job = cl_mapJob;
+    char local[MAX_QPATH];
+    int state;
+
+    if (!job || (state = SDL_GetAtomicInt(&job->state)) == Q3A_HTTP_PENDING) {
+        return;
+    }
+    cl_mapJob = NULL;
+    Com_sprintf(local, sizeof(local), "map_%s.pk3", cl_mapName);
+    if (state != Q3A_HTTP_OK) {
+        Com_Printf("Failed to download %s from ws.q3df.org\n", cl_mapName);
+        remove(job->path);
+    } else if (!FS_Q3ACommitDownload(cl_mapTemp, local, 0, cl_mapName)) {
+        Com_Printf("Could not verify or install Q3A map %s\n", cl_mapName);
+        remove(job->path);
+    } else {
+        Com_Printf("Downloaded q3a/%s\n", local);
+    }
+    free(job);
+}
+
+#ifdef _WIN32
+static qboolean CL_StartQ3AHttp(const char* remoteName, int flags) {
+    q3aHttpJob_t* job;
+    char url[MAX_CVAR_VALUE_STRING + MAX_QPATH + 2];
     size_t urlLength = strlen(clc.sv_dlURL);
 
     if (((flags | clc.sv_allowDownload) & DLF_NO_REDIRECT) ||
@@ -2600,28 +2711,14 @@ static qboolean CL_StartQ3AHttp(const char* remoteName, int flags) {
         strpbrk(clc.sv_dlURL, "?#@\\ \t\r\n")) {
         return qfalse;
     }
-    job = calloc(1, sizeof(*job));
+    CL_Q3ADownloadTempName(clc.downloadTempName, sizeof(clc.downloadTempName));
+    Com_sprintf(url, sizeof(url), "%s%s%s", clc.sv_dlURL,
+                clc.sv_dlURL[urlLength - 1] == '/' ? "" : "/", remoteName);
+    job = CL_StartPakHttp(url, clc.downloadTempName);
     if (!job) {
         return qfalse;
     }
-    CL_Q3ADownloadTempName();
-    Com_sprintf(job->url, sizeof(job->url), "%s%s%s", clc.sv_dlURL,
-                clc.sv_dlURL[urlLength - 1] == '/' ? "" : "/", remoteName);
-    Com_sprintf(job->path, sizeof(job->path), "%s/%s", Cvar_VariableString("fs_homepath"), clc.downloadTempName);
-    file = FS_SV_FOpenFileWrite(clc.downloadTempName);
-    if (!file) {
-        free(job);
-        return qfalse;
-    }
-    FS_FCloseFile(file);
-    thread = SDL_CreateThread(CL_Q3AHttpThread, "Q3A PK3 download", job);
-    if (!thread) {
-        FS_Remove(job->path);
-        free(job);
-        return qfalse;
-    }
     cl_q3aHttpJob = job;
-    SDL_DetachThread(thread);
     Cvar_Set("cl_downloadName", remoteName);
     Cvar_Set("cl_downloadSize", "0");
     Cvar_Set("cl_downloadCount", "0");
@@ -2705,7 +2802,7 @@ static void CL_StartQ3ADownload(qboolean allowHttp) {
     }
     Com_Printf("Q3A server download: %s\n", pak->name);
     CL_BeginDownload(localName, pak->name);
-    CL_Q3ADownloadTempName();
+    CL_Q3ADownloadTempName(clc.downloadTempName, sizeof(clc.downloadTempName));
     clc.q3aDownloadCommand = clc.reliableSequence;
 }
 
@@ -2737,7 +2834,7 @@ qboolean CL_InitQ3ADownloads(void) {
 void CL_FinishQ3ADownload(qboolean transferred) {
     const q3aDownload_t* pak = &clc.q3aDownloads[clc.q3aDownloadIndex];
 
-    if (!transferred || !FS_Q3ACommitDownload(clc.downloadTempName, clc.downloadName, pak->checksum)) {
+    if (!transferred || !FS_Q3ACommitDownload(clc.downloadTempName, clc.downloadName, pak->checksum, NULL)) {
         CL_RemoveQ3ATempDownload();
         if (!clc.q3aDownloadCommand) {
             Com_Printf("Q3A HTTP download or verification failed for %s\n", pak->name);
@@ -4437,6 +4534,7 @@ void CL_Frame(int msec) {
 
     CL_PrepareQ3AGuid();
     msec = CL_DemoFrameMsec(msec);
+    CL_PollMapDownload();
 
 #ifdef _WIN32
     CL_PollQ3AHttp();
@@ -5337,6 +5435,8 @@ void CL_Init(void) {
     Cmd_AddCommand("snd_restart", CL_Snd_Restart_f);
     Cmd_AddCommand("vid_restart", CL_Vid_Restart_f);
     Cmd_SetExecHook(CL_ExecFinished);
+    Cmd_AddCommand("download", CL_Download_f);
+    Cmd_AddCommand("dlmap", CL_Download_f);
     Cmd_AddCommand("disconnect", CL_Disconnect_f);
     Cmd_AddCommand("record", CL_Record_f);
     CL_VideoInit();
@@ -5445,6 +5545,9 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     Cmd_RemoveCommand("clientinfo");
     Cmd_RemoveCommand("snd_restart");
     Cmd_RemoveCommand("vid_restart");
+    CL_CancelMapDownload();
+    Cmd_RemoveCommand("download");
+    Cmd_RemoveCommand("dlmap");
     Cmd_RemoveCommand("disconnect");
     Cmd_RemoveCommand("record");
     Cmd_RemoveCommand("demowindow");

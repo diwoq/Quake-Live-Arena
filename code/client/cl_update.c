@@ -236,6 +236,8 @@ typedef struct {
     clSha256_t* sha;
     volatile long* bytes;
     qboolean failed;
+    webDownloadProgress_t progress;
+    void* context;
 } clUpdateSink_t;
 
 static void CL_UpdateSinkWrite(clUpdateSink_t* sink, const char* data, int n) {
@@ -328,7 +330,16 @@ static qboolean CL_UpdateHttpGet(const char* address, clUpdateSink_t* sink, int 
 #define CLU_CURL_GLOBAL_DEFAULT 3L
 
 static size_t CL_UpdateWrite(char* data, size_t size, size_t count, void* user) {
-    CL_UpdateSinkWrite((clUpdateSink_t*)user, data, (int)(size * count));
+    clUpdateSink_t* sink = user;
+    if (sink->progress) {
+        size_t n = size * count;
+        if (n > (size_t)(Q3A_MAX_DOWNLOAD_BYTES - sink->used) || fwrite(data, 1, n, sink->file) != n) {
+            return 0;
+        }
+        sink->used += (int)n;
+        return sink->progress(sink->context, sink->used, 0) ? n : 0;
+    }
+    CL_UpdateSinkWrite(sink, data, (int)(size * count));
     return size * count;
 }
 
@@ -417,6 +428,20 @@ static qboolean CL_UpdateHttpGet(const char* address, clUpdateSink_t* sink, int 
         easyCleanup(curl);
     }
     return ok;
+}
+
+qboolean CL_FetchMap(const char* url, const char* path, webDownloadProgress_t progress, void* context) {
+    clUpdateSink_t sink = {0};
+    qboolean ok;
+
+    sink.file = Sys_FOpen(path, "wb");
+    if (!sink.file) {
+        return qfalse;
+    }
+    sink.progress = progress;
+    sink.context = context;
+    ok = CL_UpdateHttpGet(url, &sink, CL_UPDATE_DOWNLOAD_TIMEOUT_MS);
+    return fclose(sink.file) == 0 && ok && sink.used > 0;
 }
 #endif
 

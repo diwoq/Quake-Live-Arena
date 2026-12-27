@@ -518,8 +518,8 @@ static qboolean Sys_WebFetchFile(const char* url, const char* ospath, int maxByt
                 goto done;
             }
             total += (int)read;
-            if (progress) {
-                progress(context, total, (int)contentLength);
+            if (progress && !progress(context, total, (int)contentLength)) {
+                goto done;
             }
             available -= read;
         }
