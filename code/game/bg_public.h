@@ -259,7 +259,6 @@ typedef enum {
 #define PMF_ALL_TIMES (PMF_TIME_WATERJUMP | PMF_TIME_LAND | PMF_TIME_KNOCKBACK)
 
 #define MAXTOUCH 32
-#ifdef CGAME_Q3A
 #define Q3A_CS_OSP_MODE 806
 #define Q3A_CS_OSP_FREEZE 873
 #define Q3A_CS_PREDICT 910
@@ -268,6 +267,17 @@ typedef enum {
 #define Q3A_OSP_PROMODE 1
 #define Q3A_OSP_CQ3 2
 #define Q3A_OSP_CPMA 4
+
+static ID_INLINE qboolean BG_Q3AIsQ3MSK(const char* server) {
+    const char* admin = strstr(server, ".Admin\\");
+    char name[MAX_INFO_VALUE];
+    if (!admin) return qfalse;
+    Q_strncpyz(name, admin + 7, sizeof(name));
+    Q_CleanStr(name);
+    return admin[7] == 'X' || !strncmp(name, "RateX7", 6);
+}
+
+#ifdef CGAME_Q3A
 #define Q3A_OSP_FAST_RAIL 0x10
 #define Q3A_OSP_WEAPON_DELAY 0x20
 #define Q3A_EV_DAMAGEPLUM 83
@@ -757,6 +767,7 @@ typedef enum {
 
 // Q3A and QL assign different numbers to CA. In Q3A a dead player may
 // have a spectator session while retaining a side for the next round.
+#define Q3A_GT_CTF 4
 #define Q3A_GT_CA 5
 static ID_INLINE team_t BG_Q3ACATeam(team_t session, const char* info) {
     const char* rt;

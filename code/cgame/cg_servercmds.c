@@ -1630,18 +1630,12 @@ static void CG_ParseQ3APhysics(void) {
     const char* system = CG_ConfigString(CS_SYSTEMINFO);
     const char* mode = cgs.gameState.stringData + cgs.gameState.stringOffsets[Q3A_CS_OSP_MODE];
     const char* lock = cgs.gameState.stringData + cgs.gameState.stringOffsets[Q3A_CS_MOVEMENT_LOCK];
-    const char* admin = strstr(server, ".Admin\\");
     q3aPhysics_t physics;
 
     memset(&physics, 0, sizeof(physics));
     physics.osp = *mode || !Q_stricmp(Info_ValueForKey(server, "gamename"), "osp");
     physics.ospMode = atoi(mode);
-    if (admin) {
-        char name[MAX_INFO_VALUE];
-        Q_strncpyz(name, admin + 7, sizeof(name));
-        Q_CleanStr(name);
-        physics.q3msk = admin[7] == 'X' || !strncmp(name, "RateX7", 6);
-    }
+    physics.q3msk = BG_Q3AIsQ3MSK(server);
     physics.ratFlags = atoi(Info_ValueForKey(server, "g_altFlags"));
     physics.movementLock = *lock != '\0';
     physics.lockFps = MAX(0, atoi(lock));

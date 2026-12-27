@@ -1422,6 +1422,74 @@ static void UI_DrawEnemyPlayerModel(rectDef_t *rect) {
     UI_DrawPlayer(rect->x, rect->y, rect->w, rect->h, &enemyInfo, uiInfo.uiDC.realTime / 2);
 }
 
+static const char* UI_Q3APhysicsName(const char* server) {
+    static const char* const osdf[] = {"OSDF CPM", "OSDF VQ1", "OSDF VQ2", "OSDF VQ3",
+                                      "OSDF VQ4", "OSDF VJK", "OSDF CQ3"};
+    char system[BIG_INFO_STRING], value[32];
+    const char* movement;
+    int mode;
+
+    trap_GetConfigString(CS_SYSTEMINFO, system, sizeof(system));
+    movement = Info_ValueForKey(system, "phy_movetype");
+    if (*movement && atoi(movement) >= 0) {
+        mode = atoi(movement);
+        return mode < (int)ARRAY_LEN(osdf) ? osdf[mode] : "OSDF";
+    }
+    if (BG_Q3AIsQ3MSK(server) && trap_GetConfigString(Q3A_CS_MOVEMENT_LOCK, value, sizeof(value)) && *value)
+        return "Q3MSK VQ3";
+    trap_GetConfigString(Q3A_CS_OSP_MODE, value, sizeof(value));
+    mode = atoi(value);
+    if (mode & Q3A_OSP_CPMA) return "CPMA Promode";
+    if (mode & Q3A_OSP_PROMODE) return "OSP Promode";
+    if (mode & Q3A_OSP_CQ3) return "CQ3";
+    return *Info_ValueForKey(server, "g_altFlags") ? "BaseQ3A" : "VQ3";
+}
+
+static void UI_DrawQ3AServerSettings(rectDef_t* rect, float scale, vec4_t color, int textStyle, const char* server) {
+    static const char* const names[] = {"Free For All", "Duel", "Single Player", "Team Deathmatch",
+                                        "Capture the Flag", "Clan Arena"};
+    char lines[6][64];
+    char freeze[16];
+    const char* value = Info_ValueForKey(server, "g_gametype");
+    int gt = *value ? atoi(value) : -1;
+    const char* name = gt >= 0 && gt < (int)ARRAY_LEN(names) ? names[gt] : "Unknown Gametype";
+    const char* label = "Frag Limit";
+    int count = 0, i;
+
+    if (gt == GT_TEAM) {
+        trap_GetConfigString(Q3A_CS_OSP_FREEZE, freeze, sizeof(freeze));
+        if (atoi(freeze) || atoi(Info_ValueForKey(server, "g_freeze")) ||
+            atoi(Info_ValueForKey(server, "server_freezetag"))) name = "Freeze Tag";
+    }
+    Q_strncpyz(lines[count++], name, sizeof(lines[0]));
+    if (gt == Q3A_GT_CA) {
+        label = "Round Limit";
+        value = Info_ValueForKey(server, "roundlimit");
+        // OSP and Ruthless publish the round win target as fraglimit.
+        if (!*value) value = Info_ValueForKey(server, "fraglimit");
+    } else if (gt == Q3A_GT_CTF) {
+        label = "Capture Limit";
+        value = Info_ValueForKey(server, "capturelimit");
+    } else {
+        value = gt >= GT_FFA && gt <= GT_TEAM ? Info_ValueForKey(server, "fraglimit") : "";
+    }
+    if (*value)
+        Com_sprintf(lines[count++], sizeof(lines[0]), "%s: %s", label, atoi(value) ? va("%d", atoi(value)) : "Unlimited");
+    value = Info_ValueForKey(server, "timelimit");
+    if (*value)
+        Com_sprintf(lines[count++], sizeof(lines[0]), "Time Limit: %s", atoi(value) ? va("%d min", atoi(value)) : "Unlimited");
+    Com_sprintf(lines[count++], sizeof(lines[0]), "Physics: %s", UI_Q3APhysicsName(server));
+    value = Info_ValueForKey(server, "g_unlagged");
+    if (!*value) value = Info_ValueForKey(server, "g_delagHitscan");
+    if (*value) Com_sprintf(lines[count++], sizeof(lines[0]), "Unlagged: %s", atoi(value) ? "On" : "Off");
+    value = Info_ValueForKey(server, "gameversion");
+    if (!*value) value = Info_ValueForKey(server, "gamename");
+    if (*value) Com_sprintf(lines[count++], sizeof(lines[0]), "Mod: %.48s", value);
+
+    for (i = 0; i < count; i++)
+        Text_Paint(rect->x, rect->y + i * 12.0f, scale, color, lines[i], 0, 0, textStyle);
+}
+
 static void UI_DrawServerSettings(rectDef_t *rect, float scale, vec4_t color, int textStyle) {
     static const char *gametypeNames[] = {
         "Free For All",
@@ -1449,6 +1517,10 @@ static void UI_DrawServerSettings(rectDef_t *rect, float scale, vec4_t color, in
     const char *s;
 
     trap_GetConfigString(CS_SERVERINFO, serverinfo, sizeof(serverinfo));
+    if (trap_Cvar_VariableValue(Q3A_ASSETS_CVAR)) {
+        UI_DrawQ3AServerSettings(rect, scale, color, textStyle, serverinfo);
+        return;
+    }
     trap_GetConfigString(CS_PMOVEINFO, pmoveinfo, sizeof(pmoveinfo));
     trap_GetConfigString(CS_ARMORINFO, armorinfo, sizeof(armorinfo));
     trap_GetConfigString(CS_CUSTOM_SETTINGS, custombuf, sizeof(custombuf));
