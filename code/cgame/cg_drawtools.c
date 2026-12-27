@@ -204,6 +204,103 @@ static void CG_DrawChar(float x, float y, float width, float height, int ch) {
                           cgs.media.charsetShader);
 }
 
+#ifdef CGAME_Q3A
+// Match the original name around its first effect, including leading colors.
+// Prefer the longest match when players share a prefix.
+static const char* CG_OSPNameEnd(const char* text, const char* effect) {
+    const char* end = NULL;
+    int i;
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        const clientInfo_t* ci = &cgs.clientinfo[i];
+        const char* p;
+        if (!ci->infoValid) continue;
+        for (p = ci->name; (p = strchr(p, '^')) != NULL; p++) {
+            int prefix = (int)(p - ci->name);
+            int tail = (int)strlen(p);
+            if (effect - text >= prefix && (!end || tail > end - effect) &&
+                !strncmp(effect - prefix, ci->name, prefix + tail))
+                end = effect + tail;
+        }
+    }
+    return end;
+}
+
+static qboolean CG_OSPHasAlternate(const char* effect, const char* nameEnd) {
+    char alternate = effect[1] == 'B' ? 'b' : 'B';
+    const char* p = effect + 2;
+    while (*p && (!nameEnd || p < nameEnd)) {
+        int token = Q_OSPColorToken(p, NULL);
+        if (token && (p[1] == 'N' || p[1] == 'n')) break;
+        if (token && p[1] == alternate) return qtrue;
+        p += token ? token : 1;
+    }
+    return qfalse;
+}
+
+// Keep chat animated in storage. Resolve visibility once per game frame for
+// measurement, shadows and glyphs, before either font path advances the pen.
+const char* CG_OSPDisplayText(const char* text, char* out, int size, int limit, qboolean chat) {
+    const char *p, *nameEnd = NULL, *end;
+    int n = 0;
+    qboolean pair = qfalse, prefix = chat;
+    qboolean hidden = qfalse, active = qfalse;
+
+    if (!cgs.q3aPhysics.osp || !text || (!strstr(text, "^F") && !strstr(text, "^f") &&
+        !strstr(text, "^B") && !strstr(text, "^b")))
+        return text;
+
+    end = text + (limit > 0 ? Q_OSPTextByteLimit(text, limit) : (int)strlen(text));
+    for (p = text; p < end; ) {
+        int token = Q_OSPColorToken(p, NULL);
+        int bytes = token ? token : 1;
+        char code = token ? p[1] : 0;
+
+        if (prefix && !nameEnd && !active && *p == ':') prefix = qfalse;
+        if (p == nameEnd || (prefix && !nameEnd && active &&
+            (*p == ':' || *p == ')' || *p == ']' || !strncmp(p, "^7:", 3)))) {
+            if (active && code != 'N' && code != 'n') {
+                if (n + 2 >= size) break;
+                out[n++] = '^';
+                out[n++] = 'N';
+            }
+            prefix = qfalse;
+            nameEnd = NULL;
+            active = hidden = qfalse;
+            pair = qfalse;
+        }
+        if (code == 'N' || code == 'n') {
+            active = hidden = qfalse;
+            pair = qfalse;
+        } else if (code == 'F' || code == 'f' || code == 'B' || code == 'b') {
+            if (!nameEnd) nameEnd = CG_OSPNameEnd(text, p);
+            active = qtrue;
+            if (!chat) {
+                // A lone B/b keeps OSP's brightness pulse.
+                if (!pair && (code == 'B' || code == 'b'))
+                    pair = CG_OSPHasAlternate(p, nameEnd);
+                if (pair || code == 'F' || code == 'f') {
+                    hidden = ((cg.time & 1023) < 512) == (code == 'F' || code == 'b');
+                    p += token;
+                    continue;
+                }
+            }
+        }
+        if (!token) {
+            while (p + bytes < end && ((unsigned char)p[bytes] & 0xc0) == 0x80)
+                bytes++;
+        }
+        if (!hidden) {
+            if (n + bytes >= size) break;
+            memcpy(out + n, p, bytes);
+            n += bytes;
+        }
+        p += bytes;
+    }
+    out[n] = 0;
+    return out;
+}
+#endif
+
 int CG_TextColorToken(const char* text, int* rgb) {
 #ifdef CGAME_Q3A
     if (cgs.q3aPhysics.osp)
@@ -223,11 +320,15 @@ void CG_DrawStringExt(float x, float y, const char* string, const float* setColo
     float xx;
     int cnt, token, rgb;
 #ifdef CGAME_Q3A
-    int time = cgs.q3aPhysics.osp ? trap_Milliseconds() : 0;
+    char display[BIG_INFO_STRING];
+    int time = cg.time;
 #endif
     float brightness = 1.0f;
     qboolean hidden = qfalse;
 
+#ifdef CGAME_Q3A
+    string = CG_OSPDisplayText(string, display, sizeof(display), 0, qfalse);
+#endif
     if (maxChars <= 0)
         maxChars = 32767;
 
@@ -318,7 +419,12 @@ void CG_DrawSmallStringColor(int x, int y, const char* s, vec4_t color) {
 }
 
 int CG_DrawStrlen(const char* str) {
+#ifdef CGAME_Q3A
+    char display[BIG_INFO_STRING];
+    const char* s = CG_OSPDisplayText(str, display, sizeof(display), 0, qfalse);
+#else
     const char* s = str;
+#endif
     int count = 0;
 
     while (*s) {

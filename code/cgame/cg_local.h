@@ -2215,6 +2215,9 @@ void CG_DrawSmallString(int x, int y, const char* s, float alpha);
 void CG_DrawSmallStringColor(int x, int y, const char* s, vec4_t color);
 
 int CG_DrawStrlen(const char* str);
+#ifdef CGAME_Q3A
+const char* CG_OSPDisplayText(const char* text, char* out, int size, int limit, qboolean chat);
+#endif
 int CG_TextColorToken(const char* text, int* rgb);
 
 float* CG_FadeColor(int startMsec, int totalMsec);

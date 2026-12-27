@@ -262,6 +262,13 @@ void trap_R_RegisterFont(const char* fontName, int pointSize, fontInfo_t* font) 
 }
 
 void trap_R_Font_DrawString(int x, int y, const char* text, int fontIndex, float scale, int limit, float* maxX, int flags) {
+#ifdef CGAME_Q3A
+    char display[BIG_INFO_STRING];
+    if (!(flags & (TEXT_LITERAL | TEXT_CONSOLE_COLORS))) {
+        text = CG_OSPDisplayText(text, display, sizeof(display), limit, qfalse);
+        if (text == display) limit = -1;
+    }
+#endif
     syscall(CG_R_FONT_DRAWSTRING, x, y, text, fontIndex, PASSFLOAT(scale), limit, maxX, flags);
 }
 
@@ -282,6 +289,14 @@ void trap_ConsoleAvatar(uint64_t steamId, const char* icon) {
 }
 
 void trap_R_Font_TextExtents(const char* text, int start, int fontIndex, float scale, int limit, float* extents) {
+#ifdef CGAME_Q3A
+    char display[BIG_INFO_STRING];
+    if (text && cgs.q3aPhysics.osp) {
+        text = CG_OSPDisplayText(text + MAX(start, 0), display, sizeof(display), limit, qfalse);
+        start = 0;
+        if (text == display) limit = -1;
+    }
+#endif
     syscall(CG_R_FONT_TEXTEXTENTS, text, start, fontIndex, PASSFLOAT(scale), limit, extents);
 }
 
