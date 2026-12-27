@@ -2,6 +2,17 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-21
+
+- Download Q3A maps from the console with `download mapname`
+- Record and play Q3A demos on protocols 68 and 71
+- Save OSP match demos, scoreboard screenshots and stats with `cg_q3aAutoAction 7`
+- Q3A server settings show match limits, physics, lag compensation and mod
+- Fixed Q3A warmup timers and added a spoken Clan Arena countdown
+- HUD labels for missing Q3A leader names
+- More accurate Q3A key and mouse button timing
+- Q3A movement fixes for air braking, OSP and Q3MSK
+
 ## 0.0.1-alpha-20
 
 - Updated to Quake Zero 4.1.0-beta-1

@@ -2,6 +2,17 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.1-alpha-21 (2026-12-27)
+
+- Use `download cpm1a` or `dlmap cpm1a` to download a Quake III Arena map from [ws.q3df.org](https://ws.q3df.org/). QLA checks the archive for the requested map and saves it as `q3a/map_cpm1a.pk3` in your profile. Use `download -` to cancel.
+- QLA records and plays Quake III Arena demos using the server's protocol (68 or 71). Use `record` and `stoprecord` for manual recording or set `cl_autoRecordDemo 1` for automatic recording.
+- On OSP servers, `cg_q3aAutoAction` controls what QLA saves for each match. Add the values for a text report in `stats/` (1), a final scoreboard screenshot (2) and a demo (4). Set it to `7` for all three. Team stats (8) and all-player stats (16) are also available. Quake Live keeps its own `cg_autoAction` setting.
+- The Q3A server settings panel shows the game mode, match limits, movement physics, lag compensation and mod when available. It recognizes Freeze Tag and shows round limits for Clan Arena and capture limits for CTF.
+- Fixed Q3A warmup timers and added a spoken countdown for Clan Arena. When a server omits the top two player names, the HUD uses your name if you lead or share the lead and labels missing names **Leader** or **Runner-up**.
+- Q3A key and mouse button holds now use SDL event timestamps. Button and weapon changes follow the regular packet schedule.
+- Fixed Q3A air braking. Movement prediction now respects OSP movement locks and explicit `pmove_fixed` settings. On Q3MSK servers, it also follows the server's water movement and overbounce rules.
+- Q3A collision checks skip irrelevant entities, and prediction errors are no longer printed twice. Player colors and outline settings are prepared once per view.
+
 ## 0.0.1-alpha-20 (2026-12-25)
 
 - Updated the Quake Zero base to `4.1.0-beta-1`. On Quake Live servers, commands stay on 4 ms steps above 250 FPS even with `cl_cmdPerFrame 1`, so air acceleration and footsteps stay correct. Jumping or firing right after picking up armor or Mega no longer drops the pickup sound and announcement, and the jump or shot sound no longer plays twice. Damage to several enemies shows a separate total for each player. With Damage Colors, **Yellow From**, **Orange From** and **Red From** set the damage where each color starts (`cg_damagePlumYellow`, `cg_damagePlumOrange`, `cg_damagePlumRed`). Chat text uses the size chosen in the HUD editor. The scoreboard keeps your own row on screen. The crosshair preview can use a chosen background. **Highlight Your Kills** can use a green border for enemy kills, red for deaths and team kills, and gray for suicides (`cg_obituaryHighlight 2`). The update notice shows the release name. On Quake Zero servers, the client reads the server version from `qz` when that key is present.
