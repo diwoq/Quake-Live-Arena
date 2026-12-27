@@ -2,6 +2,16 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.1-alpha-22 (2026-12-27)
+
+- Use `mute` to list player IDs and mute status. `mute 3` hides player 3's public, team and private messages and silences their chat beeps. `unmute 3` restores them. QLA remembers these settings across sessions. Server admins can use `cmd mute 3` and `cmd unmute 3` for server-wide moderation.
+- In Q3A, use `mutetasks 3` and `unmutetasks 3` to control a player's Team Tasks markers separately from chat. A green dot on a teammate's scoreboard portrait means QLA has received a valid marker from them. Use `teamTaskClients` to check the list.
+- Set `cg_drawScoreboardID 1` to show player IDs on scoreboard portraits, including in duels.
+- Add **Weapon Stats** in the HUD editor to position and scale the Q3A `+wstats` panel.
+- Fixed text spacing and alignment for animated OSP names across Q3A fonts.
+- Q3A now completes delayed stats requests even if you release `+scores` quickly and retries after timeouts.
+- Automatic OSP demo recording now waits for the server's `record` command so warmups, timeouts and round countdowns don't trigger a recording.
+
 ## 0.0.1-alpha-21 (2026-12-27)
 
 - Use `download cpm1a` or `dlmap cpm1a` to download a Quake III Arena map from [ws.q3df.org](https://ws.q3df.org/). QLA checks the archive for the requested map and saves it as `q3a/map_cpm1a.pk3` in your profile. Use `download -` to cancel.

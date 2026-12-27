@@ -2,6 +2,17 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-22
+
+- Use `mute 3` and `unmute 3` to hide or restore player 3's chat across sessions
+- Mute Q3A Team Tasks markers separately with `mutetasks 3`
+- Green dots on the scoreboard identify teammates who have sent a valid marker
+- Show player IDs on scoreboard portraits with `cg_drawScoreboardID 1`
+- Move and resize the Q3A Weapon Stats panel in the HUD editor
+- Fixed spacing for animated OSP names
+- Quick scoreboard taps now trigger Q3A stats requests more reliably
+- Fixed premature automatic demo recording on OSP servers
+
 ## 0.0.1-alpha-21
 
 - Download Q3A maps from the console with `download mapname`
