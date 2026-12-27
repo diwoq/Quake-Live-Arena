@@ -2,6 +2,10 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.1-alpha-23 (2026-12-27)
+
+- Set `cg_zoomScaling 2` or choose **OSP2-BE** under **Zoom Scaling** for smooth zoom with automatic mouse sensitivity. This mode uses the current zoom FOV and screen aspect ratio and ignores `cg_zoomSensitivity`. Quake Live remains the default.
+
 ## 0.0.1-alpha-22 (2026-12-27)
 
 - Use `mute` to list player IDs and mute status. `mute 3` hides player 3's public, team and private messages and silences their chat beeps. `unmute 3` restores them. QLA remembers these settings across sessions. Server admins can use `cmd mute 3` and `cmd unmute 3` for server-wide moderation.

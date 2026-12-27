@@ -66,6 +66,7 @@ static const stOption_t stOpts_cg_specteamvitalshealthcolor[] = {{"Team Colors",
 static const stOption_t stOpts_cg_specitemtimers[] = {{"None", "0"}, {"Power-ups", "1"}, {"Power-ups & Red Armor", "7"}, {"All", "15"}};
 static const stOption_t stOpts_cg_drawinputcmds[] = {{"Off", "0"}, {"Always On", "1"}, {"Spectate Only", "2"}};
 static const stOption_t stOpts_cg_specfov[] = {{"Off", "0"}, {"On", "1"}, {"Zoom Only", "2"}};
+static const stOption_t stOpts_cg_zoomscaling[] = {{"Off", "0"}, {"Quake Live", "1"}, {"OSP2-BE", "2"}};
 
 static const stOption_t stOpts_r_lowlatency[] = {{"Off", "0"}, {"On", "1"}, {"On + Boost", "2"}};
 static const stOption_t stOpts_r_ext_multisample[] = {{"Off", "0"}, {"2x", "2"}, {"4x", "4"}, {"8x", "8"}};
@@ -191,9 +192,9 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_GAME, "Field of View", "cg_fov", ST_RANGE, 10.0f, 130.0f, 1.0f, NULL, 0, "Field of Vision, how wide of an area you can see.", 1},
     {ST_TAB_GAME, "Ultrawide View", "cg_fovaspect", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Expands the horizontal field of view on screens wider than 16:9 instead of stretching the image.", 1},
     {ST_TAB_GAME, "Zoom FOV", "cg_zoomfov", ST_RANGE, 10.0f, 130.0f, 1.0f, NULL, 0, "Field of Vision while zoomed-in.", 1},
-    {ST_TAB_GAME, "Zoom Sensitivity", "cg_zoomsensitivity", ST_RANGE, 0.0f, 10.0f, 0.1f, NULL, 0, "Mouse sensitivity adjustment (in percent) while zoomed.", 1},
+    {ST_TAB_GAME, "Zoom Sensitivity", "cg_zoomsensitivity", ST_RANGE, 0.0f, 10.0f, 0.1f, NULL, 0, "Mouse sensitivity multiplier while zoomed. Ignored in OSP2-BE mode.", 1},
     {ST_TAB_GAME, "Zoom Toggle", "cg_zoomtoggle", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Choose to toggle your zoom on and off, rather than having to hold it down.", 1},
-    {ST_TAB_GAME, "Zoom Scaling", "cg_zoomscaling", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Choose whether your zoom scales in & out or quickly snaps.", 1},
+    {ST_TAB_GAME, "Zoom Scaling", "cg_zoomscaling", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_zoomscaling, 3, "Off zooms instantly. Quake Live and OSP2-BE zoom smoothly. OSP2-BE sets sensitivity automatically.", 1},
     {ST_TAB_GAME, "Auto Record Actions", "cg_autoaction", ST_SELECT, 0.0f, 3.0f, 0.0f, stOpts_cg_autoaction, 4, "Automated actions to archive match results.", 1},
     {ST_TAB_GAME, "Record Every Map", "cl_autorecorddemo", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Keep a demo of every map you play, even with Auto Record Actions on None. stoprecord pauses it until the next map.", 1},
     {ST_TAB_GAME, "Recording Message", "cl_demorecordmessage", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cl_demorecordmessage, 3, "Display the verbose demo recording message while recording.", 1},

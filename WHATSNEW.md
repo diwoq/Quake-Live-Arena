@@ -2,6 +2,10 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.1-alpha-23
+
+- Choose **OSP2-BE** under **Zoom Scaling** for automatic zoom sensitivity (`cg_zoomScaling 2`)
+
 ## 0.0.1-alpha-22
 
 - Use `mute 3` and `unmute 3` to hide or restore player 3's chat across sessions

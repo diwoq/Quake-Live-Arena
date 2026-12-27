@@ -521,6 +521,7 @@ static int CG_CalcFov(void) {
     float v;
     int contents;
     float fov_x, fov_y;
+    float ospFovY = 0.0f;
     float zoomFov;
     float f;
     int zoomDuration;
@@ -575,12 +576,19 @@ static int CG_CalcFov(void) {
     fov_y = atan2(480.0f, x);
     fov_y = fov_y * 360 / M_PI;
 
+    if (cg.zoomed && cg_zoomScaling.integer == 2) {
+        // OSP2-BE uses the viewport aspect for sensitivity before any underwater warp.
+        x = cg.refdef.width / tan(fov_x / 360 * M_PI);
+        ospFovY = atan2(cg.refdef.height, x) * 360 / M_PI;
+    }
+
     contents = CG_PointContents(cg.refdef.vieworg, -1);
     if (contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA)) {
         phase = cg.time / 1000.0 * WAVE_FREQUENCY * M_PI * 2;
         v = WAVE_AMPLITUDE * sin(phase);
         fov_x += v;
         fov_y -= v;
+        ospFovY -= v;
         inwater = qtrue;
     } else {
         inwater = qfalse;
@@ -591,6 +599,8 @@ static int CG_CalcFov(void) {
 
     if (!cg.zoomed) {
         cg.zoomSensitivity = 1;
+    } else if (cg_zoomScaling.integer == 2) {
+        cg.zoomSensitivity = ospFovY / 75.0f;
     } else if (cg_zoomSensitivity.value > 0) {
         float unzoomedX = cg.refdef.width / tan(cg_fov.value / 360 * M_PI);
         float unzoomedY = atan2(cg.refdef.height, unzoomedX) * 360 / M_PI;
