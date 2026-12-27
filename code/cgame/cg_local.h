@@ -693,6 +693,8 @@ typedef struct {
     qboolean showWStats;
     struct {
         q3aScoreStats_t stats;
+        int score, wins, losses, caps, assists, defenses, returns, flagTime;
+        qboolean killConfirm;
         int suicides, target, lastSend, refillTime, pending;
         float tokens;
         qboolean tracking, final, finalSent, unavailable;
@@ -2506,6 +2508,7 @@ extern vmCvar_t cg_q3aAutoRecordDemo;
 extern vmCvar_t cg_q3aTimeNudge;
 extern vmCvar_t cg_statsPosition, cg_wstatsAuto;
 void CG_Q3AUpdateWStats(void);
+void CG_WStatsOwnerDraw(float x, float y, float scale);
 extern vmCvar_t cg_freezeSoundFix;
 extern vmCvar_t cg_smoothClients;
 qboolean CG_Q3AFollowing(void);

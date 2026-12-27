@@ -90,6 +90,7 @@ typedef struct {
     int drag;
     float dragX, dragY;
     rectDef_t dragRect;
+    float dragScale;
     float mouseX, mouseY;
     heUndo_t undo[HE_MAX_UNDO];
     int numUndo;
@@ -361,6 +362,11 @@ static void CG_HudEdit_PixelRect(const heItem_t* e, float* out) {
     out[1] = r->y * cgs.screenYScale;
     out[2] = r->w * scale;
     out[3] = r->h * cgs.screenYScale;
+    if (e->item->window.ownerDraw == CG_WEAPON_STATS) {
+        float zoom = e->item->textscale > 0 ? e->item->textscale / WSTATS_SCALE : 1;
+        out[2] = WSTATS_WIDTH * zoom * scale;
+        out[3] = WSTATS_PREVIEW_HEIGHT * zoom * cgs.screenYScale;
+    }
 }
 
 static qboolean CG_HudEdit_ItemShown(const heItem_t* e) {
@@ -470,6 +476,13 @@ static void CG_HudEdit_Set(int i, int key, const float* v) {
         for (n = 0; n < heKeys[key].count; n++)
             f[n] = v[n];
     }
+    if (key == HEK_TEXTSCALE && it->window.ownerDraw == CG_WEAPON_STATS) {
+        float zoom = it->textscale > 0 ? it->textscale / WSTATS_SCALE : 1;
+        it->window.rectClient.w = WSTATS_WIDTH * zoom;
+        it->window.rectClient.h = WSTATS_PREVIEW_HEIGHT * zoom;
+        he.items[i].edited |= 1 << HEK_RECT;
+        Item_UpdatePosition(it);
+    }
     if (key == HEK_RECT || key == HEK_BORDERSIZE)
         Item_UpdatePosition(it);
     if (key == HEK_TEXTSCALE || key == HEK_TEXTALIGNX || key == HEK_TEXTALIGNY) {
@@ -521,6 +534,12 @@ static void CG_HudEdit_Change(int i, int key, const float* v) {
 static void CG_HudEdit_Nudge(int i, float dx, float dy, float dw, float dh) {
     float r[4];
 
+    if ((dw || dh) && he.items[i].item->window.ownerDraw == CG_WEAPON_STATS) {
+        float scale = he.items[i].item->textscale + (dw + dh) * 0.01f;
+        if (scale < 0.05f) scale = 0.05f;
+        CG_HudEdit_Change(i, HEK_TEXTSCALE, &scale);
+        return;
+    }
     CG_HudEdit_Get(i, HEK_RECT, r);
     r[0] += dx;
     r[1] += dy;
@@ -750,6 +769,13 @@ qboolean CG_HudEdit_MouseEvent(int x, int y) {
     CG_HudEdit_Transform(CG_HudEdit_Anchor(e), &scale, &offset);
     dx = (he.mouseX - he.dragX) / scale;
     dy = (he.mouseY - he.dragY) / cgs.screenYScale;
+    if (he.drag == 2 && e->item->window.ownerDraw == CG_WEAPON_STATS) {
+        float delta = fabs(dx) > fabs(dy) ? dx / WSTATS_WIDTH : dy / WSTATS_PREVIEW_HEIGHT;
+        float size = (float)floor((he.dragScale + delta * WSTATS_SCALE) * 100 + 0.5f) / 100;
+        if (size < 0.05f) size = 0.05f;
+        CG_HudEdit_Set(he.selected, HEK_TEXTSCALE, &size);
+        return qtrue;
+    }
     r[0] = he.dragRect.x;
     r[1] = he.dragRect.y;
     r[2] = he.dragRect.w;
@@ -818,7 +844,9 @@ qboolean CG_HudEdit_KeyEvent(int key, qboolean down) {
                 return qtrue;
             }
             CG_HudEdit_BeginUndo();
-            CG_HudEdit_PushUndo(hit, HEK_RECT);
+            he.dragScale = he.items[hit].item->textscale;
+            CG_HudEdit_PushUndo(hit, he.drag == 2 && he.items[hit].item->window.ownerDraw == CG_WEAPON_STATS
+                                         ? HEK_TEXTSCALE : HEK_RECT);
             he.dragX = he.mouseX;
             he.dragY = he.mouseY;
             he.dragRect = he.items[hit].item->window.rectClient;
@@ -826,7 +854,7 @@ qboolean CG_HudEdit_KeyEvent(int key, qboolean down) {
             const rectDef_t* now = &he.items[he.selected].item->window.rectClient;
             he.drag = 0;
             if (he.numUndo > 0 && now->x == he.dragRect.x && now->y == he.dragRect.y && now->w == he.dragRect.w &&
-                now->h == he.dragRect.h)
+                now->h == he.dragRect.h && he.items[he.selected].item->textscale == he.dragScale)
                 he.numUndo--;
         }
         return qtrue;

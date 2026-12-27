@@ -147,6 +147,7 @@ typedef struct {
 #define HE_PIC(label, name, od, s) {label, name, od, s, s, 0, 0, 0, 0, NULL, {1, 1, 1, 1}, 0}
 
 static const hePal_t hePal[] = {
+    HE_NUM("Weapon Stats", "wstats", CG_WEAPON_STATS, WSTATS_WIDTH, WSTATS_PREVIEW_HEIGHT, WSTATS_SCALE, ITEM_ALIGN_LEFT),
     HE_NUM("Health", "health", CG_PLAYER_HEALTH, 63, 22, 0.62f, ITEM_ALIGN_CENTER),
     HE_NUM("Armor", "armor", CG_PLAYER_ARMOR_VALUE, 63, 22, 0.62f, ITEM_ALIGN_CENTER),
     HE_NUM("Ammo", "ammo", CG_PLAYER_AMMO_VALUE, 64, 32, 0.62f, ITEM_ALIGN_CENTER),
@@ -225,6 +226,7 @@ typedef struct {
 #define HE_T_NUM(label, desc, cat, number, tint, pal, ...) {label, desc, cat, NULL, 0, number, tint, pal, HE_TK_OWNERDRAW, {__VA_ARGS__}}
 
 static const heTile_t heTiles[] = {
+    HE_T_ICON("Weapon Stats", "Q3A weapon statistics (+wstats)", HE_CAT_PLAYER, 0xf080, HE_TINT_WHITE, "wstats", CG_WEAPON_STATS),
     HE_T_PIC("Health", "Your health, as a number", HE_CAT_PLAYER, "icons/iconh_yellow", "health", CG_PLAYER_HEALTH),
     HE_T_PIC("Armor", "Your armor, as a number", HE_CAT_PLAYER, "icons/iconr_yellow", "armor", CG_PLAYER_ARMOR_VALUE),
     HE_T_PIC("Ammo", "Ammo left in your weapon, as a number", HE_CAT_PLAYER, "icons/icona_rocket", "ammo", CG_PLAYER_AMMO_VALUE),
@@ -1074,6 +1076,13 @@ static void HE_Set(int i, int key, const float* v) {
             f[n] = v[n];
         }
     }
+    if (key == HEK_TEXTSCALE && it->window.ownerDraw == CG_WEAPON_STATS) {
+        float zoom = it->textscale > 0 ? it->textscale / WSTATS_SCALE : 1;
+        it->window.rectClient.w = WSTATS_WIDTH * zoom;
+        it->window.rectClient.h = WSTATS_PREVIEW_HEIGHT * zoom;
+        he.items[i].edited |= 1 << HEK_RECT;
+        Item_UpdatePosition(it);
+    }
     if (key == HEK_RECT || key == HEK_BORDERSIZE) {
         Item_UpdatePosition(it);
     }
@@ -1768,6 +1777,14 @@ static int HE_AddItem(int pal, float px, float py) {
         HE_Status("This HUD can be viewed but not edited.");
         return -1;
     }
+    if (p->ownerDraw == CG_WEAPON_STATS) {
+        for (i = 0; i < he.numItems; i++) {
+            if (he.items[i].item->window.ownerDraw == CG_WEAPON_STATS && !he.items[i].removed) {
+                HE_Status("Weapon Stats is already in this HUD.");
+                return -1;
+            }
+        }
+    }
     menu = HE_CustomMenu();
     if (!menu || heNumNew >= HE_MAX_NEW || he.numItems >= HE_MAX_ITEMS || menu->itemCount >= MAX_MENUITEMS) {
         HE_Status("No room for more elements.");
@@ -2390,6 +2407,12 @@ static void HE_Nudge(float dx, float dy, float dw, float dh) {
         return;
     }
     if (!HE_Editable(he.selected)) {
+        return;
+    }
+    if ((dw || dh) && he.items[he.selected].item->window.ownerDraw == CG_WEAPON_STATS) {
+        float scale = he.items[he.selected].item->textscale + (dw + dh) * 0.01f;
+        if (scale < 0.05f) scale = 0.05f;
+        HE_Change(he.selected, HEK_TEXTSCALE, &scale);
         return;
     }
     HE_Get(he.selected, HEK_RECT, r);
@@ -3661,8 +3684,12 @@ static void HE_PaintProps(void) {
     HE_NumberField(x, y, half, "X", HF_X, editable);
     HE_NumberField(x + half + 8.0f, y, half, "Y", HF_Y, editable);
     y += 46.0f;
-    HE_NumberField(x, y, half, "W", HF_W, editable);
-    HE_NumberField(x + half + 8.0f, y, half, "H", HF_H, editable);
+    if (it->window.ownerDraw == CG_WEAPON_STATS) {
+        HE_NumberField(x, y, w, "Text size", HF_SCALE, editable);
+    } else {
+        HE_NumberField(x, y, half, "W", HF_W, editable);
+        HE_NumberField(x + half + 8.0f, y, half, "H", HF_H, editable);
+    }
     y += 58.0f;
 
     if (!(it->type == ITEM_TYPE_OWNERDRAW && it->window.ownerDraw == CG_AREA_NEW_CHAT)) {
@@ -3673,6 +3700,7 @@ static void HE_PaintProps(void) {
         y += 58.0f;
     }
 
+    if (it->window.ownerDraw == CG_WEAPON_STATS) return;
     if (HE_HasText(it)) {
         HE_Caps(x, y, 20.0f, 15.0f, heMd, "Text");
         y += 26.0f;

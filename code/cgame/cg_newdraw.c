@@ -4188,6 +4188,10 @@ void CG_OwnerDraw(float x, float y, float w, float h, float text_x, float text_y
         return;
     }
 #ifdef CGAME_Q3A
+    if (ownerDraw == CG_WEAPON_STATS) {
+        CG_WStatsOwnerDraw(x, y, scale);
+        return;
+    }
     // These QL widgets require key/rune stats or flag base coordinates absent in Q3A.
     if (ownerDraw == CG_PLAYER_HASKEY || ownerDraw == CG_CTF_POWERUP || ownerDraw == CG_FLAG_STATUS) {
         return;

@@ -672,6 +672,13 @@ static const char* HV_GametypeIcon(void) {
     }
 }
 
+#define WS_DrawRect HV_FillRect
+#define WS_DrawPic HV_DrawPic
+#define WS_DrawText HV_PaintText
+#define WS_TextWidth HV_Width
+#define WS_Register trap_R_RegisterShaderNoMip
+#include "ui_wstats.h"
+
 static void HV_OwnerDrawBody(rectDef_t* rp, int ownerDraw, int ownerDrawFlags, int align, float special, float scale,
                              vec4_t color, qhandle_t shader, int textStyle, int font);
 
@@ -698,6 +705,9 @@ static void HV_OwnerDrawBody(rectDef_t* rp, int ownerDraw, int ownerDrawFlags, i
     char buf[64];
 
     switch (ownerDraw) {
+        case CG_WEAPON_STATS:
+            WS_Preview(r.x, r.y, scale);
+            break;
         case CG_PLAYER_HEALTH:
             HV_Value(&r, va("%i", HV_Health()), scale, color, shader, textStyle, align, font);
             break;
@@ -1973,6 +1983,7 @@ static const hvName_t hvNames[] = {
     {CG_BLUE_AVG_PING, "Blue ping"},
     {CG_RED_CLAN_PLYRS, "Red alive"},
     {CG_BLUE_CLAN_PLYRS, "Blue alive"},
+    {CG_WEAPON_STATS, "Weapon Stats"},
     {CG_TEAM_PLYR_COUNT, "Team alive"},
     {CG_ENEMY_PLYR_COUNT, "Enemies alive"},
     {CG_RED_TIMEOUT_COUNT, "Red timeouts"},
@@ -2109,6 +2120,7 @@ const char* HV_ItemWhen(const itemDef_t* item) {
     int flags = item->window.ownerDrawFlags | (menu ? menu->window.ownerDrawFlags : 0);
     int i, shown = 0;
 
+    if (item->window.ownerDraw == CG_WEAPON_STATS) return "Q3A +wstats";
     out[0] = 0;
     for (i = 0; i < (int)ARRAY_LEN(hvWhen) && shown < 3; i++) {
         if (flags & hvWhen[i].flag) {

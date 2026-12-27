@@ -498,6 +498,7 @@
 #define	CG_MATCH_STATE						339
 #define CG_FT_RED_HEADER                    340
 #define CG_FT_BLUE_HEADER                   341
+#define CG_WEAPON_STATS                     342
 
 #define UI_OWNERDRAW_BASE				512
 #define UI_HANDICAP						513

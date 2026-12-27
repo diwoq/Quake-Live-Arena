@@ -28,6 +28,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "../../ui/menudef.h"
 
+// Weapon Stats preview with nine weapons and the pickup row.
+#define WSTATS_WIDTH 264
+#define WSTATS_PREVIEW_HEIGHT 166
+#define WSTATS_SCALE 0.16f
+
 #define MAX_MENUNAME 64
 #define MAX_ITEMTEXT 128
 #define MAX_ITEMACTION 256

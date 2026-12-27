@@ -654,6 +654,16 @@ static void CG_ParseQ3AStatsInfo(void) {
     stats.yellowArmor = (int)fields[21];
     stats.valid = qtrue;
     cg.wstats.suicides = (int)fields[6];
+    cg.wstats.score = (int)fields[2];
+    cg.wstats.wins = (int)fields[11] & 0xffff;
+    // OSP reuses losses for thaws and confirmed kills.
+    cg.wstats.losses = (int)fields[12] & 0xffff;
+    cg.wstats.caps = (int)fields[13];
+    cg.wstats.assists = (int)fields[14];
+    cg.wstats.defenses = (int)fields[15];
+    cg.wstats.returns = (int)fields[16];
+    cg.wstats.flagTime = (int)fields[17];
+    cg.wstats.killConfirm = atoi(Info_ValueForKey(CG_ConfigString(CS_SERVERINFO), "g_killConfirm")) != 0;
     cg.wstats.stats = stats;
     cg.wstats.unavailable = qfalse;
 }
