@@ -627,6 +627,8 @@ vmCvar_t cg_playVoiceChats;
 vmCvar_t cg_showVoiceText;
 
 vmCvar_t cg_drawProfileImages;
+static vmCvar_t cg_drawScoreboardID;
+static int scoreboardIDFont;
 vmCvar_t cg_ignoreMouseInput;
 vmCvar_t cg_lastmsg;
 vmCvar_t cg_stereoSeparation;
@@ -1180,6 +1182,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_showVoiceText, "cg_showVoiceText", "0", CVAR_CHEAT},
 
     {&cg_drawProfileImages, "cg_drawProfileImages", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_drawScoreboardID, "cg_drawScoreboardID", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "1"},
     {&cg_ignoreMouseInput, "cg_ignoreMouseInput", "0", CVAR_ROM},
     {&cg_lastmsg, "cg_lastmsg", "", 0},
     {&cg_trackPlayer, "cg_trackPlayer", "-1", CVAR_CHEAT},
@@ -3727,13 +3730,65 @@ static qhandle_t CG_FeederItemPrefix(float feederID, int index, int column) {
     return 0;
 }
 
-static qhandle_t CG_FeederItemBadge(float feederID, int index, int column) {
+void CG_DrawScoreboardID(float x, float y, float w, float h, int clientNum) {
+    static const vec4_t background = {0, 0, 0, 0.5f};
+    float bounds[5], size;
+    int left, baseline;
+    const char* text;
+
+    if (!cg_drawScoreboardID.integer || clientNum < 0 || clientNum >= MAX_CLIENTS) {
+        return;
+    }
+
+    text = va("%d", clientNum);
+    CG_AdjustFrom640(&x, &y, &w, &h);
+    size = MIN(MIN(w * 0.48f, h * 0.54f), 15.0f * cgs.screenYScale);
+    trap_R_Font_TextExtents(text, 0, scoreboardIDFont, size, -1, bounds);
+    left = (int)roundf(x - bounds[0]);
+    baseline = (int)roundf(y + h - bounds[3]);
+    trap_R_SetColor(background);
+    trap_R_DrawStretchPic(left + bounds[0], baseline + bounds[1], bounds[2] - bounds[0],
+                          bounds[3] - bounds[1], 0, 0, 0, 0, cgs.media.whiteShader);
+    trap_R_SetColor(colorWhite);
+    trap_R_Font_DrawString(left, baseline, text, scoreboardIDFont, size, -1, NULL, 0);
+    trap_R_SetColor(NULL);
+}
+
+#ifdef CGAME_Q3A
+static void CG_DrawTeamTaskDot(float x, float y, float w, float h, int clientNum) {
+    const clientInfo_t* local = &cgs.clientinfo[cg.clientNum];
+    float radius;
+    int row, size;
+
+    if (cgs.gametype < GT_TEAM || !local->infoValid ||
+        (local->team != TEAM_RED && local->team != TEAM_BLUE) ||
+        cgs.clientinfo[clientNum].team != local->team || !cg.teamMarkers.supportsTasks[clientNum]) {
+        return;
+    }
+
+    // Draw in screen pixels so the dot stays round on stretched scoreboards.
+    CG_AdjustFrom640(&x, &y, &w, &h);
+    size = MAX(3, (int)(MIN(w, h) * 0.2f + 0.5f));
+    radius = size * 0.5f;
+    x = floorf(x + size * 0.25f) + radius;
+    y = floorf(y + size * 0.25f);
+    trap_R_SetColor(colorGreen);
+    for (row = 0; row < size; row++) {
+        float dy = row + 0.5f - radius;
+        float dx = sqrtf(radius * radius - dy * dy);
+        trap_R_DrawStretchPic(x - dx, y + row, 2 * dx, 1, 0, 0, 0, 0, cgs.media.whiteShader);
+    }
+    trap_R_SetColor(NULL);
+}
+#endif
+
+static void CG_DrawFeederPortraitOverlay(float feederID, int index, float x, float y, float box, float w, float h) {
     int scoreIndex = 0;
     int team = -1;
     clientInfo_t* info;
 
-    if (column != 0 || feederID == FEEDER_REDTEAM_STATS || feederID == FEEDER_BLUETEAM_STATS) {
-        return 0;
+    if (feederID == FEEDER_REDTEAM_STATS || feederID == FEEDER_BLUETEAM_STATS) {
+        return;
     }
     if (feederID == FEEDER_REDTEAM_LIST) {
         team = TEAM_RED;
@@ -3741,7 +3796,18 @@ static qhandle_t CG_FeederItemBadge(float feederID, int index, int column) {
         team = TEAM_BLUE;
     }
     info = CG_InfoFromScoreIndex(index, team, &scoreIndex);
-    return (info && info->infoValid && info->ioql) ? cgs.media.ioqlBadgeShader : 0;
+    if (!info || !info->infoValid) {
+        return;
+    }
+    if (info->ioql && cgs.media.ioqlBadgeShader) {
+        CG_DrawPic(x + box * 0.55f, y + box * 0.55f, box * 0.5f, box * 0.5f, cgs.media.ioqlBadgeShader);
+    }
+    x += (box - w) * 0.5f;
+    y += (box - h) * 0.5f;
+    CG_DrawScoreboardID(x, y, w, h, cg.scores[scoreIndex].client);
+#ifdef CGAME_Q3A
+    CG_DrawTeamTaskDot(x, y, w, h, cg.scores[scoreIndex].client);
+#endif
 }
 
 static void CG_FeederSelection(float feederID, int index) {
@@ -3938,7 +4004,7 @@ void CG_LoadHudMenu(void) {
     cgDC.feederCount = &CG_FeederCount;
     cgDC.feederItemImage = &CG_FeederItemImage;
     cgDC.feederItemPrefix = &CG_FeederItemPrefix;
-    cgDC.feederItemBadge = &CG_FeederItemBadge;
+    cgDC.drawFeederPortraitOverlay = &CG_DrawFeederPortraitOverlay;
     cgDC.feederItemText = &CG_FeederItemText;
     cgDC.feederSelection = &CG_FeederSelection;
     cgDC.setBinding = &CG_DC_SetBinding;
@@ -4085,6 +4151,7 @@ void CG_Init(int serverMessageNum, int serverCommandSequence, int clientNum) {
     trap_R_RegisterFont("fonts/notosans-regular.ttf", 48, &cgDC.Assets.textFont);
     trap_R_RegisterFont("fonts/droidsansmono.ttf", 32, &cgDC.Assets.smallFont);
     trap_R_RegisterFont("fonts/handelgothic.ttf", 96, &cgDC.Assets.bigFont);
+    scoreboardIDFont = trap_R_Font_Register("Outfit-SemiBold");
     cgDC.Assets.fontRegistered = qtrue;
 
     memcpy(&cgDC.Assets.extraFonts[0], &cgDC.Assets.textFont, sizeof(fontInfo_t));

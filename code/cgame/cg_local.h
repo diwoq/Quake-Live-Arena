@@ -2155,6 +2155,7 @@ int CG_EventHandling(int type);
 void CG_RankRunFrame(void);
 void CG_SetScoreSelection(void* menu);
 void CG_SetScoreboardSelection(void);
+void CG_DrawScoreboardID(float x, float y, float w, float h, int clientNum);
 score_t* CG_GetSelectedScore(void);
 void CG_BuildSpectatorString(void);
 

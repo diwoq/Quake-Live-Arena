@@ -367,7 +367,7 @@ typedef struct {
     const char* (*feederItemText)(float feederID, int index, int column, qhandle_t* handle);
     qhandle_t (*feederItemImage)(float feederID, int index);
     qhandle_t (*feederItemPrefix)(float feederID, int index, int column);
-    qhandle_t (*feederItemBadge)(float feederID, int index, int column);
+    void (*drawFeederPortraitOverlay)(float feederID, int index, float x, float y, float box, float w, float h);
     void (*feederSelection)(float feederID, int index);
     void (*keynumToStringBuf)(int keynum, char* buf, int buflen);
     void (*getBindingBuf)(int keynum, char* buf, int buflen);
