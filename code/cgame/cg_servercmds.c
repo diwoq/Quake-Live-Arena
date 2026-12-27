@@ -1280,14 +1280,12 @@ void CG_Q3ARequestScoreStats(void) {
     }
     if (cgs.q3aStatsDeadline && cg.time >= cgs.q3aStatsDeadline) {
         cgs.q3aStatsDeadline = 0;
-        if (++cgs.q3aStatsTimeouts >= 2) {
-            cgs.q3aStatsUnavailable = qtrue;
-            return;
-        }
-        cgs.q3aStatsNextRequest = cg.time + 4000;
+        // A timeout can be temporary. Only an explicit rejection disables statsall.
+        cgs.q3aStatsNextRequest = cg.time + (++cgs.q3aStatsTimeouts >= 2 ? 30000 : 4000);
         cgs.q3aFinalStatsRequested = qfalse;
     }
-    if (!onscreen || cgs.q3aStatsDeadline ||
+    // Finish the delayed request even if +scores was released during the 500 ms gap.
+    if ((!onscreen && !cgs.q3aStatsPending) || cgs.q3aStatsDeadline ||
         (intermission && cgs.q3aFinalStatsRequested)) {
         return;
     }
@@ -1299,14 +1297,14 @@ void CG_Q3ARequestScoreStats(void) {
         }
     }
     if (!cg.scoresRequestTime || cg.time - cg.scoresRequestTime < 500 ||
-        cg.time < cgs.q3aStatsNextRequest ||
-        (!intermission && cg.time - cg.scoresRequestTime >= 2000)) {
+        cg.time < cgs.q3aStatsNextRequest) {
         return;
     }
     if (CG_Q3AStatsRejected(qfalse)) {
         cgs.q3aStatsUnavailable = qtrue;
         return;
     }
+    cgs.q3aStatsPending = qfalse;
     cgs.q3aStatsDeadline = cg.time + 3000;
     cgs.q3aStatsNextRequest = cg.time + 4000;
     cgs.q3aFinalStatsRequested = intermission;
@@ -2702,6 +2700,7 @@ static void CG_MapRestart(void) {
     cgs.q3aDstatusReceivedTime = 0;
     cgs.q3aDstatusNextRequest = 0;
     cgs.q3aStatsDeadline = cgs.q3aStatsNextRequest = cgs.q3aStatsTimeouts = 0;
+    cgs.q3aStatsPending = qfalse;
     cgs.q3aFinalStatsRequested = cgs.q3aFinalScoreRequested = qfalse;
     memset(&cgs.q3aReport, 0, sizeof(cgs.q3aReport));
     cgs.q3aScreenshotTime = 0;

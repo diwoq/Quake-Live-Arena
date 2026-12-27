@@ -1566,6 +1566,7 @@ typedef struct {
     int q3aStatsDeadline;
     int q3aStatsNextRequest;
     int q3aStatsTimeouts;
+    qboolean q3aStatsPending;
     qboolean q3aStatsUnavailable;
     qboolean q3aFinalStatsRequested;
     qboolean q3aFinalScoreRequested;

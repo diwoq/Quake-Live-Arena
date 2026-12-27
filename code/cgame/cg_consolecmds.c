@@ -53,6 +53,9 @@ static void CG_Viewpos_f(void) {
 
 void CG_ScoresDown_f(void) {
     CG_BuildSpectatorString();
+#ifdef CGAME_Q3A
+    cgs.q3aStatsPending = qtrue;
+#endif
     if (cg.scoresRequestTime + 2000 < cg.time) {
         cg.scoresRequestTime = cg.time;
         trap_SendClientCommand("score");
