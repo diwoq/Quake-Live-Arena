@@ -2493,6 +2493,9 @@ void CG_DrawTourneyScoreboard(void);
 
 qboolean CG_ConsoleCommand(void);
 void CG_InitConsoleCommands(void);
+void CG_ClearMuteLists(void);
+char* CG_CleanPlayerName(char* text);
+qboolean CG_PlayerMuted(int clientNum, qboolean tasks);
 void CG_ScoresDown_f(void);
 void CG_ClearChat(void);
 void CG_AddChat(const char *text, int teamOnly, int extraTime);

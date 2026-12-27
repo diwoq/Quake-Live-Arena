@@ -1090,6 +1090,7 @@ void CG_NewClientInfo(int clientNum) {
     configstring = CG_ConfigString(clientNum + CS_PLAYERS);
     if (!configstring[0]) {
 #ifdef CGAME_Q3A
+        cg.teamMarkers.supportsTasks[clientNum] = qfalse;
         if (ci->infoValid) CG_DropTeamInfo(clientNum);
 #endif
         memset(ci, 0, sizeof(*ci));

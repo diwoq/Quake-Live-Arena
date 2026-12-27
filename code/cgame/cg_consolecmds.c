@@ -997,6 +997,200 @@ static void CG_Kill_f(void) {
     trap_SendClientCommand("kill");
 }
 
+typedef struct muteEntry_s {
+    struct muteEntry_s* next;
+    char key[MAX_QPATH + 8];
+} muteEntry_t;
+
+typedef struct {
+    const char* path;
+    muteEntry_t* head;
+} muteList_t;
+
+static muteList_t chatMutes = {"chatfilter.txt", NULL};
+static muteList_t taskMutes = {"teamtaskfilter.txt", NULL};
+
+static muteEntry_t** CG_FindMute(muteList_t* list, const char* key) {
+    muteEntry_t** link = &list->head;
+    while (*link && Q_stricmp((*link)->key, key)) {
+        link = &(*link)->next;
+    }
+    return link;
+}
+
+static qboolean CG_AddMute(muteList_t* list, const char* key) {
+    muteEntry_t* entry = malloc(sizeof(*entry));
+    if (!entry) {
+        CG_Printf("^1Cannot allocate mute entry.\n");
+        return qfalse;
+    }
+    Q_strncpyz(entry->key, key, sizeof(entry->key));
+    entry->next = list->head;
+    list->head = entry;
+    return qtrue;
+}
+
+static void CG_RemoveMute(muteEntry_t** link) {
+    muteEntry_t* entry = *link;
+    *link = entry->next;
+    free(entry);
+}
+
+void CG_ClearMuteLists(void) {
+    while (chatMutes.head) CG_RemoveMute(&chatMutes.head);
+    while (taskMutes.head) CG_RemoveMute(&taskMutes.head);
+}
+
+static void CG_LoadMutes(muteList_t* list) {
+    fileHandle_t file;
+    int len = trap_FS_FOpenFile(list->path, &file, FS_READ);
+    char *data, *line, *end;
+
+    if (!file) return;
+    if (len <= 0 || len > 1024 * 1024) {
+        trap_FS_FCloseFile(file);
+        return;
+    }
+    data = malloc(len + 1);
+    if (data) {
+        trap_FS_Read(data, len, file);
+        data[len] = '\0';
+        for (line = data; *line; line = end) {
+            end = line + strcspn(line, "\r\n");
+            if (*end) *end++ = '\0';
+            if (*line && strlen(line) < sizeof(list->head->key) && !CG_AddMute(list, line)) break;
+        }
+        free(data);
+    }
+    trap_FS_FCloseFile(file);
+}
+
+static void CG_SaveMutes(const muteList_t* list) {
+    fileHandle_t file;
+    muteEntry_t* entry;
+
+    trap_FS_FOpenFile(list->path, &file, FS_WRITE);
+    if (!file) {
+        CG_Printf("^1Could not save %s. Changes apply to this session only.\n", list->path);
+        return;
+    }
+    for (entry = list->head; entry; entry = entry->next) {
+        trap_FS_Write(entry->key, (int)strlen(entry->key), file);
+        trap_FS_Write("\n", 1, file);
+    }
+    trap_FS_FCloseFile(file);
+}
+
+// Keep the original teamtaskfilter.txt format. Chat keys distinguish IDs from numeric names.
+static const char* CG_MuteKey(const clientInfo_t* ci, qboolean tasks) {
+    if (tasks) return ci->name;
+    if (ci->steamId) return va("steam:%llu", (unsigned long long)ci->steamId);
+    return va("name:%s", ci->name);
+}
+
+qboolean CG_PlayerMuted(int clientNum, qboolean tasks) {
+    const clientInfo_t* ci;
+    if (clientNum < 0 || clientNum >= MAX_CLIENTS) return qfalse;
+    ci = &cgs.clientinfo[clientNum];
+    return ci->infoValid && *CG_FindMute(tasks ? &taskMutes : &chatMutes, CG_MuteKey(ci, tasks)) != NULL;
+}
+
+char* CG_CleanPlayerName(char* text) {
+#ifdef CGAME_Q3A
+    const char* src = text;
+    char* dst = text;
+    while (*src) {
+        int token = Q_OSPColorToken(src, NULL);
+        if (token) {
+            src += token;
+        } else {
+            if ((byte)*src >= ' ') *dst++ = *src;
+            src++;
+        }
+    }
+    *dst = 0;
+    return text;
+#else
+    return Q_CleanStr(text);
+#endif
+}
+
+static void CG_RawPlayerName(const char* in, char* out, int max)
+{
+    int i, l;
+    qboolean fix_color = qfalse;
+
+    l = 0;
+    for (i = 0; in[i] && l < max - 5; ++i) {
+        out[l++] = in[i];
+        if (fix_color) {
+            out[l++] = '^';
+            out[l++] = '7';
+            out[l++] = in[i];
+            fix_color = qfalse;
+        }
+        if (in[i] == '^') {
+            out[l++] = '^';
+            if ((in[i + 1] >= '0' && in[i + 1] <= '9') ||
+                (in[i + 1] >= 'a' && in[i + 1] <= 'z') ||
+                (in[i + 1] >= 'A' && in[i + 1] <= 'Z'))
+                fix_color = qtrue;
+        }
+    }
+    out[l] = '\0';
+}
+
+static void CG_Mute_f(void) {
+    char cmd[32], name[MAX_QPATH], raw[MAX_QPATH * 6];
+    const char *arg, *key;
+    int p = 0;
+    qboolean tasks, mute;
+    muteList_t* list;
+    muteEntry_t** link;
+
+    trap_Argv(0, cmd, sizeof(cmd));
+    tasks = !Q_stricmp(cmd, "mutetasks") || !Q_stricmp(cmd, "unmutetasks");
+    mute = !Q_stricmp(cmd, "mute") || !Q_stricmp(cmd, "mutetasks");
+    list = tasks ? &taskMutes : &chatMutes;
+    if (trap_Argc() == 1) {
+        CG_Printf("^7| ^1ID ^7| ^5Muted ^7| ^5%32s ^7| ^5Player name raw\n", "Player name");
+        CG_Printf("^7------------------------------------------------------------------------------\n");
+        for (p = 0; p < MAX_CLIENTS; ++p) {
+            if (!cgs.clientinfo[p].infoValid) continue;
+            Q_strncpyz(name, cgs.clientinfo[p].name, sizeof(name));
+            CG_RawPlayerName(name, raw, sizeof(raw));
+            CG_Printf("^7| ^1%2d ^7|  %s  ^7| %32s | %s\n", p,
+                      CG_PlayerMuted(p, tasks) ? "^1Yes" : "^2No ", CG_CleanPlayerName(name), raw);
+        }
+        CG_Printf("\nusage: %s <player ID>\n", cmd);
+        return;
+    }
+
+    arg = CG_Argv(1);
+    if (trap_Argc() != 2 || !*arg) {
+        CG_Printf("usage: %s <player ID>\n", cmd);
+        return;
+    }
+    while (*arg >= '0' && *arg <= '9' && p < MAX_CLIENTS) p = p * 10 + (*arg++ - '0');
+    if (*arg || p >= MAX_CLIENTS || !cgs.clientinfo[p].infoValid) {
+        CG_Printf("^1Wrong player ID\n");
+        return;
+    }
+    key = CG_MuteKey(&cgs.clientinfo[p], tasks);
+    if (!*key || strpbrk(key, "\r\n")) return;
+    link = CG_FindMute(list, key);
+    if (mute && !*link) {
+        if (!CG_AddMute(list, key)) return;
+        CG_SaveMutes(list);
+    } else if (!mute && *link) {
+        CG_RemoveMute(link);
+        CG_SaveMutes(list);
+    }
+    Q_strncpyz(name, cgs.clientinfo[p].name, sizeof(name));
+    CG_Printf("%sPlayer %s %s %s\n", mute ? "^1" : "^2", CG_CleanPlayerName(name),
+              tasks ? "team tasks are" : "is", mute ? "muted" : "unmuted");
+}
+
 static void CG_ClientMute_f(void) {
     int clientNum;
     char arg[MAX_TOKEN_CHARS];
@@ -1142,6 +1336,8 @@ static consoleCommand_t commands[] = {
     {"print", CG_Print_f},
     {"updatenotice", CG_UpdateNotice_f},
     {"kill", CG_Kill_f},
+    {"mute", CG_Mute_f},
+    {"unmute", CG_Mute_f},
     {"clientmute", CG_ClientMute_f},
     {"split", CG_Split_f},
     {"splitnext", CG_SplitNext_f},
@@ -1162,8 +1358,8 @@ static consoleCommand_t commands[] = {
     {"+ttwheel", CG_SelwheelMarkStart},
     {"-ttwheel", CG_SelwheelMarkStop},
     {"ttwheelclose", CG_SelwheelMarkClose},
-    {"mutetasks", CG_MuteTasks_f},
-    {"unmutetasks", CG_UnMuteTasks_f},
+    {"mutetasks", CG_Mute_f},
+    {"unmutetasks", CG_Mute_f},
     {"teamTaskHelp", CG_TeamTaskHelp_f},
     {"teamTaskClients", CG_TeamTaskClients_f},
 #endif
@@ -1193,6 +1389,12 @@ qboolean CG_ConsoleCommand(void) {
 void CG_InitConsoleCommands(void) {
     int i;
 
+    CG_ClearMuteLists();
+    CG_LoadMutes(&chatMutes);
+#ifdef CGAME_Q3A
+    CG_LoadMutes(&taskMutes);
+#endif
+
     for (i = 0; i < ARRAY_LEN(commands); i++) {
         trap_AddCommand(commands[i].cmd);
     }
@@ -1220,7 +1422,6 @@ void CG_InitConsoleCommands(void) {
     trap_AddCommand("listaccess");
     trap_AddCommand("loaddeferred");
     trap_AddCommand("lock");
-    trap_AddCommand("mute");
     trap_AddCommand("notarget");
     trap_AddCommand("noclip");
     trap_AddCommand("opsay");
@@ -1242,7 +1443,6 @@ void CG_InitConsoleCommands(void) {
     trap_AddCommand("timeout");
     trap_AddCommand("unban");
     trap_AddCommand("unlock");
-    trap_AddCommand("unmute");
     trap_AddCommand("unpause");
     trap_AddCommand("vote");
 }

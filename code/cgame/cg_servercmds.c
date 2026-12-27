@@ -2785,24 +2785,6 @@ static void CG_MapRestart(void) {
     CG_ResetSpecItemTimers();
 }
 
-static int CG_ChatSender(const char* arg) {
-    const char* p = arg;
-
-    while (*p >= '0' && *p <= '9') {
-        p++;
-    }
-    return (p > arg && *p == ' ') ? atoi(arg) : -1;
-}
-
-static qboolean CG_ChatMuted(const char* arg) {
-    int sender = atoi(arg);
-
-    if (sender < 0 || sender >= MAX_CLIENTS) {
-        return qtrue;
-    }
-    return trap_VoiceIsIgnored(cgs.clientinfo[sender].steamId);
-}
-
 static void CG_ChatConsoleAvatar(int sender) {
     const clientInfo_t* ci;
 
@@ -3027,16 +3009,60 @@ static void CG_ParseDamageReport(void) {
     }
 }
 
-static void CG_CopyPlayerChat(char* text, int size) {
-    const char* p = CG_Argv(1);
+static int CG_ChatSenderByName(const char* text) {
+    char clean[MAX_STRING_CHARS], name[MAX_QPATH];
+    const char* start;
+    int i, match = -1;
 
-    while (*p >= '0' && *p <= '9') { p++; }
-    if (*p == ' ') { p++; }
-    if ((int)strlen(p) >= size) {
-        size = Q_UTF8_Start(p, size) + 1;
+    Q_strncpyz(clean, text, sizeof(clean));
+    start = CG_CleanPlayerName(clean);
+    if (*start == '(' || *start == '[') start++;
+    for (i = 0; i < MAX_CLIENTS; ++i) {
+        const char* tail;
+        if (!cgs.clientinfo[i].infoValid) continue;
+        Q_strncpyz(name, cgs.clientinfo[i].name, sizeof(name));
+        CG_CleanPlayerName(name);
+        if (!*name || Q_stricmpn(start, name, (int)strlen(name))) continue;
+        tail = start + strlen(name);
+        if (start != clean) {
+            if (*tail != (clean[0] == '(' ? ')' : ']')) continue;
+            tail++;
+        }
+        if (*tail != ':' && strncmp(tail, " (", 2)) continue;
+        if (match != -1) return -1;
+        match = i;
     }
+    return match;
+}
+
+static int CG_CopyPlayerChat(char* text, int size) {
+    char message[MAX_STRING_CHARS], id[MAX_STRING_CHARS];
+    const char *p, *digits;
+    int sender = 0;
+
+    trap_Argv(1, message, sizeof(message));
+    trap_Argv(2, id, sizeof(id));
+    // Q3A can send the slot separately. QL prefixes the message with the slot.
+    digits = *id ? id : message;
+    p = digits;
+    while (*p >= '0' && *p <= '9' && sender < MAX_CLIENTS) sender = sender * 10 + (*p++ - '0');
+    if (p == digits || sender >= MAX_CLIENTS || (*id ? *p != '\0' : *p != ' ')) {
+        sender = -1;
+    }
+#ifdef CGAME_Q3A
+    // An OSP nickname can itself start with digits and a space.
+    if (!*id && sender >= 0 && CG_ChatSenderByName(message) >= 0) sender = -1;
+#endif
+    p = !*id && sender >= 0 ? p + 1 : message;
+    if ((int)strlen(p) >= size) size = Q_UTF8_Start(p, size) + 1;
     Q_strncpyz(text, p, size);
     CG_RemoveChatEscapeChar(text);
+    if (sender < 0) sender = CG_ChatSenderByName(text);
+#ifdef CGAME_Q3A
+    if (CG_OSPDisplayText(text, message, size, 0, qtrue) == message)
+        Q_strncpyz(text, message, size);
+#endif
+    return sender;
 }
 
 static void CG_ServerCommand(void) {
@@ -3155,18 +3181,22 @@ static void CG_ServerCommand(void) {
         return;
     }
 
-    if (!strcmp(cmd, "chat")) {
-        if (cg_teamChatsOnly.integer || CG_ChatMuted(CG_Argv(1))) {
+    if (!strcmp(cmd, "chat") || !strcmp(cmd, "tchat")) {
+        qboolean team = !strcmp(cmd, "tchat");
+        int sender = CG_CopyPlayerChat(text, sizeof(text));
+
+        if ((!team && cg_teamChatsOnly.integer) || CG_PlayerMuted(sender, qfalse) ||
+            (sender >= 0 && trap_VoiceIsIgnored(cgs.clientinfo[sender].steamId))) {
             return;
         }
-        if (cg_chatbeep.integer) {
+        if (team ? cg_teamChatBeep.integer : cg_chatbeep.integer) {
             trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
         }
-        CG_CopyPlayerChat(text, sizeof(text));
-        CG_ChatConsoleAvatar(CG_ChatSender(CG_Argv(1)));
+        CG_ChatConsoleAvatar(sender);
         CG_Printf("%s\n", text);
-        CG_StreamerChat(CG_ChatSender(CG_Argv(1)), qfalse, text);
-        CG_AddChatFrom(text, 0, 0, CG_ChatSender(CG_Argv(1)));
+        CG_StreamerChat(sender, team, text);
+        if (team) CG_AddToTeamChat(text);
+        CG_AddChatFrom(text, team, 0, sender);
         return;
     }
 
@@ -3207,22 +3237,6 @@ static void CG_ServerCommand(void) {
 
     if (!strcmp(cmd, "clearSounds")) {
         trap_S_ClearSoundBuffer();
-        return;
-    }
-
-    if (!strcmp(cmd, "tchat")) {
-        if (CG_ChatMuted(CG_Argv(1))) {
-            return;
-        }
-        if (cg_teamChatBeep.integer) {
-            trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
-        }
-        CG_CopyPlayerChat(text, sizeof(text));
-        CG_ChatConsoleAvatar(CG_ChatSender(CG_Argv(1)));
-        CG_Printf("%s\n", text);
-        CG_StreamerChat(CG_ChatSender(CG_Argv(1)), qtrue, text);
-        CG_AddToTeamChat(text);
-        CG_AddChatFrom(text, 1, 0, CG_ChatSender(CG_Argv(1)));
         return;
     }
 

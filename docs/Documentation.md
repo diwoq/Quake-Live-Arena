@@ -38,6 +38,14 @@ QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded 
 
 Enter `download cpm1a` or `dlmap cpm1a` in the console. QLA downloads the map from [ws.q3df.org](https://ws.q3df.org/), verifies the archive and saves it as `q3a/map_cpm1a.pk3` in your profile. Enter `download -` to cancel.
 
+## Local mute and Team Tasks
+
+Use `mute 3` to hide player 3’s public, team and private messages and silence their chat beeps. Use `unmute 3` to restore them. Run `mute` without a number to see player IDs and mute status. The client stores mutes in `chatfilter.txt` by Steam ID or, when unavailable, by name including color codes. Server admins can use `cmd mute 3` and `cmd unmute 3` for server-wide moderation.
+
+In Quake III Arena, `mutetasks 3` and `unmutetasks 3` separately disable and enable player 3’s markers. Run `mutetasks` to list players and marker mute status. The client saves these preferences by name in `teamtaskfilter.txt`.
+
+In team modes, `teamTaskClients` lists your team. Spectators see both teams. Green `Yes` means the client received a valid marker from that player. Red `No` means none has been received yet.
+
 ## Voice chat
 
 Use `bind v +voice` for push-to-talk. The same key works with Steam Voice on QL and with Opus on protocol 71 servers that support it.

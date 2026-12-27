@@ -4214,6 +4214,7 @@ void CG_Init(int serverMessageNum, int serverCommandSequence, int clientNum) {
 }
 
 void CG_Shutdown(void) {
+    CG_ClearMuteLists();
 #ifdef CGAME_Q3A
     trap_Cvar_Set("cg_q3aPredictionFlags", "");
     trap_Cvar_Set("cl_ospText", "0");

@@ -84,58 +84,6 @@ void QDECL CG_PrintOnce(const char* msg, ...)
 	CG_Printf("%s", text);
 }
 
-const char* CG_LoadLine(const char* ptr, char* out, int outSize)
-{
-	const char* result;
-	int size;
-
-	if (!ptr)
-		return ptr;
-	result = strchr(ptr, 0x0d);
-	if (!result) {
-		result = strchr(ptr, 0x0a);
-		if (!result)
-			result = strchr(ptr, 0);
-	}
-	if (!result)
-		return result;
-	size = (int)(result - ptr);
-	if (size >= outSize)
-		size = outSize - 1;
-	memcpy(out, ptr, size);
-	out[size] = '\0';
-	if (*result == '\r')
-		result++;
-	if (*result == '\n')
-		result++;
-	return result;
-}
-
-void CG_StringMakeEscapeCharRAW(const char* in, char* out, int max)
-{
-	int i, l;
-	qboolean fix_color = qfalse;
-
-	l = 0;
-	for (i = 0; in[i] && l < max - 5; ++i) {
-		out[l++] = in[i];
-		if (fix_color) {
-			out[l++] = '^';
-			out[l++] = '7';
-			out[l++] = in[i];
-			fix_color = qfalse;
-		}
-		if (in[i] == '^') {
-			out[l++] = '^';
-			if ((in[i + 1] >= '0' && in[i + 1] <= '9') ||
-			    (in[i + 1] >= 'a' && in[i + 1] <= 'z') ||
-			    (in[i + 1] >= 'A' && in[i + 1] <= 'Z'))
-				fix_color = qtrue;
-		}
-	}
-	out[l] = '\0';
-}
-
 qboolean CG_IsClientFreeFloat(void)
 {
 	return cg.snap && cg.snap->ps.pm_type == PM_SPECTATOR;
@@ -905,54 +853,6 @@ void CG_TeamTaskMark(vec3_t coord, int markType, int clientNum, int toClient)
 		}
 	}
 }
-void CG_MuteTasks_f(void)
-{
-	int p;
-
-	if (trap_Argc() < 2)
-	{
-		CG_TeamTaskFilterDump();
-		CG_Printf("\nusage: %s <player ID>\n", CG_Argv(0));
-		return;
-	}
-
-	p = atoi(CG_Argv(1));
-	if (p < MAX_CLIENTS && cgs.clientinfo[p].infoValid)
-	{
-		CG_TeamTaskFilterAddName(cgs.clientinfo[p].name);
-		CG_TeamTaskFilterSaveFile(CG_TEAMTASKFILTER_DEFAULT_FILE);
-		CG_Printf("\n^1Player %s team tasks are muted\n", cgs.clientinfo[p].name);
-	}
-	else
-	{
-		CG_Printf("\n^1Wrong player ID\n");
-	}
-}
-
-void CG_UnMuteTasks_f(void)
-{
-	int p;
-
-	if (trap_Argc() < 2)
-	{
-		CG_TeamTaskFilterDump();
-		CG_Printf("\nusage: %s <player ID>\n", CG_Argv(0));
-		return;
-	}
-
-	p = atoi(CG_Argv(1));
-	if (p < MAX_CLIENTS && cgs.clientinfo[p].infoValid)
-	{
-		CG_TeamTaskFilterDeleteName(cgs.clientinfo[p].name);
-		CG_TeamTaskFilterSaveFile(CG_TEAMTASKFILTER_DEFAULT_FILE);
-		CG_Printf("\n^2Player %s team tasks are unmuted\n", cgs.clientinfo[p].name);
-	}
-	else
-	{
-		CG_Printf("\n^1Wrong player ID\n");
-	}
-}
-
 /* Check all limits before spending any token. In particular PLAYERDEAD can
  * occupy the fast slot just before a manual tHere or tWarn. */
 static qboolean CG_TakeTaskSlot(int type)
@@ -987,6 +887,13 @@ static qboolean CG_TakeTaskSlot(int type)
 	if (cooldown)
 		TokenBucket_Consume(cooldown, cg.time);
 	return qtrue;
+}
+
+static void CG_SendPackedTeamTask(int packed)
+{
+	trap_SendClientCommand(va("teamtask %i", packed));
+	trap_SendClientCommand("teamtask 0");
+	cg.teamMarkers.supportsTasks[cg.clientNum] = qtrue;
 }
 
 void CG_SendTeamTaskMark(int toClient, int templateID)
@@ -1044,8 +951,7 @@ void CG_SendTeamTaskMark(int toClient, int templateID)
 	z = Quantize(trace.endpos[2], -3000, 3000, 7);
 	/* Static mark at trace position */
 	packed = CG_TeamTaskPack(0, templateID, x, y, z);
-	trap_SendClientCommand(va("teamtask %i", packed));
-	trap_SendClientCommand("teamtask 0");
+	CG_SendPackedTeamTask(packed);
 }
 
 void CG_SendTeamTaskMarkOverhead(int toClient, int templateID)
@@ -1099,8 +1005,7 @@ void CG_SendTeamTaskMarkOverhead(int toClient, int templateID)
 
 	/* Send to all (0 = broadcast) - templateID is already correct (YES/NO) */
 	packed = CG_TeamTaskPack(toClient, templateID, x, y, z);
-	trap_SendClientCommand(va("teamtask %i", packed));
-	trap_SendClientCommand("teamtask 0");
+	CG_SendPackedTeamTask(packed);
 }
 
 void CG_SendTeamTaskMarkAtPosition(int toClient, int templateID, vec3_t position, qboolean ignoreDead)
@@ -1144,8 +1049,7 @@ void CG_SendTeamTaskMarkAtPosition(int toClient, int templateID, vec3_t position
 	z = Quantize(position[2], -3000, 3000, 7);
 
 	packed = CG_TeamTaskPack(toClient, templateID, x, y, z);
-	trap_SendClientCommand(va("teamtask %i", packed));
-	trap_SendClientCommand("teamtask 0");
+	CG_SendPackedTeamTask(packed);
 }
 
 void CG_TeamTaskMarkOffense(void)
@@ -1780,26 +1684,21 @@ void CG_Q3AReceiveTeamTask(int clientNum, int packed)
 	/* 0..7 are vanilla team orders. A packed mark is any other int, including negatives: the pack XOR sets bit 31. */
 	if (packed >= 0 && packed <= 7)
 		return;
-	if (cgs.gametype < GT_TEAM || CG_Q3AUnfreezeGamename() || !cg_teamTask.integer)
+	if (cgs.gametype < GT_TEAM || CG_Q3AUnfreezeGamename())
 		return;
 	if (clientNum < 0 || clientNum >= MAX_CLIENTS)
 		return;
-	if (CG_IS_LOCAL_CLIENT_SPECTATOR())
-		return;
-
-	ci = &cgs.clientinfo[clientNum];
-	if (ci->infoValid && CG_IS_ENEMY_SIMPLE(ci))
-		return;
-	if (CG_TeamTaskFilterIsNameMuted(ci->name))
-		return;
-
-	if (!cg.teamMarkers.teamTaskEnabled)
-		cg.teamMarkers.teamTaskEnabled = qtrue;
-
 	CG_TeamTaskUnpack(packed, clientNum, &toClient, &templateID, &qx, &qy, &qz);
 	if (templateID == 0)
 		return;
 
+	/* Track support even when the local player cannot see the marker. */
+	cg.teamMarkers.supportsTasks[clientNum] = qtrue;
+	ci = &cgs.clientinfo[clientNum];
+	if (!cg_teamTask.integer || CG_IS_LOCAL_CLIENT_SPECTATOR() || CG_IS_ENEMY_SIMPLE(ci) || CG_PlayerMuted(clientNum, qtrue))
+		return;
+
+	cg.teamMarkers.teamTaskEnabled = qtrue;
 	coord[0] = Dequantize(qx, -3000.0f, 3000.0f, 7);
 	coord[1] = Dequantize(qy, -3000.0f, 3000.0f, 7);
 	coord[2] = Dequantize(qz, -3000.0f, 3000.0f, 7);
@@ -1910,7 +1809,6 @@ void CG_Q3ATeamTasksInit(void)
 	TokenBucket_Init(&cg.teamMarkers.sendCommandBucketHere, 1, 2000, cg.time);
 	TokenBucket_Init(&cg.teamMarkers.sendCommandBucketWarn, 1, 2000, cg.time);
 	CG_SelwheelParseTeamTaskWheel();
-	CG_TeamTaskFilterLoadFile(CG_TEAMTASKFILTER_DEFAULT_FILE);
 	CG_Q3ATeamTaskApplyTheme();
 }
 
@@ -1925,28 +1823,43 @@ void CG_TeamTaskHelp_f(void)
 	CG_Printf("^3Cvars:^7 names start with ^3cg_teamTask^7\n\n");
 }
 
-static void CG_TeamTaskClientsPrint(int team)
+static void CG_TeamTaskClientsPrint(team_t team)
 {
 	int p;
+	char name[MAX_QPATH];
 
-	for (p = 0; p < MAX_CLIENTS; p++)
+	CG_Printf("^9Team Task Support Status (%s^9 team):\n", team == TEAM_RED ? "^1RED" : "^4BLUE");
+	CG_Printf("^7| ^3%2s ^7| ^5%32s ^7| ^3Supports team tasks\n", "ID", "Player name");
+	CG_Printf("^7------------------------------------------------------------------------------\n");
+	for (p = 0; p < MAX_CLIENTS; ++p)
 	{
-		if (!cgs.clientinfo[p].infoValid || cgs.clientinfo[p].team != team)
+		const clientInfo_t* ci = &cgs.clientinfo[p];
+		if (!ci->infoValid || (ci->team != team && ci->q3aRealTeam != team))
 			continue;
-		CG_Printf("^7%2d %s\n", p, cgs.clientinfo[p].name);
+		Q_strncpyz(name, ci->name, sizeof(name));
+		CG_Printf("^7| ^3%2d ^7| %32s ^7| %s\n", p, CG_CleanPlayerName(name),
+		          cg.teamMarkers.supportsTasks[p] ? "^2Yes" : "^1No");
 	}
+	CG_Printf("\n");
 }
 
 void CG_TeamTaskClients_f(void)
 {
+	team_t team;
+
 	if (cgs.gametype < GT_TEAM)
 	{
-		CG_Printf("^1Team tasks need a team gametype.\n");
+		CG_Printf("^1Error:^7 This command works only in team gametypes.\n");
 		return;
 	}
-	CG_Printf("Server publishes tt: %s\n", cg.teamMarkers.supportedServer ? "yes" : "no");
-	CG_TeamTaskClientsPrint(TEAM_RED);
-	CG_TeamTaskClientsPrint(TEAM_BLUE);
+	if (cg.clientNum < 0 || cg.clientNum >= MAX_CLIENTS || !cgs.clientinfo[cg.clientNum].infoValid)
+		return;
+
+	team = cgs.clientinfo[cg.clientNum].team;
+	if (team == TEAM_RED || team == TEAM_SPECTATOR)
+		CG_TeamTaskClientsPrint(TEAM_RED);
+	if (team == TEAM_BLUE || team == TEAM_SPECTATOR)
+		CG_TeamTaskClientsPrint(TEAM_BLUE);
 }
 
 #endif /* CGAME_Q3A */

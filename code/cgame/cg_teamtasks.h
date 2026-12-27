@@ -7,7 +7,6 @@ The packed tt values stay bit-identical with OSP2-BE clients.
 
 #define MAX_TEAMTASK_MARKS 32
 #define MAX_SELWHEEL_ELEMENTS 10
-#define CG_TEAMTASKFILTER_DEFAULT_FILE "teamtaskfilter"
 
 #define CG_TEAMTASK_ENABLED (1 << 0)
 #define CG_TEAMTASK_MARKSOUND (1 << 1)
@@ -131,6 +130,7 @@ typedef struct cgs_teamMarkers_s {
     float adjustedWheelSensitivity;
 
     qboolean supportedServer;
+    qboolean supportsTasks[MAX_CLIENTS];
     qboolean packRoundNextFrame;
     qboolean packLocalDeathNextFrame;
     int packHereDeadClientMask0;
@@ -228,18 +228,12 @@ void CG_TeamTaskMarkPickup(void);
 void CG_TeamTaskMarkShowDead(void);
 void CG_TeamTaskMarkSend(void);
 void CG_SendTeamTaskMarkAtPosition(int toClient, int templateID, vec3_t position, qboolean ignoreDead);
-void CG_MuteTasks_f(void);
-void CG_UnMuteTasks_f(void);
 void CG_TeamTaskHelp_f(void);
 void CG_TeamTaskClients_f(void);
 void CG_HandlePlayerDeathTeamTask(int target, const vec3_t origin, qboolean isUnfreezeEvent);
 void CG_TeamTaskStoreAllyDeathPosition(int clientNum, vec3_t coord);
 void CG_TeamTaskUnpack(int packed, int senderClientID, int* toClient, int* templateID, int* x, int* y, int* z);
-qboolean CG_TeamTaskFilterIsNameMuted(const char* name);
-void CG_TeamTaskFilterLoadFile(const char* filename);
 void QDECL CG_PrintOnce(const char* msg, ...);
-const char* CG_LoadLine(const char* ptr, char* out, int outSize);
-void CG_StringMakeEscapeCharRAW(const char* in, char* out, int max);
 qboolean CG_IsClientFreeFloat(void);
 qboolean CG_GetDeadInFreeze(int clientNum);
 int CG_CrosshairTarget(vec3_t itemPos);
@@ -265,10 +259,6 @@ int TokenBucket_TimeToNext(tokenBucket_t* b, int now);
 int CG_TeamTaskPack(int toClient, int templateID, int x, int y, int z);
 qboolean CG_IsTeamTaskSupported(void);
 qboolean CG_TeamTaskShouldUseDeadHereWarn(void);
-void CG_TeamTaskFilterDump(void);
-void CG_TeamTaskFilterAddName(const char* name);
-void CG_TeamTaskFilterDeleteName(const char* name);
-void CG_TeamTaskFilterSaveFile(const char* filename);
 qboolean CG_WorldToScreen(const vec3_t world, float* x, float* y);
 void CG_ColorWhitenSmart(vec3_t rgb, float* alpha, float strength);
 float CG_TanHalfFov(float fovDegrees);
