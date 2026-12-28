@@ -70,6 +70,8 @@ static cvar_t* winkey_disable;
 
 #ifdef _WIN32
 static void IN_WinKeyFrame(void);
+static cvar_t* in_minimize;
+static void IN_UpdateMinimizeHotkey(void);
 static void IN_WinKeyStop(void);
 #endif
 
@@ -1264,6 +1266,8 @@ void IN_Frame(void) {
 
 #ifdef _WIN32
     IN_WinKeyFrame();
+    if (in_minimize && in_minimize->modified)
+        IN_UpdateMinimizeHotkey();
 #else
     if (winkey_disable->modified) {
         winkey_disable->modified = qfalse;
@@ -1349,11 +1353,141 @@ void IN_Frame(void) {
 static HWND in_hwnd;
 static WNDPROC in_sdlWndProc;
 
+#define IN_MINIMIZE_ID 0x514c
+static qboolean minimizeRegistered;
+static UINT minimizeSides;
+
+static UINT IN_MinimizeKey(const char* name) {
+    static const struct { const char* name; UINT vk; } names[] = {
+        {"TAB", VK_TAB}, {"SPACE", VK_SPACE}, {"ESC", VK_ESCAPE}, {"ESCAPE", VK_ESCAPE},
+        {"BACKSPACE", VK_BACK}, {"ENTER", VK_RETURN}, {"RETURN", VK_RETURN},
+        {"INS", VK_INSERT}, {"INSERT", VK_INSERT}, {"DEL", VK_DELETE}, {"DELETE", VK_DELETE},
+        {"HOME", VK_HOME}, {"END", VK_END}, {"PGUP", VK_PRIOR}, {"PGDN", VK_NEXT},
+        {"PAGEUP", VK_PRIOR}, {"PAGEDOWN", VK_NEXT}, {"PAUSE", VK_PAUSE},
+        {"UP", VK_UP}, {"DOWN", VK_DOWN}, {"LEFT", VK_LEFT}, {"RIGHT", VK_RIGHT},
+        {"CAPSLOCK", VK_CAPITAL}, {"CAPS", VK_CAPITAL}, {"SCROLL", VK_SCROLL},
+        {"SCROLLLOCK", VK_SCROLL}, {"NUMLOCK", VK_NUMLOCK}, {"MENU", VK_APPS},
+        {"PLUS", VK_ADD}, {"MINUS", VK_SUBTRACT}, {"DIV", VK_DIVIDE}, {"MUL", VK_MULTIPLY},
+        {"BS", VK_BACK}, {"BACK", VK_BACK}, {"ADD", VK_ADD}, {"SUB", VK_SUBTRACT},
+        {"SUBTRACT", VK_SUBTRACT}, {"DIVIDE", VK_DIVIDE}, {"MULTIPLY", VK_MULTIPLY},
+        {"NUM", VK_NUMLOCK}, {"NUM_LOCK", VK_NUMLOCK}, {"DOT", VK_CLEAR}, {"CLEAR", VK_CLEAR},
+        {"CAPITAL", VK_CAPITAL}, {"CAPS_LOCK", VK_CAPITAL}, {"PAGE_UP", VK_PRIOR},
+        {"PAGE_DOWN", VK_NEXT}, {"PRINT", VK_PRINT}, {"SYSRQ", VK_PRINT}
+    };
+    int i;
+
+    if (!name[1]) {
+        if ((*name >= 'A' && *name <= 'Z') || (*name >= '0' && *name <= '9'))
+            return *name;
+        if (*name == '`' || *name == '~')
+            return VK_OEM_3;
+        if ((unsigned char)*name >= 128)
+            return 0;
+        i = VkKeyScanA(*name);
+        return i == -1 ? 0 : LOBYTE(i);
+    }
+    if (*name == 'F' && name[1] != '0' && strlen(name) <= 3 && strspn(name + 1, "0123456789") == strlen(name + 1)) {
+        int n = atoi(name + 1);
+        return n >= 1 && n <= 24 ? VK_F1 + n - 1 : 0;
+    }
+    if ((!strncmp(name, "KP_", 3) || !strncmp(name, "NUM", 3)) &&
+        name[3] >= '0' && name[3] <= '9' && !name[4])
+        return VK_NUMPAD0 + name[3] - '0';
+    for (i = 0; i < ARRAY_LEN(names); i++)
+        if (!strcmp(name, names[i].name))
+            return names[i].vk;
+    return 0;
+}
+
+static const struct { const char* name; UINT mod, left, right; } minimizeMods[] = {
+    {"CTRL", MOD_CONTROL, VK_LCONTROL, VK_RCONTROL},
+    {"CTL", MOD_CONTROL, VK_LCONTROL, VK_RCONTROL},
+    {"CONTROL", MOD_CONTROL, VK_LCONTROL, VK_RCONTROL},
+    {"ALT", MOD_ALT, VK_LMENU, VK_RMENU},
+    {"SHIFT", MOD_SHIFT, VK_LSHIFT, VK_RSHIFT},
+    {"WIN", MOD_WIN, VK_LWIN, VK_RWIN}
+};
+
+static void IN_UpdateMinimizeHotkey(void) {
+    char buf[128], *token, *next;
+    UINT mods = 0, key = 0;
+    int i;
+
+    in_minimize->modified = qfalse;
+    if (minimizeRegistered) {
+        UnregisterHotKey(in_hwnd, IN_MINIMIZE_ID);
+        minimizeRegistered = qfalse;
+    }
+    minimizeSides = 0;
+    if (!in_minimize->string[0])
+        return;
+    if (strlen(in_minimize->string) >= sizeof(buf))
+        goto invalid;
+    Q_strncpyz(buf, in_minimize->string, sizeof(buf));
+    Q_strupr(buf);
+    for (token = buf; ; token = next) {
+        token += strspn(token, " +\t");
+        if (!*token)
+            break;
+        next = token + strcspn(token, " +\t");
+        if (*next)
+            *next++ = '\0';
+        for (i = 0; i < ARRAY_LEN(minimizeMods); i++) {
+            UINT mod = minimizeMods[i].mod;
+            if ((*token == 'L' || *token == 'R') && !strcmp(token + 1, minimizeMods[i].name))
+                minimizeSides |= *token == 'L' ? mod : mod << 4;
+            else if (strcmp(token, minimizeMods[i].name))
+                continue;
+            if (mods & mod)
+                goto invalid;
+            mods |= mod;
+            break;
+        }
+        if (i == ARRAY_LEN(minimizeMods)) {
+            if (key)
+                goto invalid;
+            key = IN_MinimizeKey(token);
+            if (!key)
+                goto invalid;
+        }
+    }
+    if (!key || (key == VK_RETURN && (!mods || mods == MOD_ALT)) ||
+        (key == VK_OEM_3 && !mods) || (key == VK_PAUSE && mods == MOD_CONTROL))
+        goto invalid;
+    if (!in_hwnd || !RegisterHotKey(in_hwnd, IN_MINIMIZE_ID, mods | MOD_NOREPEAT, key)) {
+        Com_Printf("in_minimize: cannot register global hotkey '%s'\n", in_minimize->string);
+        return;
+    }
+    minimizeRegistered = qtrue;
+    return;
+
+invalid:
+    Com_Printf("in_minimize: invalid hotkey '%s'\n", in_minimize->string);
+}
+
 static int IN_Clamp(int lo, int hi, int v) {
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
 static LRESULT CALLBACK IN_SizingWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    if (msg == WM_HOTKEY && wParam == IN_MINIMIZE_ID && minimizeRegistered) {
+        int i;
+        for (i = 0; i < ARRAY_LEN(minimizeMods); i++) {
+            UINT mod = minimizeMods[i].mod;
+            if ((minimizeSides & mod) && !(GetKeyState(minimizeMods[i].left) & 0x8000))
+                return 0;
+            if ((minimizeSides & (mod << 4)) && !(GetKeyState(minimizeMods[i].right) & 0x8000))
+                return 0;
+        }
+        if (GetForegroundWindow() == hwnd && !IsIconic(hwnd)) {
+            SDL_MinimizeWindow(SDL_window);
+        } else {
+            if (IsIconic(hwnd))
+                SDL_RestoreWindow(SDL_window);
+            SetForegroundWindow(hwnd);
+        }
+        return 0;
+    }
     if (msg == WM_SIZING && lParam) {
         RECT* r = (RECT*)lParam;
         RECT b = {0, 0, 0, 0};
@@ -1616,6 +1750,8 @@ void IN_Init(void* windowData) {
     SDL_AddEventWatch(IN_FocusWatch, NULL);
 #ifdef _WIN32
     IN_HookWindow(qtrue);
+    in_minimize = Cvar_Get("in_minimize", "", CVAR_ARCHIVE | CVAR_PROTECTED);
+    IN_UpdateMinimizeHotkey();
 #endif
 
     mouseAvailable = (in_mouse->value != 0);
@@ -1648,6 +1784,11 @@ void IN_Shutdown(void) {
 
     SDL_RemoveEventWatch(IN_FocusWatch, NULL);
 #ifdef _WIN32
+    if (minimizeRegistered) {
+        UnregisterHotKey(in_hwnd, IN_MINIMIZE_ID);
+        minimizeRegistered = qfalse;
+    }
+    in_minimize = NULL;
     IN_HookWindow(qfalse);
     IN_WinKeyStop();
     IN_ShortcutKeys(qfalse);
