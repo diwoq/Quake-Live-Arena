@@ -2,6 +2,15 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## Unreleased
+
+- Find off-screen teammates with HUD edge markers (`cg_drawHudMarkers`)
+- Use `voipmute 3` and `voipunmute 3` to control player 3's voice across sessions
+- Bind **Ready** and **Unready** separately in Q3A
+- In Q3A, use `help` for server help and `man` for local help
+- Set normal and zoom FOV up to 160 in OSP2-BE zoom mode
+- On Windows, try `in_minimize "CTRL+SHIFT+M"` to minimize and restore QLA
+
 ## 0.0.1-alpha-23
 
 - Choose **OSP2-BE** under **Zoom Scaling** for automatic zoom sensitivity (`cg_zoomScaling 2`)

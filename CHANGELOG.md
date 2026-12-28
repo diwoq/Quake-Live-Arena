@@ -2,6 +2,14 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## Unreleased
+
+- Teammates outside your view now appear at the edges of the HUD. With **Teammate POIs** enabled, use `cg_drawHudMarkers 0` to hide edge markers or set `cg_hudMarkerMinSize` and `cg_hudMarkerMaxSize` to adjust their size. On supported Q3A maps, markers can use team location reports when exact positions are unavailable.
+- Run `voipmute` to list players and their voice mute status. Use `voipmute 3`, `voipunmute 3` or `clientmute 3` to mute, unmute or toggle player 3's voice. QLA saves voice mutes in `voipfilter.txt` by name in Q3A and by Steam ID in Quake Live.
+- In Q3A, bind **Ready** and **Unready** separately under **Input**. The `help` command now goes to the server. Use `man` for local command and cvar help.
+- With OSP2-BE zoom (`cg_zoomScaling 2`), `cg_fov` and `cg_zoomFov` now accept values from 1 to 160 and keep them across restarts. Set `cg_fovAspect 0` for horizontal FOV or `1` to adjust from a 4:3 reference.
+- On Windows, set `in_minimize "CTRL+SHIFT+M"` to minimize and restore QLA with a global shortcut. Set `in_minimize ""` to disable it.
+
 ## 0.0.1-alpha-23 (2026-12-27)
 
 - Set `cg_zoomScaling 2` or choose **OSP2-BE** under **Zoom Scaling** for smooth zoom with automatic mouse sensitivity. This mode uses the current zoom FOV and screen aspect ratio and ignores `cg_zoomSensitivity`. Quake Live remains the default.
