@@ -6182,38 +6182,107 @@ void CL_GlobalServers_f(void) {
 #define CL_VOICE_MAX_COMPRESSED 0x4000
 #define CL_VOICE_MAX_PCM 0x8000
 
-#define CL_MAX_IGNORED 64
+#define CL_VOICE_FILTER "voipfilter.txt"
 
-static uint64_t cl_ignored[CL_MAX_IGNORED];
-static int cl_numIgnored;
+typedef struct voiceMute_s {
+    struct voiceMute_s* next;
+    uint64_t steamId;
+    char name[1];
+} voiceMute_t;
+
+static voiceMute_t* cl_voiceMutes;
+static qboolean cl_voiceMutesLoaded;
+
+static voiceMute_t** CL_FindVoiceMute(uint64_t steamId, const char* name) {
+    voiceMute_t** link = &cl_voiceMutes;
+    while (*link && ((*link)->steamId != steamId || (!steamId && Q_stricmp((*link)->name, name))))
+        link = &(*link)->next;
+    return link;
+}
+
+static void CL_AddVoiceMute(uint64_t steamId, const char* name) {
+    int size = (int)strlen(name) + 1;
+    voiceMute_t* entry = Z_Malloc(sizeof(*entry) + size - 1);
+    entry->steamId = steamId;
+    Q_strncpyz(entry->name, name, size);
+    entry->next = cl_voiceMutes;
+    cl_voiceMutes = entry;
+}
+
+static void CL_LoadVoiceMutes(void) {
+    char *data, *line, *end, *name;
+    fileHandle_t file;
+    int len;
+    if (cl_voiceMutesLoaded) return;
+    cl_voiceMutesLoaded = qtrue;
+    len = FS_FOpenFileRead(CL_VOICE_FILTER, &file, qtrue);
+    if (!file) return;
+    if (len <= 0 || len > 1024 * 1024) {
+        FS_FCloseFile(file);
+        return;
+    }
+    data = Z_Malloc(len + 1);
+    FS_Read(data, len, file);
+    FS_FCloseFile(file);
+    data[len] = '\0';
+    for (line = data; *line; line = end) {
+        uint64_t id;
+        end = line + strcspn(line, "\r\n");
+        if (*end) *end++ = '\0';
+        id = strtoull(line, &name, 10);
+        if (name == line || *name != '\t') continue;
+        name++;
+        if ((id || *name) && strlen(name) < MAX_INFO_STRING && !*CL_FindVoiceMute(id, name))
+            CL_AddVoiceMute(id, name);
+    }
+    Z_Free(data);
+}
+
+static void CL_SetVoiceMute(uint64_t steamId, const char* name, qboolean mute) {
+    voiceMute_t **link, *entry;
+    fileHandle_t file;
+    if ((!steamId && !*name) || strpbrk(name, "\r\n")) return;
+    CL_LoadVoiceMutes();
+    link = CL_FindVoiceMute(steamId, name);
+    if (mute) {
+        if (*link) return;
+        CL_AddVoiceMute(steamId, name);
+    } else {
+        if (!*link) return;
+        entry = *link;
+        *link = entry->next;
+        Z_Free(entry);
+    }
+    file = FS_FOpenFileWrite(CL_VOICE_FILTER);
+    if (!file) {
+        Com_Printf("^1Could not save " CL_VOICE_FILTER "\n");
+        return;
+    }
+    for (entry = cl_voiceMutes; entry; entry = entry->next)
+        FS_Printf(file, "%llu\t%s\n", (unsigned long long)entry->steamId, entry->name);
+    FS_FCloseFile(file);
+}
 
 qboolean CL_VoiceIsIgnored(uint64_t steamId) {
-    int i;
-
-    for (i = 0; i < cl_numIgnored; i++) {
-        if (cl_ignored[i] == steamId) {
-            return qtrue;
-        }
-    }
-    return qfalse;
+    CL_LoadVoiceMutes();
+    return steamId && *CL_FindVoiceMute(steamId, "");
 }
 
 qboolean CL_VoiceToggleIgnore(uint64_t steamId) {
     int i;
-
-    if (!steamId) {
-        return qfalse;
-    }
-    for (i = 0; i < cl_numIgnored; i++) {
-        if (cl_ignored[i] == steamId) {
-            cl_ignored[i] = cl_ignored[--cl_numIgnored];
-            return qfalse;
+    const char* name = "";
+    qboolean mute;
+    if (!steamId) return qfalse;
+    mute = !CL_VoiceIsIgnored(steamId);
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        const char* info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + i];
+        if (strtoull(Info_ValueForKey(info, "st"), NULL, 10) == steamId) {
+            name = Info_ValueForKey(info, "n");
+            break;
         }
     }
-    if (cl_numIgnored < CL_MAX_IGNORED) {
-        cl_ignored[cl_numIgnored++] = steamId;
-    }
-    return qtrue;
+    CL_SetVoiceMute(steamId, name, mute);
+    return CL_VoiceIsIgnored(steamId);
 }
 
 #define CL_MAX_VOICE_VOLUMES 256
@@ -6353,10 +6422,19 @@ static const char* CL_VoipName(int slot) {
 }
 
 static void CL_VoipCheckPlayer(int slot) {
-    if (clc.voipPlayers[slot].name[0] && strcmp(clc.voipPlayers[slot].name, CL_VoipName(slot))) {
+    const char* name = CL_VoipName(slot);
+    if (clc.voipPlayers[slot].name[0] && strcmp(clc.voipPlayers[slot].name, name)) {
         if (clc.voipPlayers[slot].ignored && !clc.demoplaying)
             CL_AddReliableCommand(va("voip unignore %d", slot), qfalse);
         Com_Memset(&clc.voipPlayers[slot], 0, sizeof(clc.voipPlayers[slot]));
+    }
+    if (*name && !clc.voipPlayers[slot].name[0]) {
+        CL_LoadVoiceMutes();
+        Q_strncpyz(clc.voipPlayers[slot].name, name, sizeof(clc.voipPlayers[slot].name));
+        clc.voipPlayers[slot].gain = 1.0f;
+        clc.voipPlayers[slot].ignored = *CL_FindVoiceMute(0, name) != NULL;
+        if (clc.voipPlayers[slot].ignored && !clc.demoplaying)
+            CL_AddReliableCommand(va("voip ignore %d", slot), qfalse);
     }
 }
 
@@ -6406,6 +6484,7 @@ static void CL_Voip_f(void) {
         return;
     }
     CL_VoipSetGain((int)slot, CL_VoipGain((int)slot));
+    CL_SetVoiceMute(0, clc.voipPlayers[slot].name, ignore);
     clc.voipPlayers[slot].ignored = ignore;
     CL_AddReliableCommand(va("voip %s %ld", ignore ? "ignore" : "unignore", slot), qfalse);
     Com_Printf("%s" S_COLOR_WHITE " %s.\n", CL_VoipName((int)slot), ignore ? "muted" : "unmuted");

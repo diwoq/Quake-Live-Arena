@@ -193,7 +193,8 @@ typedef enum {
     CG_GETMOUSEGRAB,
     CG_GET_FOLLOW_TARGET,
     CG_SET_FOLLOW_TARGET,
-    CG_Q3A_AUTO_RECORD
+    CG_Q3A_AUTO_RECORD,
+    CG_VOICE_PLAYER_MUTED
 } cgameImport_t;
 
 // Frame result flags. Legacy modules return zero.

@@ -561,6 +561,10 @@ void trap_Key_GetBindingBuf(int keynum, char* buf, int buflen) {
     syscall(CG_KEY_GETBINDINGBUF, keynum, buf, buflen);
 }
 
+qboolean trap_VoicePlayerMuted(int clientNum) {
+    return (qboolean)syscall(CG_VOICE_PLAYER_MUTED, clientNum);
+}
+
 qboolean trap_VoiceIsIgnored(uint64_t steamId) {
     return (qboolean)syscall(CG_VOICE_IS_IGNORED, (int)(steamId & 0xffffffffu), (int)(steamId >> 32));
 }

@@ -2760,6 +2760,7 @@ void trap_Key_SetCatcher(int catcher);
 int trap_Key_GetKey(const char* binding);
 void trap_Key_KeynumToStringBuf(int keynum, char* buf, int buflen);
 void trap_Key_GetBindingBuf(int keynum, char* buf, int buflen);
+qboolean trap_VoicePlayerMuted(int clientNum);
 qboolean trap_VoiceIsIgnored(uint64_t steamId);
 qboolean trap_VoiceToggleIgnore(uint64_t steamId);
 

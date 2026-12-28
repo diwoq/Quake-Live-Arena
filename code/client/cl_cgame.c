@@ -764,6 +764,8 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
             Q_strncpyz(VMA(2), Key_KeynumToString(args[1]), args[3]);
             return 0;
 
+        case CG_VOICE_PLAYER_MUTED:
+            return CL_VoicePlayerMuted(args[1]);
         case CG_VOICE_IS_IGNORED:
             return CL_VoiceIsIgnored(((uint64_t)(unsigned int)args[2] << 32) | (unsigned int)args[1]);
         case CG_VOICE_TOGGLE_IGNORE:

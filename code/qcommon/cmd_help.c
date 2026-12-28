@@ -338,7 +338,9 @@ static const cmdHelp_t cmdHelp[] = {
     {"tauntKillInsult", "insults whoever you just killed"},
     {"tauntDeathInsult", "insults whoever just killed you"},
     {"tauntGauntlet", "crows about a gauntlet frag"},
-    {"clientmute", "stops you hearing a player's voice chat\n"
+    {"voipmute", "list players and voice mute status or mute a player\nusage: voipmute [player ID]"},
+    {"voipunmute", "unmute a player's voice\nusage: voipunmute <player ID>"},
+    {"clientmute", "toggle mute for a player's voice\n"
                    "usage: clientmute <player>"},
 
     {"nextOrder", "moves on to the next order in the team menu"},

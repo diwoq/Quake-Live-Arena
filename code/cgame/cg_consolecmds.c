@@ -1002,6 +1002,7 @@ static void CG_Kill_f(void) {
 typedef struct muteEntry_s {
     struct muteEntry_s* next;
     char key[MAX_QPATH + 8];
+    char name[MAX_QPATH];
 } muteEntry_t;
 
 typedef struct {
@@ -1020,13 +1021,14 @@ static muteEntry_t** CG_FindMute(muteList_t* list, const char* key) {
     return link;
 }
 
-static qboolean CG_AddMute(muteList_t* list, const char* key) {
+static qboolean CG_AddMute(muteList_t* list, const char* key, const char* name) {
     muteEntry_t* entry = malloc(sizeof(*entry));
     if (!entry) {
         CG_Printf("^1Cannot allocate mute entry.\n");
         return qfalse;
     }
     Q_strncpyz(entry->key, key, sizeof(entry->key));
+    Q_strncpyz(entry->name, name, sizeof(entry->name));
     entry->next = list->head;
     list->head = entry;
     return qtrue;
@@ -1060,7 +1062,10 @@ static void CG_LoadMutes(muteList_t* list) {
         for (line = data; *line; line = end) {
             end = line + strcspn(line, "\r\n");
             if (*end) *end++ = '\0';
-            if (*line && strlen(line) < sizeof(list->head->key) && !CG_AddMute(list, line)) break;
+            char* name = list == &chatMutes && !Q_stricmpn(line, "steam:", 6) ? strchr(line, '\t') : NULL;
+            if (name) *name++ = '\0';
+            if (*line && strlen(line) < sizeof(list->head->key) && !*CG_FindMute(list, line) &&
+                !CG_AddMute(list, line, name ? name : "")) break;
         }
         free(data);
     }
@@ -1078,6 +1083,10 @@ static void CG_SaveMutes(const muteList_t* list) {
     }
     for (entry = list->head; entry; entry = entry->next) {
         trap_FS_Write(entry->key, (int)strlen(entry->key), file);
+        if (*entry->name) {
+            trap_FS_Write("\t", 1, file);
+            trap_FS_Write(entry->name, (int)strlen(entry->name), file);
+        }
         trap_FS_Write("\n", 1, file);
     }
     trap_FS_FCloseFile(file);
@@ -1142,9 +1151,48 @@ static void CG_RawPlayerName(const char* in, char* out, int max)
     out[l] = '\0';
 }
 
+static int CG_MutePlayerArg(const char* cmd) {
+    const char* arg = CG_Argv(1);
+    int p = 0;
+
+    if (trap_Argc() != 2 || !*arg) {
+        CG_Printf("usage: %s <player ID>\n", cmd);
+        return -1;
+    }
+    while (*arg >= '0' && *arg <= '9' && p < MAX_CLIENTS) p = p * 10 + (*arg++ - '0');
+    if (*arg || p >= MAX_CLIENTS || !cgs.clientinfo[p].infoValid) {
+        CG_Printf("^1Wrong player ID\n");
+        return -1;
+    }
+    return p;
+}
+
+static void CG_PrintMuteList(const char* cmd, qboolean tasks, qboolean voice) {
+    char name[MAX_QPATH], raw[MAX_QPATH * 6];
+    int p;
+
+    CG_Printf("^7| ^1ID ^7| ^5%-24s ^7| ^5Muted ^7| ^5Player name raw\n", "Player name");
+    CG_Printf("^7--------------------------------------------------------------------\n");
+    for (p = 0; p < MAX_CLIENTS; ++p) {
+        qboolean muted;
+        if (!cgs.clientinfo[p].infoValid) continue;
+        if (!voice)
+            muted = CG_PlayerMuted(p, tasks);
+        else if (cgs.clientinfo[p].steamId)
+            muted = trap_VoiceIsIgnored(cgs.clientinfo[p].steamId);
+        else
+            muted = trap_VoicePlayerMuted(p);
+        Q_strncpyz(name, cgs.clientinfo[p].name, sizeof(name));
+        CG_RawPlayerName(name, raw, sizeof(raw));
+        CG_Printf("^7| ^1%2d ^7| %-24s ^7|  %s  ^7| %s\n", p, CG_CleanPlayerName(name),
+                  muted ? "^1Yes" : "^2No ", raw);
+    }
+    CG_Printf("\nusage: %s <player ID>\n", cmd);
+}
+
 static void CG_Mute_f(void) {
-    char cmd[32], name[MAX_QPATH], raw[MAX_QPATH * 6];
-    const char *arg, *key;
+    char cmd[32], name[MAX_QPATH];
+    const char* key;
     int p = 0;
     qboolean tasks, mute;
     muteList_t* list;
@@ -1155,34 +1203,18 @@ static void CG_Mute_f(void) {
     mute = !Q_stricmp(cmd, "mute") || !Q_stricmp(cmd, "mutetasks");
     list = tasks ? &taskMutes : &chatMutes;
     if (trap_Argc() == 1) {
-        CG_Printf("^7| ^1ID ^7| ^5Muted ^7| ^5%32s ^7| ^5Player name raw\n", "Player name");
-        CG_Printf("^7------------------------------------------------------------------------------\n");
-        for (p = 0; p < MAX_CLIENTS; ++p) {
-            if (!cgs.clientinfo[p].infoValid) continue;
-            Q_strncpyz(name, cgs.clientinfo[p].name, sizeof(name));
-            CG_RawPlayerName(name, raw, sizeof(raw));
-            CG_Printf("^7| ^1%2d ^7|  %s  ^7| %32s | %s\n", p,
-                      CG_PlayerMuted(p, tasks) ? "^1Yes" : "^2No ", CG_CleanPlayerName(name), raw);
-        }
-        CG_Printf("\nusage: %s <player ID>\n", cmd);
+        CG_PrintMuteList(cmd, tasks, qfalse);
         return;
     }
 
-    arg = CG_Argv(1);
-    if (trap_Argc() != 2 || !*arg) {
-        CG_Printf("usage: %s <player ID>\n", cmd);
-        return;
-    }
-    while (*arg >= '0' && *arg <= '9' && p < MAX_CLIENTS) p = p * 10 + (*arg++ - '0');
-    if (*arg || p >= MAX_CLIENTS || !cgs.clientinfo[p].infoValid) {
-        CG_Printf("^1Wrong player ID\n");
-        return;
-    }
+    p = CG_MutePlayerArg(cmd);
+    if (p < 0) return;
     key = CG_MuteKey(&cgs.clientinfo[p], tasks);
     if (!*key || strpbrk(key, "\r\n")) return;
     link = CG_FindMute(list, key);
     if (mute && !*link) {
-        if (!CG_AddMute(list, key)) return;
+        const char* label = !tasks && cgs.clientinfo[p].steamId ? cgs.clientinfo[p].name : "";
+        if (strpbrk(label, "\r\n") || !CG_AddMute(list, key, label)) return;
         CG_SaveMutes(list);
     } else if (!mute && *link) {
         CG_RemoveMute(link);
@@ -1194,28 +1226,29 @@ static void CG_Mute_f(void) {
 }
 
 static void CG_ClientMute_f(void) {
+    char cmd[32];
     int clientNum;
-    char arg[MAX_TOKEN_CHARS];
+    qboolean toggle, mute;
 
-    if (trap_Argc() < 2) {
+    trap_Argv(0, cmd, sizeof(cmd));
+    if (trap_Argc() == 1) {
+        CG_PrintMuteList(cmd, qfalse, qtrue);
         return;
     }
-
-    trap_Argv(1, arg, sizeof(arg));
-    clientNum = atoi(arg);
-
-    if (clientNum < 0 || clientNum >= MAX_CLIENTS) {
-        return;
-    }
+    clientNum = CG_MutePlayerArg(cmd);
+    if (clientNum < 0) return;
+    toggle = !Q_stricmp(cmd, "clientmute");
+    mute = !Q_stricmp(cmd, "voipmute");
     if (!cgs.clientinfo[clientNum].steamId) {
 #ifdef CGAME_Q3A
-        trap_SendConsoleCommand(va("voip toggle %i\n", clientNum));
+        trap_SendConsoleCommand(va("voip %s %i\n", toggle ? "toggle" : (mute ? "ignore" : "unignore"), clientNum));
 #else
         CG_Printf("%s" S_COLOR_WHITE " has no Steam ID and can't be muted.\n", cgs.clientinfo[clientNum].name);
 #endif
         return;
     }
-    trap_VoiceToggleIgnore(cgs.clientinfo[clientNum].steamId);
+    if (toggle || trap_VoiceIsIgnored(cgs.clientinfo[clientNum].steamId) != mute)
+        trap_VoiceToggleIgnore(cgs.clientinfo[clientNum].steamId);
     CG_Printf("%s" S_COLOR_WHITE " %s.\n", cgs.clientinfo[clientNum].name,
               trap_VoiceIsIgnored(cgs.clientinfo[clientNum].steamId) ? "muted" : "unmuted");
 }
@@ -1343,6 +1376,8 @@ static consoleCommand_t commands[] = {
     {"mute", CG_Mute_f},
     {"unmute", CG_Mute_f},
     {"clientmute", CG_ClientMute_f},
+    {"voipmute", CG_ClientMute_f},
+    {"voipunmute", CG_ClientMute_f},
     {"split", CG_Split_f},
     {"splitnext", CG_SplitNext_f},
 #ifdef CGAME_Q3A
