@@ -367,6 +367,8 @@ static const cmdHelp_t cmdHelp[] = {
     {"follow", "watches a player from the sidelines\n"
                "usage: follow <player>, and with nothing it stops"},
     {"readyup", "readies you up during warmup"},
+    {"ready", "mark yourself as ready on the server"},
+    {"unready", "withdraw your ready status on the server"},
     {"kill", "kills you"},
     {"forfeit", "gives the match up, where the server allows it"},
     {"ragequit", "leaves the server there and then"},

@@ -3220,7 +3220,12 @@ static bind_t g_bindings[] =
         {"tauntDeathInsult", -1, -1, -1, -1},
         {"tauntGauntlet", -1, -1, -1, -1},
         {"forfeit", -1, -1, -1, -1},
+#ifdef CGAME_Q3A
+        {"ready", -1, -1, -1, -1},
+        {"unready", -1, -1, -1, -1},
+#else
         {"readyup", -1, -1, -1, -1},
+#endif
         {"scoresUp", -1, -1, -1, -1},
         {"scoresDown", -1, -1, -1, -1},
         {"dropflag", -1, -1, -1, -1},

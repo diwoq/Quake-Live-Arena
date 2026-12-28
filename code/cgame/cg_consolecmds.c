@@ -402,12 +402,14 @@ static void CG_DropWeapon_f(void) {
     trap_SendClientCommand("dropweapon");
 }
 
+#ifndef CGAME_Q3A
 static void CG_Readyup_f(void) {
     if ((cg.warmup != 0 && cg.snap != NULL && cg.snap->ps.persistant[PERS_TEAM] != TEAM_SPECTATOR) ||
         cg.predictedPlayerState.pm_type == PM_INTERMISSION) {
         trap_SendClientCommand("readyup");
     }
 }
+#endif
 
 #ifdef CGAME_Q3A
 const clientInfo_t* CG_Q3AMenuPlayer(void) {
@@ -1324,7 +1326,9 @@ static consoleCommand_t commands[] = {
     {"dropweapon", CG_DropWeapon_f},
     {"+chat", CG_ChatDown_f},
     {"-chat", CG_ChatUp_f},
+#ifndef CGAME_Q3A
     {"readyup", CG_Readyup_f},
+#endif
     {"team", CG_Team_f},
 #ifdef CGAME_Q3A
     {"q3a_menuTeam", CG_Q3AMenuTeam_f},
@@ -1406,6 +1410,10 @@ void CG_InitConsoleCommands(void) {
     trap_AddCommand("addscore");
     trap_AddCommand("addteamscore");
     trap_AddCommand("allready");
+#ifdef CGAME_Q3A
+    trap_AddCommand("ready");
+    trap_AddCommand("unready");
+#endif
     trap_AddCommand("ban");
     trap_AddCommand("callvote");
     trap_AddCommand("demote");

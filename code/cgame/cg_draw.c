@@ -3430,7 +3430,11 @@ static void CG_DrawWarmupLine(float y, int font, float scale, vec4_t color, cons
 }
 
 static void CG_ReadyUpKeyName(char* buf, int size) {
+#ifdef CGAME_Q3A
+	trap_Key_KeynumToStringBuf(trap_Key_GetKey(cgs.clientinfo[cg.clientNum].ready ? "unready" : "ready"), buf, size);
+#else
 	trap_Key_KeynumToStringBuf(trap_Key_GetKey("readyup"), buf, size);
+#endif
 }
 
 static void CG_DrawWarmupTutorial(void) {

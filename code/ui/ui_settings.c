@@ -580,6 +580,8 @@ static qboolean ST_RowShown(int i) {
     switch (stCvars[i].only) {
         case ST_ONLY_Q3A:
             return st.q3aPredictionFlags >= 0;
+        case ST_ONLY_QL:
+            return st.q3aPredictionFlags < 0;
         case ST_ONLY_PLUMSTACK:
             return (int)trap_Cvar_VariableValue("cg_damagePlumStack") != 0;
         case ST_ONLY_PLUMCUSTOM:
