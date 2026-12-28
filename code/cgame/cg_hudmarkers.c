@@ -20,7 +20,7 @@ void CG_AddTeamMarker(int client, const vec3_t origin, qhandle_t shader, const v
     halfY = depth * tan(cg.refdef.fov_y * M_PI / 360.0);
     if (front > 0 && fabs(left) * depth <= front * halfX && fabs(up) * depth <= front * halfY) {
         // Real entities already have an overhead sprite or name.
-        if (approximate) {
+        if (approximate && cg_teammatePOIs.integer && cg_drawSprites.integer) {
             floatingEffect_t* fx = CG_AllocFloatingEffect();
             if (fx) {
                 fx->type = FE_FLOAT_SPRITE;
@@ -75,10 +75,12 @@ void CG_AddHudMarkers(void) {
     int i, team = CG_MarkerTeam(&cg.snap->ps);
     qboolean present[MAX_CLIENTS] = {qfalse};
 
-#ifndef CGAME_Q3A
-    if (!cg_drawHudMarkers.integer) return;
+    qboolean needed = cg_drawHudMarkers.integer != 0;
+#ifdef CGAME_Q3A
+    // GlobalPos also supplies on-screen POIs when border markers are disabled.
+    needed = needed || (cg_teammatePOIs.integer && cg_drawSprites.integer);
 #endif
-    if (!cg_teammatePOIs.integer || !cg_drawSprites.integer || !cg_draw2D.integer ||
+    if (!needed || !cg_draw2D.integer ||
         cgs.gametype < GT_TEAM || (team != TEAM_RED && team != TEAM_BLUE) ||
         cg.snap->ps.pm_type == PM_INTERMISSION || CG_SplitActive()) {
         return;
