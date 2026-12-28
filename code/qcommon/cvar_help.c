@@ -40,7 +40,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_fov", "field of view, in degrees"},
     {"cg_zoomfov", "field of view while zoomed, in degrees"},
     {"cg_zoomToggle", "the zoom key toggles the zoom instead of holding it"},
-    {"cg_zoomScaling", "0: instant, 1: smooth Quake Live zoom, 2: smooth zoom with OSP2-BE automatic sensitivity"},
+    {"cg_zoomScaling", "0: instant, 1: smooth Quake Live zoom, 2: OSP2-BE automatic sensitivity and FOV (cg_fovAspect 0: horizontal, 1: adjusted from 4:3)"},
     {"cg_zoomSensitivity", "mouse sensitivity factor while zoomed, ignored when cg_zoomScaling is 2"},
     {"cg_zoomOutOnDeath", "zooms back out when you die or freeze"},
     {"cg_keepSpec", "1 skips the join menu when you continue spectating after a map change on the same server"},

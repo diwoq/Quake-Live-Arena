@@ -728,6 +728,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_drawGun, "cg_drawGun", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "3"},
     {&cg_gunSkin, "cg_gunSkin", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&r_dynamicLight, "r_dynamicLight", "1", CVAR_ARCHIVE | CVAR_USERSAVE, "0", "2"},
+    {&cg_zoomScaling, "cg_zoomScaling", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_zoomFov, "cg_zoomfov", "30", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "10", "130"},
     {&cg_fov, "cg_fov", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "10", "130"},
     {&cg_viewsize, "cg_viewsize", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "30", "100"},
@@ -1007,7 +1008,6 @@ static cvarTable_t cvarTable[] = {
     {&cg_waterWarp, "cg_waterWarp", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_weaponBar, "cg_weaponBar", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "4"},
     {&cg_zoomOutOnDeath, "cg_zoomOutOnDeath", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
-    {&cg_zoomScaling, "cg_zoomScaling", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_zoomSensitivity, "cg_zoomSensitivity", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "10"},
     {&cg_zoomToggle, "cg_zoomToggle", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_drawInputCmds, "cg_drawInputCmds", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
@@ -1208,13 +1208,22 @@ static cvarTable_t cvarTable[] = {
 
 static int cvarTableSize = ARRAY_LEN(cvarTable);
 
+static void CG_RegisterFovRange(const cvarTable_t* cv) {
+    qboolean osp = cg_zoomScaling.integer == 2;
+    trap_Cvar_RegisterRange(cv->vmCvar, cv->cvarName, cv->defaultString,
+                            osp ? "1" : cv->minString, osp ? "160" : cv->maxString, cv->cvarFlags);
+}
+
 void CG_RegisterCvars(void) {
     int i;
     cvarTable_t* cv;
     char var[MAX_TOKEN_CHARS];
 
     for (i = 0, cv = cvarTable; i < cvarTableSize; i++, cv++) {
-        if (cv->cvarFlags & CVAR_CG_RANGE) {
+        // Register cg_zoomScaling before the two FOV cvars so saved OSP values survive startup.
+        if (cv->vmCvar == &cg_fov || cv->vmCvar == &cg_zoomFov) {
+            CG_RegisterFovRange(cv);
+        } else if (cv->cvarFlags & CVAR_CG_RANGE) {
             trap_Cvar_RegisterRange(cv->vmCvar, cv->cvarName, cv->defaultString,
                                     cv->minString, cv->maxString, cv->cvarFlags);
         } else {
@@ -1246,9 +1255,14 @@ void CG_UpdateCvars(void) {
 
     now = trap_Cvar_Generation();
     if (now != seen) {
+        qboolean wasOsp = cg_zoomScaling.integer == 2;
         seen = now;
         for (i = 0, cv = cvarTable; i < cvarTableSize; i++, cv++) {
             trap_Cvar_Update(cv->vmCvar);
+            if (wasOsp != (cg_zoomScaling.integer == 2) &&
+                (cv->vmCvar == &cg_fov || cv->vmCvar == &cg_zoomFov)) {
+                CG_RegisterFovRange(cv);
+            }
         }
     }
 

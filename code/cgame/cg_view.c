@@ -412,6 +412,10 @@ static void CG_ZoomRestart(void) {
     int duration = CG_ZoomAnimationTime();
     int elapsed = cg.time - cg.zoomTime;
 
+    if (cg_zoomScaling.integer == 2) {
+        cg.zoomTime = cg.time;
+        return;
+    }
     if (elapsed > duration) {
         elapsed = duration;
     }
@@ -521,7 +525,8 @@ static int CG_CalcFov(void) {
     float v;
     int contents;
     float fov_x, fov_y;
-    float ospFovY = 0.0f;
+    qboolean osp = cg_zoomScaling.integer == 2;
+    float maxFov = osp ? 160.0f : 130.0f;
     float zoomFov;
     float f;
     int zoomDuration;
@@ -539,15 +544,15 @@ static int CG_CalcFov(void) {
         fov_x = cg_fov.value;
         if (fov_x < 1) {
             fov_x = 1;
-        } else if (fov_x > 130) {
-            fov_x = 130;
+        } else if (fov_x > maxFov) {
+            fov_x = maxFov;
         }
 
         zoomFov = cg_zoomFov.value;
         if (zoomFov < 1) {
             zoomFov = 1;
-        } else if (zoomFov > 130) {
-            zoomFov = 130;
+        } else if (zoomFov > maxFov) {
+            zoomFov = maxFov;
         }
 
         zoomDuration = CG_ZoomAnimationTime();
@@ -566,21 +571,26 @@ static int CG_CalcFov(void) {
             }
         } else {
             cg.fovTarget = (int)fov_x;
-            if (f < 1.0f && cg_zoomScaling.integer) {
+            if ((f < 1.0f || (osp && f == 1.0f)) && cg_zoomScaling.integer) {
                 fov_x = zoomFov + f * (fov_x - zoomFov);
             }
         }
     }
 
-    x = 640.0f / tan(fov_x / 360 * M_PI);
-    fov_y = atan2(480.0f, x);
-    fov_y = fov_y * 360 / M_PI;
-
-    if (cg.zoomed && cg_zoomScaling.integer == 2) {
-        // OSP2-BE uses the viewport aspect for sensitivity before any underwater warp.
+    if (osp) {
+        // OSP projects the interpolated horizontal angle into the actual viewport.
+        if (cg_fovAspect.integer && cg.predictedPlayerState.pm_type != PM_INTERMISSION &&
+            cg.refdef.width > 0 && cg.refdef.height > 0 && cg.refdef.width * 3 != cg.refdef.height * 4) {
+            float scale = (0.75f * cg.refdef.width) / cg.refdef.height;
+            fov_x = atan2(tan(fov_x * M_PI / 360.0) * scale, 1.0) * (360.0 / M_PI);
+        }
         x = cg.refdef.width / tan(fov_x / 360 * M_PI);
-        ospFovY = atan2(cg.refdef.height, x) * 360 / M_PI;
+        fov_y = atan2(cg.refdef.height, x);
+    } else {
+        x = 640.0f / tan(fov_x / 360 * M_PI);
+        fov_y = atan2(480.0f, x);
     }
+    fov_y = fov_y * 360 / M_PI;
 
     contents = CG_PointContents(cg.refdef.vieworg, -1);
     if (contents & (CONTENTS_WATER | CONTENTS_SLIME | CONTENTS_LAVA)) {
@@ -588,19 +598,18 @@ static int CG_CalcFov(void) {
         v = WAVE_AMPLITUDE * sin(phase);
         fov_x += v;
         fov_y -= v;
-        ospFovY -= v;
         inwater = qtrue;
     } else {
         inwater = qfalse;
     }
 
-    cg.refdef.fov_x = CG_AspectFovX(fov_x, fov_y);
+    cg.refdef.fov_x = osp ? fov_x : CG_AspectFovX(fov_x, fov_y);
     cg.refdef.fov_y = fov_y;
 
     if (!cg.zoomed) {
         cg.zoomSensitivity = 1;
-    } else if (cg_zoomScaling.integer == 2) {
-        cg.zoomSensitivity = ospFovY / 75.0f;
+    } else if (osp) {
+        cg.zoomSensitivity = cg.refdef.fov_y / 75.0;
     } else if (cg_zoomSensitivity.value > 0) {
         float unzoomedX = cg.refdef.width / tan(cg_fov.value / 360 * M_PI);
         float unzoomedY = atan2(cg.refdef.height, unzoomedX) * 360 / M_PI;
