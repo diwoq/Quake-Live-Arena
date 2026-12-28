@@ -2085,6 +2085,8 @@ Q3CGOBJ_ = \
   $(B)/$(BASEGAME)/cgame/cg_marks.o \
   $(B)/$(BASEGAME)/cgame/cg_particles.o \
   $(B)/$(BASEGAME)/cgame/cg_players.o \
+  $(B)/$(BASEGAME)/cgame/cg_hudmarkers.o \
+  $(B)/$(BASEGAME)/cgame/cg_globalpos.o \
   $(B)/$(BASEGAME)/cgame/cg_teamtasks_draw.o \
   $(B)/$(BASEGAME)/cgame/cg_teamtasks_selwheel.o \
   $(B)/$(BASEGAME)/cgame/cg_teamtasks_utils.o \

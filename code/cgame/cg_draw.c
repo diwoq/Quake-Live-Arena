@@ -2724,7 +2724,7 @@ static float CG_CrosshairNameFade(void) {
 	return alpha;
 }
 
-static qboolean CG_ReadTeamVitals(int clientNum, int *health, int *armor) {
+qboolean CG_ReadTeamVitals(int clientNum, int *health, int *armor) {
 #ifdef CGAME_Q3A
 	// Only the latest tinfo roster has current values. Other slots can retain old data.
 	int i;
@@ -2989,6 +2989,9 @@ static void CG_DrawTeammateNames(void) {
 			showName = qtrue;
 		} else if ((spectator && cg_specNames.integer) || (sameTeam && cg_teammateNames.integer)) {
 			showName = nx > 0.4f && nx < 0.6f && ny > 0.4f && ny < 0.7f;
+			if (sameTeam && cg_teammateNames.integer == 3) {
+				showName = !showName;
+			}
 		} else {
 			showName = qfalse;
 		}

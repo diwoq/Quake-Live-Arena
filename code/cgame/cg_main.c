@@ -564,6 +564,7 @@ vmCvar_t cg_poiMaxWidth;
 vmCvar_t cg_poiMinWidth;
 vmCvar_t cg_powerupPOIs;
 vmCvar_t cg_teammatePOIs;
+vmCvar_t cg_drawHudMarkers, cg_hudMarkerMinSize, cg_hudMarkerMaxSize;
 vmCvar_t cg_teammatePOIsMaxWidth;
 vmCvar_t cg_teammatePOIsMinWidth;
 
@@ -1105,7 +1106,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_selfOnTeamOverlay, "cg_selfOnTeamOverlay", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_teammateCrosshairNames, "cg_teammateCrosshairNames", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_teammateCrosshairNamesOpacity, "cg_teammateCrosshairNamesOpacity", "0.75", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
-    {&cg_teammateNames, "cg_teammateNames", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
+    {&cg_teammateNames, "cg_teammateNames", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "3"},
     {&cg_useItemMessage, "cg_useItemMessage", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_useItemWarning, "cg_useItemWarning", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_voiceChatIndicator, "cg_voiceChatIndicator", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
@@ -1115,6 +1116,9 @@ static cvarTable_t cvarTable[] = {
     {&cg_poiMinWidth, "cg_poiMinWidth", "16.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "2.0", "16.0"},
     {&cg_powerupPOIs, "cg_powerupPOIs", "2", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_teammatePOIs, "cg_teammatePOIs", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_drawHudMarkers, "cg_drawHudMarkers", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_hudMarkerMinSize, "cg_hudMarkerMinSize", "8", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "128"},
+    {&cg_hudMarkerMaxSize, "cg_hudMarkerMaxSize", "24", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "128"},
     {&cg_teammatePOIsMaxWidth, "cg_teammatePOIsMaxWidth", "24.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "16.0", "32.0"},
     {&cg_teammatePOIsMinWidth, "cg_teammatePOIsMinWidth", "4.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "2.0", "16.0"},
 
@@ -2055,6 +2059,9 @@ static void CG_RegisterGraphics(void) {
     CG_LoadingString(cgs.mapname);
 
     trap_R_LoadWorldMap(cgs.mapname);
+#ifdef CGAME_Q3A
+    CG_LoadTeamLocations();
+#endif
 
     CG_LoadingString("game media");
 

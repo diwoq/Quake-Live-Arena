@@ -329,7 +329,10 @@ static const cvarHelp_t cvarHelp[] = {
                          HV("1") "Only near the middle of the screen\n"
                          HV("2") "Always"},
     {"cg_overheadNamesWidth", "most width of the names over players"},
-    {"cg_teammatePOIs", "markers over your teammates when " HC("cg_teammateNames") " is 0"},
+    {"cg_teammatePOIs", "teammate markers: 0 off, 1 through walls"},
+    {"cg_drawHudMarkers", "show off-screen teammates at the edge of the HUD"},
+    {"cg_hudMarkerMinSize", "minimum size of off-screen teammate markers"},
+    {"cg_hudMarkerMaxSize", "maximum size of off-screen teammate markers"},
     {"cg_teammatePOIsMaxWidth", "largest size of the teammate markers"},
     {"cg_teammatePOIsMinWidth", "smallest size of the teammate markers"},
     {"cg_drawHitFriendTime", "milliseconds a teammate's marker shows they were hit"},

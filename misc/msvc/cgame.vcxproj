@@ -465,6 +465,8 @@
       <Optimization Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">MaxSpeed</Optimization>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">WIN32;NDEBUG;_WINDOWS;MISSIONPACK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\code\cgame\cg_hudmarkers.c" />
+    <ClCompile Include="..\..\code\cgame\cg_globalpos.c" />
     <ClCompile Include="..\..\code\cgame\cg_teamtasks_draw.c" />
     <ClCompile Include="..\..\code\cgame\cg_teamtasks_selwheel.c" />
     <ClCompile Include="..\..\code\cgame\cg_teamtasks_utils.c" />

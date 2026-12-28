@@ -599,6 +599,17 @@ void CG_DrawFloatingEffects(void) {
         mx = fx->velX * life + fx->accX * arc;
         my = fx->velY * life + fx->accY * arc;
 
+        if (fx->type == FE_FLOAT_SPRITE && fx->markerGroupSize) {
+            // Move the entire group down together when it reaches the top edge.
+            float height = cgs.glconfig.vidHeight / cgs.screenYScale;
+            float width = cgs.glconfig.vidWidth / cgs.screenYScale;
+            float gap = 1.0f;
+            float bottom;
+            size = MIN(size, MIN(cg_teammatePOIsMaxWidth.value, height / fx->markerGroupSize - gap));
+            bottom = fx->markerGroupSize * (size + gap) - gap;
+            my = MAX(0.0f, bottom - sy * height / 480.0f) - fx->stacks * (size + gap);
+            mx = Com_Clamp(size * 0.5f, width - size * 0.5f, sx * width / 640.0f) - sx * width / 640.0f;
+        }
         if (fx->ospRise) {
             VectorNormalize(delta);
             VectorMA(cg.refdef.vieworg, 8.0f, delta, riseOrigin);

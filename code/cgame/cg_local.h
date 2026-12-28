@@ -285,6 +285,7 @@ typedef struct {
     int       active;
     float     holdMs;
     int       stacks;
+    int       markerGroupSize;
     int       popTime;
     qboolean  ospRise;
     int       target;
@@ -1991,6 +1992,7 @@ extern vmCvar_t cg_poiMaxWidth;
 extern vmCvar_t cg_poiMinWidth;
 extern vmCvar_t cg_powerupPOIs;
 extern vmCvar_t cg_teammatePOIs;
+extern vmCvar_t cg_drawHudMarkers, cg_hudMarkerMinSize, cg_hudMarkerMaxSize;
 extern vmCvar_t cg_teammatePOIsMaxWidth;
 extern vmCvar_t cg_teammatePOIsMinWidth;
 extern vmCvar_t cg_drawDeadFriendTime;
@@ -2459,6 +2461,15 @@ qboolean CG_ProjectFloatingEffect(const vec3_t point, float* x, float* y);
 void CG_HealthGradientColor(int clientNum, int health, vec3_t out);
 void CG_UpdateFloatingEffects(void);
 void CG_DrawFloatingEffects(void);
+qboolean CG_ReadTeamVitals(int clientNum, int* health, int* armor);
+void CG_AddHudMarkers(void);
+#ifdef CGAME_Q3A
+void CG_LoadTeamLocations(void);
+int CG_TeamProxyOwner(const entityState_t* state);
+void CG_AddGlobalPos(const qboolean present[MAX_CLIENTS]);
+#endif
+void CG_AddTeamMarker(int client, const vec3_t origin, qhandle_t shader, const vec4_t color,
+                      int index, int count, qboolean approximate);
 
 void CG_ThawPlayer(const vec3_t origin);
 void CG_IceTrail(localEntity_t* le);

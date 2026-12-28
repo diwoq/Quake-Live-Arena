@@ -1944,13 +1944,11 @@ static void CG_PlayerFloatSprite(centity_t* cent, qhandle_t shader, qboolean sam
 
 #ifdef CGAME_Q3A
 int CG_Q3AFrozenBodyOwner(const entityState_t* state) {
-    enum { OSP_TEAM_PROXY_MARKER = 667 };
-
     // OSP sends the ice body as a separate player entity with a suit bit.
     if (cgs.q3aFreeze && state->eType == ET_PLAYER && state->number >= MAX_CLIENTS &&
         state->weapon == WP_NONE && (state->powerups & (1 << PW_BATTLESUIT)) &&
         state->otherEntityNum >= 0 && state->otherEntityNum < MAX_CLIENTS &&
-        state->otherEntityNum2 != OSP_TEAM_PROXY_MARKER) {
+        CG_TeamProxyOwner(state) < 0) {
         return state->otherEntityNum;
     }
     return -1;
@@ -2768,6 +2766,11 @@ void CG_Player(centity_t* cent) {
     qboolean enemy;
     const playerOutline_t* outline;
 
+#ifdef CGAME_Q3A
+    if (CG_TeamProxyOwner(&cent->currentState) >= 0) {
+        return;
+    }
+#endif
     clientNum = cent->currentState.clientNum;
     if (clientNum < 0 || clientNum >= MAX_CLIENTS) {
         CG_Error("Bad clientNum on player entity");

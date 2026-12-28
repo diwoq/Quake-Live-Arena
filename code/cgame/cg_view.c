@@ -1333,6 +1333,7 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
 
     if (!cg.hyperspace) {
         CG_AddPacketEntities();
+        CG_AddHudMarkers();
 #ifdef CGAME_Q3A
         CG_Q3ASaveShotPoses();
         CG_Q3AAddPredictedMissiles();
