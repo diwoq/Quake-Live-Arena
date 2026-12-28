@@ -760,6 +760,14 @@ static void Cmd_CompleteHelp(char* args, int argNum) {
     }
 }
 
+void Cmd_RegisterLocalHelp(void) {
+    if (Cmd_Exists("help")) return;
+    Cmd_AddCommand("help", Cmd_Help_f);
+    Cmd_SetCommandCompletionFunc("help", Cmd_CompleteHelp);
+    Cmd_SetHelp("help", "displays the help of a cvar or command\n"
+                        "Usage: " S_COLOR_CMD "help " S_COLOR_VAL "<cvar|command>");
+}
+
 void Cmd_Init(void) {
     Cmd_AddCommand("cmdlist", Cmd_List_f);
     Cmd_AddCommand("listcmds", Cmd_List_f);
@@ -771,8 +779,7 @@ void Cmd_Init(void) {
     Cmd_AddCommand("wait", Cmd_Wait_f);
     Cmd_AddCommand("waitms", Cmd_WaitMS_f);
 
-    Cmd_AddCommand("help", Cmd_Help_f);
-    Cmd_SetCommandCompletionFunc("help", Cmd_CompleteHelp);
+    Cmd_RegisterLocalHelp();
     Cmd_AddCommand("man", Cmd_Help_f);
     Cmd_SetCommandCompletionFunc("man", Cmd_CompleteHelp);
     Cmd_AddCommand("searchhelp", Cmd_SearchHelp_f);
@@ -791,8 +798,6 @@ void Cmd_Init(void) {
     Cmd_SetHelp("echo", "prints the arguments to the console");
     Cmd_SetHelp("wait", "delays the following commands by N frames\n"
                         "Usage: " S_COLOR_CMD "wait " S_COLOR_VAL "[frames]" S_COLOR_HELP ", 1 frame when omitted");
-    Cmd_SetHelp("help", "displays the help of a cvar or command\n"
-                        "Usage: " S_COLOR_CMD "help " S_COLOR_VAL "<cvar|command>");
     Cmd_SetHelp("man", "displays the help of a cvar or command\n"
                        "Usage: " S_COLOR_CMD "man " S_COLOR_VAL "<cvar|command>");
     Cmd_SetHelp("searchhelp", "lists the cvars and commands whose name or help contain a text\n"

@@ -347,6 +347,7 @@ void CL_ShutdownCGame(void) {
     VM_Call(cgvm, CG_SHUTDOWN);
     VM_Free(cgvm);
     cgvm = NULL;
+    Cmd_RegisterLocalHelp();
 }
 
 #define CL_MAX_AVATARS 256
@@ -900,6 +901,9 @@ void CL_InitCGame(void) {
     if (!cgvm) {
         Com_Error(ERR_DROP, "VM_Create on cgame failed");
     }
+    // Q3A mods handle help on the server. Keep man for local help.
+    if (CL_UsesQ3A())
+        Cmd_RemoveCommand("help");
     clc.state = CA_LOADING;
 
     VM_Call(cgvm, CG_REGISTER_CVARS);
