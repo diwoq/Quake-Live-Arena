@@ -1938,6 +1938,10 @@ static void Com_MigrateConfig(void) {
     if (version->integer < 8) {
         if (!(Cvar_Flags("rate") & CVAR_STARTUP) && !strcmp(Cvar_VariableString("rate"), "25000"))
             Cvar_Set("rate", "50000");
+#ifdef _WIN32
+        if (!(Cvar_Flags("r_smp") & CVAR_STARTUP) && !strcmp(Cvar_VariableString("r_smp"), "0"))
+            Cvar_Set("r_smp", "1");
+#endif
     }
 
     if (version->integer != COM_CONFIG_VERSION)

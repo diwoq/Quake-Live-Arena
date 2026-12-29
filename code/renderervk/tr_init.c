@@ -1303,7 +1303,11 @@ static void R_Register( void )
 	ri.Cvar_Get( "r_measureOverdraw", "0", CVAR_CHEAT );
 	ri.Cvar_Get( "r_noFastRestart", "0", CVAR_ARCHIVE );
 	r_showSmp = ri.Cvar_Get( "r_showSmp", "0", CVAR_CHEAT );
+#ifdef _WIN32
+	r_smp = ri.Cvar_Get( "r_smp", "1", CVAR_ARCHIVE | CVAR_LATCH );
+#else
 	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE | CVAR_LATCH );
+#endif
 	ri.Cvar_SetDescription( r_smp, "Render on a separate thread while the game prepares the next frame. The game times the start of each frame to minimize added latency. Requires vid_restart." );
 	ri.Cvar_Get( "r_verbose", "0", CVAR_CHEAT );
 
