@@ -5279,7 +5279,8 @@ void _UI_SetActiveMenu(uiMenuCommand_t menu) {
                 Menus_CloseAll();
                 Menus_ActivateByName("endofgame");
                 return;
-            case UIMENU_INGAME:
+            case UIMENU_INGAME: {
+                menuDef_t* ingame;
                 uiInfo.effectsColor = UI_EffectsColorFromCvar((int)trap_Cvar_VariableValue("color1"));
                 uiInfo.currentCrosshair = (int)trap_Cvar_VariableValue("cg_drawCrosshair");
                 trap_Cvar_Set("ui_mousePitch", (trap_Cvar_VariableValue("m_pitch") >= 0) ? "0" : "1");
@@ -5288,9 +5289,29 @@ void _UI_SetActiveMenu(uiMenuCommand_t menu) {
                 trap_Key_SetCatcher(KEYCATCH_UI);
                 UI_BuildPlayerList();
                 Menus_CloseAll();
-                Menus_ActivateByName("ingame");
+                ingame = Menus_ActivateByName("ingame");
+                if (ingame && trap_Cvar_VariableValue(Q3A_ASSETS_CVAR)) {
+                    itemDef_t* header = Menu_FindItemByName(ingame, "logo_background");
+                    itemDef_t* logo = Menu_FindItemByName(ingame, "logo");
+                    // Leave custom ingame.menu backgrounds and RGBA values under menu control.
+                    if (header && header->window.background &&
+                        header->window.background == trap_R_RegisterShaderNoMip("ui/assets/main_menu/header.tga") &&
+                        VectorCompare(header->window.backColor, colorWhite) && header->window.backColor[3] == 1.0f) {
+                        static const vec4_t headerColor = { Q3A_HEADER_RGBA };
+                        header->window.background = trap_R_RegisterShaderNoMip(Q3A_HEADER_PATH);
+                        Vector4Copy(headerColor, header->window.backColor);
+                    }
+                    if (logo && logo->window.background &&
+                        logo->window.background == trap_R_RegisterShaderNoMip("ui/assets/main_menu/ql_logo.tga")) {
+                        qhandle_t shader = trap_R_RegisterShaderNoMip(Q3A_LOGO_PATH);
+                        if (shader) {
+                            logo->window.background = shader;
+                        }
+                    }
+                }
                 Menus_ActivateByName("ingame_about");
                 return;
+            }
         }
     }
 }

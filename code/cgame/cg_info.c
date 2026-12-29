@@ -20,11 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "cg_local.h"
-#ifdef CGAME_Q3A
 #include "../ui/ui_shared.h"
-#else
-#include "../../ui/menudef.h"
-#endif
 
 #define MAX_LOADING_PLAYER_ICONS 16
 #define MAX_LOADING_ITEM_ICONS 26
@@ -104,7 +100,11 @@ void CG_DrawInformation(void) {
 
     static vec4_t colorBarFilled   = { 0.375f, 0.125f, 0.125f, 1.0f  };
     static vec4_t colorBarEmpty    = { 0.0f,   0.0f,   0.0f,   0.75f };
+#ifdef CGAME_Q3A
+    static vec4_t colorBarBg       = { Q3A_HEADER_RGBA };
+#else
     static vec4_t colorBarBg       = { 0.375f, 0.125f, 0.125f, 0.75f };
+#endif
 
     s1 = ((1920.0f - (1080.0f / (float)cgs.glconfig.vidHeight) * (float)cgs.glconfig.vidWidth)
           / 1920.0f) * 0.5f;
@@ -144,7 +144,17 @@ void CG_DrawInformation(void) {
         float ratio = (width / height) / shotAspect;
         float u = ratio < 1 ? (1 - ratio) * 0.5f : 0;
         float v = ratio > 1 ? (1 - 1 / ratio) * 0.5f : 0;
+        const float headerFraction = 64.0f / 480.0f;
+        const vec4_t shotTint = { 1, 1, 1, 0.25f };
         trap_R_DrawStretchPic(0, 0, width, height, u, v, 1 - u, 1 - v, levelshot);
+        trap_R_SetColor(colorBarBg);
+        trap_R_DrawStretchPic(0, 0, width, height * headerFraction, 0, 0, 1, 1,
+                              cgs.media.logoBackgroundShader ? cgs.media.logoBackgroundShader : cgs.media.whiteShader);
+        // The multi-pass header is opaque. Blend back the matching strip before drawing the logo.
+        trap_R_SetColor(shotTint);
+        trap_R_DrawStretchPic(0, 0, width, height * headerFraction, u, v, 1 - u,
+                              v + (1 - 2 * v) * headerFraction, levelshot);
+        trap_R_SetColor(NULL);
     }
 #else
     trap_R_DrawStretchPic(0, 0, (float)cgs.glconfig.vidWidth, (float)cgs.glconfig.vidHeight,
@@ -153,18 +163,16 @@ void CG_DrawInformation(void) {
 
     CG_SetWidescreen(WIDESCREEN_LEFT);
 
+#ifndef CGAME_Q3A
     CG_FillRect(-400, 0, 1440, 64, colorBarBg);
 
     if (cgs.media.logoBackgroundShader) {
         CG_DrawPic(0, 0, 256, 64, cgs.media.logoBackgroundShader);
     }
+#endif
 
     if (cgs.media.qlLogoShader) {
-#ifdef CGAME_Q3A
-        CG_DrawPic(8, 2, 60 * Q3A_LOGO_ASPECT, 60, cgs.media.qlLogoShader);
-#else
         CG_DrawPic(0, 0, 256, 64, cgs.media.qlLogoShader);
-#endif
     }
 
     CG_FillRect(-400, 400, 1440, 80, colorBarEmpty);
