@@ -34,6 +34,27 @@ QLA stores settings in `baseq3/qlaconfig.cfg` and `baseq3/repconfig.cfg` under t
 
 QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
 
+### Bright items and weapons
+
+[Custom palette and default colors by category](Guides.md)
+
+In **Settings → Video**, select Bright Items or set `cg_drawBrightItems` to `0` (off), `1` (solid) or `2` (animated). This affects 3D pickups and flags, including carried flags. Weapons keep the `cg_drawBrightWeapons` bitmask (use `8` for weapons on the map). Set `cg_brightWeaponsShader` to `1` or `2` independently.
+
+Enable `cg_drawBrightGrenades 1` to apply the Bright Weapons mask, shader and outline to grenades. Grenades retain their RGB and take opacity from `weapon_grenadelauncher`. With no owner information, enable all player bits (1 + 2 + 4). Spectators use bit 16.
+
+The shared [default palette](../content/pak01/brightitems/default.cfg) ships in `pak01.pk3`. Create `baseq3/brightitems/my.cfg`, set `cg_brightItemsConfig my` and run `vid_restart` to load it. You can copy an entire OSP2-BE `beinfo.cfg` or append individual lines.
+
+```cfg
+item_health_mega             0x0080FFFF
+team_CTF_neutralflag         0xFFFFFFFF
+brightcolor_weapon_railgun   #00FFFF80;
+brightcolor_item_armor_body  1 0 0 0.75;
+```
+
+The last valid entry for each item wins. Unlisted items keep their built-in colors. The last hex byte or fourth component (0 to 1) sets opacity. Colors without alpha are opaque. QLA ignores the global OSP2-BE opacity settings. `cg_brightWeaponsBrightness` scales weapon RGB from 0 to 1 (default 1) without changing opacity.
+
+Set `cg_brightItemsOutline` and `cg_brightWeaponsOutline` from `0` (off) to `3` (thick). Append `Color` to either name to set its `0xRRGGBBAA` color or `Edge` to toggle a dark rim (`0` or `1`).
+
 ## Downloading Quake III Arena maps
 
 Enter `download cpm1a` or `dlmap cpm1a` in the console. QLA downloads the map from [ws.q3df.org](https://ws.q3df.org/), verifies the archive and saves it as `q3a/map_cpm1a.pk3` in your profile. Enter `download -` to cancel.

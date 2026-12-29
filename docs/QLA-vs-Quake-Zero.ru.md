@@ -1,8 +1,10 @@
 # Чем QLA отличается от Quake Zero
 
+[English](QLA-vs-Quake-Zero.md) / **Русский**
+
 Даже если вы играете только на серверах Quake Live, в QLA доступны отдельный лаунчер, собственный конфиг, локальный фильтр чата и дополнительные настройки HUD и зума.
 
-Сравнение с [Quake Zero 4.1.0-beta-1](https://github.com/foressssst/ioquakezero/commit/0734ef4) охватывает движок и игровой клиент Quake Live. Включены изменения из [Unreleased](../CHANGELOG.md#unreleased). Возможности только для Quake III Arena описаны в [документации](Documentation.ru.md).
+Сравнение с [Quake Zero 4.1.0-beta-1](https://github.com/foressssst/ioquakezero/commit/0734ef4) охватывает движок и игровой клиент Quake Live. Возможности только для Quake III Arena описаны в [документации](Documentation.ru.md).
 
 ## Установка и настройки
 

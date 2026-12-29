@@ -510,7 +510,8 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_plasmaStyle", "plasma bolts\n"
                        HV("1") "No trail\n"
                        HV("2") "Particle trails\n"
-                       HV("3") "Square"},
+                       HV("3") "Square\n"
+                       HV("4") "Pre-alpha (pink bolt and explosion)"},
     {"cg_lightningStyle", "lightning gun beam\n"
                           HV("1") "Quake Live\n"
                           HV("2") "QuakeWorld\n"
@@ -1653,13 +1654,20 @@ static const cvarHelp_t cvarHelp[] = {
                      HV("0") "original Quake Live behavior (stretched image)\n"
                      HV("1") "horizontal FOV based on the actual screen aspect ratio"},
     {"cg_cgazHeight", "height of the CGaz bar in virtual 480p coordinates"},
-    {"cg_drawBrightWeapons", "draws weapons as flat, bright shapes; add the values\n"
+    {"cg_drawBrightGrenades", "1 applies " HC("cg_drawBrightWeapons") " to grenades, keeping their RGB and using the weapon shader, outline and grenade launcher opacity. Unknown owners require bits 1+2+4 or spectator bit 16 while spectating."},
+    {"cg_drawBrightWeapons", "draws bright weapons; add the values\n"
                              HV("1") "Your own\n"
                              HV("2") "Teammates'\n"
                              HV("4") "Enemies'\n"
                              HV("8") "The ones lying on the map\n"
                              HV("16") "Everyone's while you spectate with the free camera"},
-    {"cg_brightWeaponsBrightness", "brightness of the weapons drawn by " HC("cg_drawBrightWeapons") ", from 0.0 to 1.0"},
+    {"cg_drawBrightItems", "bright 3D pickups and flags: 0 off, 1 solid, 2 animated"},
+    {"cg_brightItemsConfig", "item and weapon palette in brightitems/<name>.cfg; use vid_restart to reload"},
+    {"cg_brightItemsOutline", "outline for bright items: 0 off, 1 thin, 2 medium, 3 thick"},
+    {"cg_brightItemsOutlineColor", "colour of " HC("cg_brightItemsOutline") ", as 0xRRGGBBAA"},
+    {"cg_brightItemsOutlineEdge", "1 adds a dark rim outside " HC("cg_brightItemsOutline")},
+    {"cg_brightWeaponsBrightness", "scales bright weapon RGB from 0.0 to 1.0 without changing opacity"},
+    {"cg_brightWeaponsShader", "bright weapon shader: 1 solid, 2 animated"},
     {"cg_brightWeaponsOutline", "outline around other players' and the map's weapons drawn by " HC("cg_drawBrightWeapons") ":\n"
                                 "0 off, 1 thin, 2 medium, 3 thick (about 1.4, 2.2 and 3.2 screen pixels up close);\n"
                                 "never through walls, and never more than 2 units past the weapon, so it thins out far away"},

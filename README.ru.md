@@ -40,7 +40,7 @@
 ---
 
 <p align="center">
-  <a href="docs/QLA-vs-Quake-Zero.ru.md">Отличия от Quake Zero</a><br>
+  <a href="docs/QLA-vs-Quake-Zero.ru.md">Отличия от Quake Zero</a> · <a href="docs/Guides.ru.md">Гайды по настройке</a><br>
   <a href="docs/Documentation.ru.md">Документация</a> · <a href="https://github.com/diwoq/Quake-Live-Arena/releases">Все релизы</a> · <a href="https://github.com/diwoq/Quake-Live-Arena/issues">Сообщить об ошибке</a> · <a href="CREDITS.md">Авторы</a><br>
   <a href="docs/Development.ru.md">Разработка</a> · <a href="docs/Development.ru.md#совместимость">Совместимость</a> · <a href="docs/Development.ru.md#планы">Планы</a> · <a href="COPYING.txt">GPL-2.0</a>
 </p>

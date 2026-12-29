@@ -40,6 +40,7 @@ Quake Live and Quake III Arena are required to play.
 ---
 
 <p align="center">
+  <a href="docs/QLA-vs-Quake-Zero.md">QLA vs. Quake Zero</a> · <a href="docs/Guides.md">Configuration guides</a><br>
   <a href="docs/Documentation.md">Documentation</a> · <a href="https://github.com/diwoq/Quake-Live-Arena/releases">All releases</a> · <a href="https://github.com/diwoq/Quake-Live-Arena/issues">Report a bug</a> · <a href="CREDITS.md">Credits</a><br>
   <a href="docs/Development.md">Development</a> · <a href="docs/Development.md#compatibility">Compatibility</a> · <a href="docs/Development.md#roadmap">Roadmap</a> · <a href="COPYING.txt">GPL-2.0</a>
 </p>
