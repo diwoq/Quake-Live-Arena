@@ -400,6 +400,12 @@ qboolean CG_Q3AAllowFire(int weapon, int sequence) {
     const fireCmd_t* cmd = &pred.commands[sequence & (MAX_PS_EVENTS - 1)];
     int when = cg.time, interval;
 
+    // The stationary OSP spectator can retain fire events from the previous POV.
+    if (cgs.q3aFreeze && cg.snap && cg.snap->ps.clientNum == cg.clientNum &&
+        !(cg.snap->ps.pm_flags & PMF_FOLLOW) &&
+        cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR) {
+        return qfalse;
+    }
     if (!LocalPlayer()) return qtrue;
     if (sequence >= 0 && cmd->valid && cmd->sequence == sequence && cmd->client == cg.clientNum) {
         when = cmd->time;

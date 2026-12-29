@@ -608,6 +608,11 @@ static void CG_RunPredictedMove(int cmdNum, int index, const playerState_t* base
         return;
     }
 
+    // OSP Freeze can send PM_NORMAL with a loaded weapon while entering
+    // spectator mode. Attack selects a target. Only mask the prediction copy.
+    if (cgs.q3aFreeze && ps->persistant[PERS_TEAM] == TEAM_SPECTATOR) {
+        cg_pmove.cmd.buttons &= ~BUTTON_ATTACK;
+    }
     Pmove(&cg_pmove);
     CG_Q3ARecordFire(before, ps);
     CG_TouchTriggerPrediction();
