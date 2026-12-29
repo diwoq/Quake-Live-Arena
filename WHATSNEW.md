@@ -2,10 +2,17 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
-## Unreleased
+## 0.0.2
 
+- Choose solid or animated pickups, flags and weapons under **Settings → Video** and adjust item and weapon outlines separately
+- Customize colors and opacity or reuse OSP2-BE colors with the [palette guide](docs/Guides.md)
+- Set `cg_drawBrightGrenades 1` to apply Bright Weapons settings to grenades while keeping their colors
+- Try **Pre-Alpha** for pink plasma bolts and explosions or choose **Square** under **Settings → Weapons → Plasma Style**
+- Predicted Q3A plasma bolts now match the selected style
+- Q3A now recognizes Team Arena runes and shows the neutral flag on the scoreboard
 - Q3A loading screens and the Esc menu now show the Quake Arena logo on a dark honeycomb background
 - The Q3A scoreboard now has a static OSP2-BE banner
+- Fixed incorrect HUD textures with Quake Live bloom enabled in Vulkan
 
 ## 0.0.1-alpha-24
 

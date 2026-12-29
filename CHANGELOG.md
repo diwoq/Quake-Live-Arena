@@ -2,10 +2,17 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
-## Unreleased
+## 0.0.2 (2026-12-29)
 
+- Under **Settings → Video**, set `cg_drawBrightItems 1` for solid colors on 3D pickups and flags or `2` for animated highlights. Use `cg_brightWeaponsShader 1` or `2` to choose the weapon style independently. Simple item icons stay unchanged.
+- Adjust item outlines with `cg_brightItemsOutline`, `cg_brightItemsOutlineColor` and `cg_brightItemsOutlineEdge`. Weapon outlines now respect the alpha channel in `cg_brightWeaponsOutlineColor`.
+- Ammo matches its weapon by default. To customize colors and opacity, save a palette as `baseq3/brightitems/my.cfg`, set `cg_brightItemsConfig my` and run `vid_restart`. The weapon preview also uses the palette. The [English](docs/Guides.md) and [Russian](docs/Guides.ru.md) guides list all 59 entries and show how to reuse OSP2-BE `beinfo.cfg` colors.
+- Set `cg_drawBrightGrenades 1` to apply the Bright Weapons player selection, shader and outline to grenades. Grenades keep their existing colors and use the grenade launcher's opacity. If the server omits the owner, select all three player groups (`cg_drawBrightWeapons 7`) to highlight grenades while playing.
+- **Settings → Weapons → Plasma Style** now includes **Square** (`cg_plasmaStyle 3`) and **Pre-Alpha** (`4`). Pre-Alpha adds pink plasma bolts and explosions. Predicted Q3A bolts now follow the selected style.
+- Q3A now recognizes Team Arena item slots 37–46, including the neutral flag, while keeping OSP green armor in slot 36. Fixed rune lookup and the missing neutral flag icon on the Q3A scoreboard.
 - Q3A loading screens and the Esc menu now show the Quake Arena logo by [prismatic_fox](CREDITS.md) on a black honeycomb header. The loading header is 75% opaque. The Esc menu keeps custom backgrounds, colors and logos from `ui/ingame.menu`.
 - The Q3A scoreboard now shows a static OSP2-BE banner without the extra Quake Arena logo.
+- Fixed a Vulkan issue where the first HUD element could reuse a scene texture after the Quake Live bloom pass.
 
 ## 0.0.1-alpha-24 (2026-12-29)
 
