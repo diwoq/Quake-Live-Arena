@@ -331,20 +331,17 @@ char* Sys_MicrosoftStorePath(void) {
 }
 
 unsigned long sys_timeBase = 0;
-int curtime;
 int Sys_Milliseconds(void) {
-    struct timeval tp;
+    struct timespec now;
 
-    gettimeofday(&tp, NULL);
+    clock_gettime(CLOCK_MONOTONIC, &now);
 
     if (!sys_timeBase) {
-        sys_timeBase = tp.tv_sec;
-        return tp.tv_usec / 1000;
+        sys_timeBase = now.tv_sec;
+        return now.tv_nsec / 1000000;
     }
 
-    curtime = (tp.tv_sec - sys_timeBase) * 1000 + tp.tv_usec / 1000;
-
-    return curtime;
+    return (now.tv_sec - sys_timeBase) * 1000 + now.tv_nsec / 1000000;
 }
 
 qboolean Sys_SleepMicroseconds(int64_t usec) {
