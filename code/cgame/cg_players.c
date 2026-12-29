@@ -1348,6 +1348,16 @@ static void CG_PlayerAnimation(centity_t* cent, int* legsOld, int* legs, float* 
     if (!cg_allowTaunt.integer && (torsoAnim & ~ANIM_TOGGLEBIT) == TORSO_GESTURE) {
         torsoAnim = (torsoAnim & ANIM_TOGGLEBIT) | ((cent->currentState.weapon == WP_GAUNTLET) ? TORSO_STAND2 : TORSO_STAND);
     }
+#ifdef CGAME_Q3A
+    // The predicted entity is shared by the followed player and the local player.
+    // Equal animation numbers can refer to different models' frame ranges.
+    if (cent == &cg.predictedPlayerEntity &&
+        (unsigned)(torsoAnim & ~ANIM_TOGGLEBIT) < MAX_TOTALANIMATIONS &&
+        cent->pe.torso.animationNumber == torsoAnim &&
+        cent->pe.torso.animation != &ci->animations[torsoAnim & ~ANIM_TOGGLEBIT]) {
+        CG_ClearLerpFrame(ci, &cent->pe.torso, torsoAnim);
+    }
+#endif
     CG_RunLerpFrame(ci, &cent->pe.torso, torsoAnim, speedScale);
 
     *torsoOld = cent->pe.torso.oldFrame;
