@@ -350,6 +350,11 @@ qboolean Sys_SleepMicroseconds(int64_t usec) {
     if (usec <= 0) {
         return qfalse;
     }
+#ifdef __APPLE__
+    if (Sys_SleepInRunLoop(usec)) {
+        return qtrue;
+    }
+#endif
     ts.tv_sec = (time_t)(usec / 1000000);
     ts.tv_nsec = (long)(usec % 1000000) * 1000L;
     return nanosleep(&ts, NULL) == 0 ? qtrue : qfalse;
