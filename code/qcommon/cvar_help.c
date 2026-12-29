@@ -1049,6 +1049,7 @@ static const cvarHelp_t cvarHelp[] = {
                       HV("GL_LINEAR_MIPMAP_NEAREST") "Bilinear\n"
                       HV("GL_LINEAR_MIPMAP_LINEAR") "Trilinear"},
     {"r_textureSharpness", "Sharpen distant textures. 0 matches Quake Live. Higher values can cause more shimmering as you move."},
+    {"r_hdIcons", "Generate higher-resolution weapon, item, and medal icons from your Quake Live files. Requires vid_restart."},
     {"r_ext_texture_filter_anisotropic", "anisotropic texture filtering"},
     {"r_ext_max_anisotropy", "level of anisotropic filtering"},
     {"r_ext_compressed_textures", "compresses textures in video memory"},

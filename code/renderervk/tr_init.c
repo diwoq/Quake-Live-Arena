@@ -149,6 +149,7 @@ cvar_t	*r_finish;
 cvar_t	*r_clear;
 cvar_t	*r_textureMode;
 cvar_t	*r_textureSharpness;
+cvar_t	*r_hdIcons;
 cvar_t	*r_offsetFactor;
 cvar_t	*r_offsetUnits;
 cvar_t	*r_gamma;
@@ -1435,6 +1436,9 @@ static void R_Register( void )
 	RI_Cvar_CheckRange( r_textureSharpness, "0", "2", CV_FLOAT );
 	ri.Cvar_SetDescription( r_textureSharpness, "Sharpen distant textures. 0 matches Quake Live. Higher values can cause more shimmering as you move." );
 	RI_Cvar_SetGroup( r_textureSharpness, CVG_RENDERER );
+	r_hdIcons = ri.Cvar_Get( "r_hdIcons", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH );
+	RI_Cvar_CheckRange( r_hdIcons, "0", "1", CV_INTEGER );
+	ri.Cvar_SetDescription( r_hdIcons, "Generate higher-resolution weapon, item, and medal icons from your Quake Live files. Requires vid_restart." );
 	r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE | CVAR_USERSAVE );
 	ri.Cvar_SetDescription( r_textureMode, "Texture interpolation mode:\n GL_NEAREST: Nearest neighbor interpolation and will therefore appear similar to Quake II except with the added colored lighting\n GL_LINEAR: Linear interpolation and will appear to blend in objects that are closer than the resolution that the textures are set as\n GL_NEAREST_MIPMAP_NEAREST: Nearest neighbor interpolation with mipmapping for bilinear hardware, mipmapping will blend objects that are farther away than the resolution that they are set as\n GL_LINEAR_MIPMAP_NEAREST: Linear interpolation with mipmapping for bilinear hardware\n GL_NEAREST_MIPMAP_LINEAR: Nearest neighbor interpolation with mipmapping for trilinear hardware\n GL_LINEAR_MIPMAP_LINEAR: Linear interpolation with mipmapping for trilinear hardware" );
 	RI_Cvar_SetGroup( r_textureMode, CVG_RENDERER );

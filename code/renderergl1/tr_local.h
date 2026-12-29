@@ -1225,6 +1225,7 @@ extern	cvar_t	*r_nomip;
 extern	cvar_t	*r_finish;
 extern	cvar_t	*r_textureMode;
 extern	cvar_t	*r_textureSharpness;
+extern	cvar_t	*r_hdIcons;
 extern	cvar_t	*r_offsetFactor;
 extern	cvar_t	*r_offsetUnits;
 

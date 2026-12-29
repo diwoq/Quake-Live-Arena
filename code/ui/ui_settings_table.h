@@ -444,6 +444,7 @@ static const stCvar_t stCvars[] = {
 #ifndef __APPLE__
     {ST_TAB_VIDEO, "Distant Texture Sharpness", "r_texturesharpness", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Sharpen distant textures. Set to 0 for the Quake Live look. Higher values can cause more shimmering as you move.", 1},
 #endif
+    {ST_TAB_VIDEO, "HD Icons", "r_hdicons", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Generate higher-resolution weapon, item, and medal icons from your Quake Live files to keep them sharp at larger sizes.", 1},
     {ST_TAB_VIDEO, "Background FPS", "com_maxfpsunfocused", ST_RANGE, 0.0f, 250.0f, 5.0f, NULL, 0, "FPS limit while the game window is in the background. 0 for no limit.", 1},
     {ST_TAB_VIDEO, "Minimized FPS", "com_maxfpsminimized", ST_RANGE, 0.0f, 60.0f, 5.0f, NULL, 0, "FPS limit while the game is minimized. 0 for no limit.", 1},
     {ST_TAB_VIDEO, "Bright Weapons", "cg_drawbrightweapons", ST_SELECT, 0.0f, 31.0f, 0.0f, stOpts_cg_drawbrightweapons, 9, "Draw weapons as flat, bright shapes that are easy to spot. Choose whose weapons; \"Map\" means the ones lying on the map. The outline for them is on the Team tab.", 1},
