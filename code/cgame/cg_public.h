@@ -192,7 +192,8 @@ typedef enum {
     CG_CVAR_GENERATION,
     CG_CM_MODELREACH,
     CG_GET_FOLLOW_TARGET,
-    CG_SET_FOLLOW_TARGET
+    CG_SET_FOLLOW_TARGET,
+    CG_BENCHMARK_VIEW
 } cgameImport_t;
 
 typedef enum {

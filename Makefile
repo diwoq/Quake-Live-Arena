@@ -1334,6 +1334,7 @@ Q3OBJ = \
   $(B)/client/cl_intro.o \
   $(B)/client/cl_streamer.o \
   $(B)/client/cl_replay.o \
+  $(B)/client/cl_benchmark.o \
   \
   $(B)/client/cm_load.o \
   $(B)/client/cm_patch.o \
@@ -2177,6 +2178,7 @@ Q3UIOBJ_ = \
   $(B)/$(BASEGAME)/ui/ui_home.o \
   $(B)/$(BASEGAME)/ui/ui_replays.o \
   $(B)/$(BASEGAME)/ui/ui_training.o \
+  $(B)/$(BASEGAME)/ui/ui_benchmark.o \
   $(B)/$(BASEGAME)/ui/ui_stats.o \
   $(B)/$(BASEGAME)/ui/ui_matches.o \
   $(B)/$(BASEGAME)/ui/ui_legal.o \

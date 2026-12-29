@@ -672,6 +672,9 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
         case CG_STEAM_AVATAR:
             return CL_SteamAvatarShader(((uint64_t)(unsigned int)args[2] << 32) | (unsigned int)args[1]);
 
+        case CG_BENCHMARK_VIEW:
+            return CL_BenchmarkCamera(VMA(1), VMA(2));
+
         case CG_CLUB_FLAG:
             return CL_ClubFlag(((uint64_t)(unsigned int)args[2] << 32) | (unsigned int)args[1]);
 

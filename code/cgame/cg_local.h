@@ -586,6 +586,9 @@ typedef struct {
 
     float frameInterpolation;
     float timeFraction;
+    qboolean benchmarkView;
+    vec3_t benchmarkOrigin;
+    vec3_t benchmarkAngles;
     qboolean viewExtrapolate;
 
     qboolean thisFrameTeleport;
@@ -2428,6 +2431,7 @@ void trap_GetGlconfig(glconfig_t* glconfig);
 void trap_GetGameState(gameState_t* gamestate);
 void trap_GetFollowTarget(followTarget_t* target);
 void trap_SetFollowTarget(const followTarget_t* target);
+qboolean trap_BenchmarkView(vec3_t origin, vec3_t angles);
 
 void trap_GetCurrentSnapshotNumber(int* snapshotNumber, int* serverTime);
 

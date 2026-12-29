@@ -1330,6 +1330,13 @@ void CL_KeyDownEvent(int key, unsigned time) {
         }
     }
 
+    if (key == K_ESCAPE && CL_BenchmarkActive()) {
+        CL_BenchmarkStop();
+        CL_Disconnect_f();
+        S_StopAllSounds();
+        return;
+    }
+
     if (key == K_ESCAPE) {
         if (Key_GetCatcher() & KEYCATCH_MESSAGE) {
             Message_Key(key);
@@ -1349,6 +1356,7 @@ void CL_KeyDownEvent(int key, unsigned time) {
             if (clc.state == CA_ACTIVE && !clc.demoplaying) {
                 VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME);
             } else if (clc.state != CA_DISCONNECTED) {
+                CL_BenchmarkStop();
                 CL_Disconnect_f();
                 S_StopAllSounds();
                 VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_MAIN);
@@ -1360,7 +1368,7 @@ void CL_KeyDownEvent(int key, unsigned time) {
         return;
     }
 
-    if (clc.demoplaying && !(Key_GetCatcher() & ~KEYCATCH_CGAME)) {
+    if (clc.demoplaying && !CL_BenchmarkActive() && !(Key_GetCatcher() & ~KEYCATCH_CGAME)) {
         const char *cmd = CL_DemoKeyCommand(key);
 
         if (cmd) {

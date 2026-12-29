@@ -66,6 +66,7 @@ cvar_t* com_maxfps;
 cvar_t* com_priority;
 cvar_t* com_timedemo;
 qboolean com_uncappedFrames;
+qboolean com_benchmarking;
 qboolean com_serviceFrame = qtrue;
 static qboolean com_subMsec;
 int com_demoWindowParent;
@@ -2436,9 +2437,6 @@ int Com_TimeVal(int minMsec) {
 #define COM_FT_MAX 8192
 #define COM_FT_SHOW 12
 
-enum { COM_FT_WAIT, COM_FT_LATENCY, COM_FT_INPUT, COM_FT_EVENTS, COM_FT_SERVER, COM_FT_GAME, COM_FT_RENDER,
-       COM_FT_STEAM, COM_FT_SERVICES, COM_FT_CONFIG, COM_FT_OTHER, COM_FT_PARTS };
-
 static const char* const com_ftPartNames[COM_FT_PARTS] = {"wait",  "latency", "input",    "events", "server", "game",
                                                           "render", "steam",  "services", "config", "other"};
 
@@ -2454,7 +2452,7 @@ static int com_ftCount;
 static void Com_FrameTimePart(int part) {
     int64_t now;
 
-    if (!com_ftWanted) {
+    if (!com_ftWanted && !com_benchmarking) {
         return;
     }
     now = Sys_Microseconds();
@@ -2466,14 +2464,14 @@ static void Com_FrameTimePart(int part) {
 }
 
 void Com_FrameTimeRender(int64_t us) {
-    if (!com_ftWanted || !com_ftMark) {
+    if ((!com_ftWanted && !com_benchmarking) || !com_ftMark) {
         return;
     }
     com_ftCurrent[COM_FT_RENDER] += (int)us;
     com_ftDeduct += us;
 }
 
-static void Com_FrameTimeParts(char* out, int size, const int* parts) {
+void Com_FrameTimeParts(char* out, int size, const int* parts) {
     int i;
 
     out[0] = '\0';
@@ -2663,7 +2661,7 @@ static void Com_LowsSample(void) {
 static void Com_FrameTimeSample(void) {
     int64_t now;
 
-    if (!com_ftWanted) {
+    if (!com_ftWanted && !com_benchmarking) {
         return;
     }
     now = Sys_Microseconds();
@@ -2672,13 +2670,18 @@ static void Com_FrameTimeSample(void) {
     }
     com_ftDeduct = 0;
     com_ftMark = now;
-    if (com_ftLast) {
+    if (com_ftLast && com_ftWanted) {
         Com_Memcpy(com_ftParts[com_ftCount], com_ftCurrent, sizeof(com_ftCurrent));
         com_ftSamples[com_ftCount++] = now - com_ftLast;
     }
+#ifndef DEDICATED
+    if (com_ftLast && com_benchmarking) {
+        CL_BenchmarkSample((int)MIN(now - com_ftLast, 60000000), com_ftCurrent);
+    }
+#endif
     Com_Memset(com_ftCurrent, 0, sizeof(com_ftCurrent));
     com_ftLast = now;
-    if (com_ftCount >= com_ftWanted) {
+    if (com_ftWanted && com_ftCount >= com_ftWanted) {
         Com_FrameTimesReport();
         com_ftWanted = 0;
         com_ftCount = 0;
@@ -2855,7 +2858,10 @@ void Com_Frame(void) {
 
     capUs = 0;
     com_subMsec = qfalse;
-    if (!com_timedemo->integer && !com_uncappedFrames) {
+    if (com_benchmarking) {
+        minMsec = 0;
+        com_subMsec = qtrue;
+    } else if (!com_timedemo->integer && !com_uncappedFrames) {
         if (com_dedicated->integer)
             minMsec = SV_FrameMsec();
         else {

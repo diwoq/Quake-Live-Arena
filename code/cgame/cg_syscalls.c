@@ -389,6 +389,10 @@ void trap_SetFollowTarget(const followTarget_t* target) {
     syscall(CG_SET_FOLLOW_TARGET, target);
 }
 
+qboolean trap_BenchmarkView(vec3_t origin, vec3_t angles) {
+    return (qboolean)syscall(CG_BENCHMARK_VIEW, origin, angles);
+}
+
 void trap_GetCurrentSnapshotNumber(int* snapshotNumber, int* serverTime) {
     syscall(CG_GETCURRENTSNAPSHOTNUMBER, snapshotNumber, serverTime);
 }

@@ -708,7 +708,7 @@ static void CG_ResolveModelForClient(clientInfo_t* ci, int clientNum) {
     viewerClient = cg.clientNum;
     viewerTeam = cgs.clientinfo[cg.clientNum].team;
 
-    if (!g_training.integer) {
+    if (!g_training.integer && !cl_benchmark.integer) {
         if (cg.predictedPlayerState.pm_flags & PMF_FOLLOW) {
             viewerClient = cg.predictedPlayerState.clientNum;
             viewerTeam = cgs.clientinfo[viewerClient].team;
@@ -757,7 +757,7 @@ static void CG_ResolveModelForClient(clientInfo_t* ci, int clientNum) {
     }
 
     skinForced = qfalse;
-    if (cg_fullbright.integer &&
+    if (cg_fullbright.integer && !cl_benchmark.integer &&
         (cgs.gametype < GT_TEAM || ci->team != viewerTeam ||
          (cgs.gametype == GT_DUEL && viewerClient != clientNum))) {
         forcedSkin = "fb";

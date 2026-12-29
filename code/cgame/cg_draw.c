@@ -4159,7 +4159,7 @@ static int CG_DemoCursorTime(void) {
 
 void CG_DemoCursorFrame(void) {
 	qboolean	want = cg.demoPlayback && cg_drawDemoHUD.integer && !cg_videoRecording.integer && cg_draw2D.integer &&
-		!cg_freecam.integer ? qtrue : qfalse;
+		!cg_freecam.integer && !cl_benchmark.integer ? qtrue : qfalse;
 	int			catcher = trap_Key_GetCatcher();
 
 	if (CG_HudEdit_Active()) {
@@ -4448,7 +4448,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		}
 	}
 
-	if (cg.showJoinMenu && cg.demoPlayback && cg_videoRecording.integer) {
+	if (cg.showJoinMenu && cg.demoPlayback && (cg_videoRecording.integer || cl_benchmark.integer)) {
 		CG_CloseMenus();
 	}
 	if (cg.showJoinMenu && !cg.scoreBoardShowing) {
@@ -4545,7 +4545,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		CG_SetWidescreen(WIDESCREEN_STRETCH);
 	}
 
-	if (cg.demoPlayback && cg_drawDemoHUD.integer && !cg_videoRecording.integer) {
+	if (cg.demoPlayback && cg_drawDemoHUD.integer && !cg_videoRecording.integer && !cl_benchmark.integer) {
 		CG_DrawDemoHUD();
 	}
 
@@ -4560,6 +4560,18 @@ static void CG_DrawFullScreenColor(void) {
 	if (cg_vignette.integer) {
 		CG_DrawPic(0, 0, 640, 480, cgs.media.vignetteShader);
 	}
+}
+
+static void CG_DrawBenchmarkLabel(void) {
+	const char *text = cl_benchmarkLabel.string;
+
+	if (!text[0]) {
+		return;
+	}
+	CG_SetWidescreen(WIDESCREEN_LEFT);
+	CG_FillRect(8, 8, CG_Text_Width(text, 0.2f, 0) + 12, 15, colorBlack);
+	CG_Text_Paint(14, 19, 0.2f, colorWhite, text, 0, 0, 0);
+	CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
 
 void CG_DrawActive(stereoFrame_t stereoView) {
@@ -4586,7 +4598,10 @@ void CG_DrawActive(stereoFrame_t stereoView) {
 	}
 	trap_R_ApplyBloom();
 
-	CG_Draw2D(stereoView);
+	if (!cg.benchmarkView) {
+		CG_Draw2D(stereoView);
+	}
+	CG_DrawBenchmarkLabel();
 
 	if (!cg.renderingThirdPerson) {
 		CG_DrawFullScreenColor();

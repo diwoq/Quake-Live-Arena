@@ -136,6 +136,8 @@ qboolean cl_oldGameSet;
 refexport_t re;
 #ifdef USE_RENDERER_DLOPEN
 static void* rendererLib = NULL;
+static char cl_rendererForced[MAX_QPATH];
+static char cl_rendererLoaded[MAX_QPATH];
 #endif
 
 ping_t cl_pinglist[MAX_PINGREQUESTS];
@@ -424,6 +426,7 @@ void CL_DemoCompleted(void) {
         }
     }
 
+    CL_BenchmarkSceneOver();
     CL_Disconnect(qtrue);
     CL_NextDemo();
 }
@@ -1261,7 +1264,7 @@ static qboolean CL_DemoRewind(int pos) {
 static void CL_DemoSeek(int pos) {
 	int n;
 
-	if (!clc.demoplaying || !demoStretches) {
+	if (!clc.demoplaying || !demoStretches || CL_BenchmarkActive()) {
 		Com_Printf("no demo is playing\n");
 		return;
 	}
@@ -1413,13 +1416,41 @@ static void CL_SeekDemo_f(void) {
 	CL_DemoSeek((int)(seconds * 1000));
 }
 
+static void CL_StartDemo(const char* path, const char* name) {
+    qboolean seekRestart = demoSeekRestart;
+
+    Q_strncpyz(clc.demoName, name, sizeof(clc.demoName));
+    if (!demoSeekRestart) {
+        demoSeekTarget = -1;
+        Cvar_Set("cg_drawDemoHUD", "1");
+    }
+    demoSeekRestart = qfalse;
+    demoStretch = 0;
+    demoLastSnap = -1;
+    CL_DemoForgetBackups();
+    if (!seekRestart || Q_stricmp(demoPath, path)) {
+        Q_strncpyz(demoPath, path, sizeof(demoPath));
+        CL_DemoScan(path);
+    }
+
+    Con_Close();
+
+    clc.state = CA_CONNECTED;
+    clc.demoplaying = qtrue;
+    Q_strncpyz(clc.servername, name, sizeof(clc.servername));
+
+    while (clc.state >= CA_CONNECTED && clc.state < CA_PRIMED && !cl_workshopActive) {
+        CL_ReadDemoMessage();
+    }
+    clc.firstDemoFrameSkipped = qfalse;
+}
+
 void CL_PlayDemo_f(void) {
     char name[MAX_OSPATH];
     char arg[MAX_OSPATH];
     char* ext_test;
     int protocol, i;
     char retry[MAX_OSPATH];
-    qboolean seekRestart;
 
     if (Cmd_Argc() != 2) {
         Com_Printf("demo <demoname>\n");
@@ -1469,32 +1500,16 @@ void CL_PlayDemo_f(void) {
         Com_Error(ERR_DROP, "couldn't open %s", name);
         return;
     }
-    Q_strncpyz(clc.demoName, arg, sizeof(clc.demoName));
+    CL_StartDemo(name, arg);
+}
 
-    seekRestart = demoSeekRestart;
-    if (!demoSeekRestart) {
-        demoSeekTarget = -1;
-        Cvar_Set("cg_drawDemoHUD", "1");
+void CL_PlayScene(const char* path) {
+    Cvar_Set("sv_killserver", "2");
+    CL_Disconnect(qtrue);
+    FS_FOpenFileRead(path, &clc.demofile, qtrue);
+    if (clc.demofile) {
+        CL_StartDemo(path, "benchmark");
     }
-    demoSeekRestart = qfalse;
-    demoStretch = 0;
-    demoLastSnap = -1;
-    CL_DemoForgetBackups();
-    if (!seekRestart || Q_stricmp(demoPath, name)) {
-        Q_strncpyz(demoPath, name, sizeof(demoPath));
-        CL_DemoScan(name);
-    }
-
-    Con_Close();
-
-    clc.state = CA_CONNECTED;
-    clc.demoplaying = qtrue;
-    Q_strncpyz(clc.servername, arg, sizeof(clc.servername));
-
-    while (clc.state >= CA_CONNECTED && clc.state < CA_PRIMED && !cl_workshopActive) {
-        CL_ReadDemoMessage();
-    }
-    clc.firstDemoFrameSkipped = qfalse;
 }
 
 void CL_StartDemoLoop(void) {
@@ -3673,6 +3688,8 @@ void CL_Frame(int msec) {
         SCR_DebugGraph(cls.realFrametime * 0.25);
     }
 
+    CL_BenchmarkFrame();
+
     CL_CrosshairFrame();
     CL_CheckUserinfo();
 
@@ -3829,12 +3846,21 @@ static int CL_RefInflate(void* dest, uint32_t* destLen, const void* src, uint32_
     return result == LIBDEFLATE_SUCCESS ? 0 : -1;
 }
 
+const char* CL_RendererName(void) {
+    return cl_rendererLoaded;
+}
+
+void CL_ForceRenderer(const char* name) {
+    Q_strncpyz(cl_rendererForced, name, sizeof(cl_rendererForced));
+}
+
 void CL_InitRef(void) {
     refimport_t ri;
     refexport_t* ret;
 #ifdef USE_RENDERER_DLOPEN
     GetRefAPI_t GetRefAPI;
     char dllName[MAX_OSPATH];
+    const char* wanted;
 #endif
 
     Com_Printf("----- Initializing Renderer ----\n");
@@ -3861,7 +3887,8 @@ void CL_InitRef(void) {
 
     rendererLib = NULL;
 
-    if (Q_stristr(Sys_BinaryName(), "-vulkan") || getenv("QUAKEZERO_VULKAN")) {
+    if (cl_rendererForced[0] ? !Q_stricmp(cl_rendererForced, "vulkan")
+                             : (Q_stristr(Sys_BinaryName(), "-vulkan") || getenv("QUAKEZERO_VULKAN"))) {
         Com_sprintf(dllName, sizeof(dllName), "vulkan" ARCH_STRING DLL_EXT);
         rendererLib = Sys_LoadDll(dllName, qfalse);
         if (!rendererLib)
@@ -3870,8 +3897,9 @@ void CL_InitRef(void) {
         Cvar_ForceReset("cl_renderer");
     }
 
+    wanted = cl_rendererForced[0] && Q_stricmp(cl_rendererForced, "vulkan") ? cl_rendererForced : cl_renderer->string;
     if (!rendererLib) {
-        Com_sprintf(dllName, sizeof(dllName), "%s" ARCH_STRING DLL_EXT, cl_renderer->string);
+        Com_sprintf(dllName, sizeof(dllName), "%s" ARCH_STRING DLL_EXT, wanted);
         rendererLib = Sys_LoadDll(dllName, qfalse);
     }
 
@@ -3980,8 +4008,10 @@ void CL_InitRef(void) {
             rendererLib = Sys_LoadDll(fallback, qfalse);
             GetRefAPI = rendererLib ? Sys_LoadFunction(rendererLib, "GetRefAPI") : NULL;
             ret = GetRefAPI ? GetRefAPI(REF_API_VERSION, &ri) : NULL;
+            Q_strncpyz(dllName, fallback, sizeof(dllName));
         }
     }
+    Q_strncpyz(cl_rendererLoaded, dllName, MIN(sizeof(cl_rendererLoaded), strlen(dllName) - strlen(ARCH_STRING DLL_EXT) + 1));
 #endif
 
     Com_Printf("-------------------------------\n");
@@ -4447,6 +4477,7 @@ void CL_Init(void) {
     CL_DemoWindowInit();
     CL_StreamerInit();
     CL_ReplayInit();
+    CL_BenchmarkInit();
     Cmd_AddCommand("demowindow", CL_DemoWindow_f);
     Cmd_SetCommandCompletionFunc("demowindow", CL_CompleteDemoName);
     Cmd_AddCommand("video", CL_Video_f);
@@ -4514,6 +4545,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     CL_DemoWindowShutdown();
     CL_StreamerShutdown();
     CL_ReplayShutdown();
+    CL_BenchmarkShutdown();
     static qboolean recursive = qfalse;
 
     if (!(com_cl_running && com_cl_running->integer))

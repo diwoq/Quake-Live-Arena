@@ -939,6 +939,11 @@ void UI_Training_Open(void);
 void UI_Training_Paint(void);
 qboolean UI_Training_HandleKey(int key);
 
+#define UI_BENCHMARK 610
+void UI_Benchmark_Open(void);
+void UI_Benchmark_Paint(void);
+qboolean UI_Benchmark_HandleKey(int key);
+
 int UI_SM_MapCount(int gametype);
 const char* UI_SM_MapName(int gametype, int index);
 qhandle_t UI_SM_MapShot(int gametype, int index);

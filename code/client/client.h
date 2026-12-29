@@ -594,6 +594,17 @@ void CL_StreamerShutdown(void);
 void CL_StreamerFrame(void);
 void CL_StreamerPublish(const char* type, const char* json);
 
+void CL_BenchmarkInit(void);
+void CL_BenchmarkShutdown(void);
+void CL_BenchmarkFrame(void);
+void CL_BenchmarkStop(void);
+void CL_BenchmarkSceneOver(void);
+void CL_PlayScene(const char* path);
+qboolean CL_BenchmarkCamera(vec3_t origin, vec3_t angles);
+const char* CL_RendererName(void);
+void CL_ForceRenderer(const char* name);
+qboolean CL_BenchmarkActive(void);
+
 void CL_ReplayInit(void);
 void CL_ReplayShutdown(void);
 void CL_ReplayGamestate(void);

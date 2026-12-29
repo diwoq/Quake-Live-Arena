@@ -859,6 +859,13 @@ qboolean Sys_VideoAudio(void* video, const short* pcm, int count);
 int Sys_VideoClose(void* video);
 char* Sys_BinaryPath(void);
 extern qboolean com_uncappedFrames;
+extern qboolean com_benchmarking;
+
+enum { COM_FT_WAIT, COM_FT_LATENCY, COM_FT_INPUT, COM_FT_EVENTS, COM_FT_SERVER, COM_FT_GAME, COM_FT_RENDER,
+       COM_FT_STEAM, COM_FT_SERVICES, COM_FT_CONFIG, COM_FT_OTHER, COM_FT_PARTS };
+
+void Com_FrameTimeParts(char* out, int size, const int* parts);
+void CL_BenchmarkSample(int us, const int* parts);
 extern qboolean com_serviceFrame;
 extern int com_demoWindowParent;
 void* Sys_SharedOpen(const char* name, int size, qboolean create);
