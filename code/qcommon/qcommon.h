@@ -869,6 +869,8 @@ qboolean Sys_PathIsDir(const char* path);
 qboolean Sys_LauncherHandoff(int argc, char** argv);
 void Sys_GameLock(void);
 qboolean Sys_OpenLauncher(void);
+qboolean Sys_GameHasFocus(void);
+void Sys_NotifyLauncherQuit(qboolean focused);
 void Sys_ReturnToLauncher(void);
 qboolean Sys_LauncherJoin(char* out, int size);
 

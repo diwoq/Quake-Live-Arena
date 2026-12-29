@@ -1592,6 +1592,22 @@ qboolean Sys_OpenLauncher(void) {
     return sys_launcherOpened;
 }
 
+void Sys_NotifyLauncherQuit(qboolean focused) {
+#ifdef __linux__
+    struct sockaddr_un addr = {0};
+    int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    if (fd >= 0) {
+        char event = focused ? 'Q' : 'B';
+        addr.sun_family = AF_UNIX;
+        Com_sprintf(addr.sun_path + 1, sizeof(addr.sun_path) - 1, "qla-launcher-%u", (unsigned)getuid());
+        sendto(fd, &event, 1, MSG_DONTWAIT, (struct sockaddr*)&addr, sizeof(addr));
+        close(fd);
+    }
+#else
+    (void)focused;
+#endif
+}
+
 void Sys_ReturnToLauncher(void) {
     const char* value = getenv("QLA_LAUNCHER");
 

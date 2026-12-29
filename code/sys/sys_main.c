@@ -194,6 +194,10 @@ static __attribute__((noreturn)) void Sys_Exit(int exitCode) {
     exit(exitCode);
 }
 
+qboolean Sys_GameHasFocus(void) {
+    return SDL_GetKeyboardFocus() != NULL ? qtrue : qfalse;
+}
+
 void Sys_Quit(void) {
     Sys_Exit(0);
 }

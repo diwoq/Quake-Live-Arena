@@ -1561,6 +1561,16 @@ qboolean Sys_OpenLauncher(void) {
     return sys_launcherOpened;
 }
 
+// The launcher may restore its window before the game releases its update lock.
+void Sys_NotifyLauncherQuit(qboolean focused) {
+    HANDLE event = OpenEventW(EVENT_MODIFY_STATE, FALSE,
+        focused ? L"Local\\QLA-launcher-quit-active" : L"Local\\QLA-launcher-quit-background");
+    if (event) {
+        SetEvent(event);
+        CloseHandle(event);
+    }
+}
+
 void Sys_ReturnToLauncher(void) {
     wchar_t value[16];
     DWORD n = GetEnvironmentVariableW(L"QLA_LAUNCHER", value, ARRAY_LEN(value));
