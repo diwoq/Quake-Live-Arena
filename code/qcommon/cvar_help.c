@@ -406,6 +406,7 @@ static const cvarHelp_t cvarHelp[] = {
                    HV("10") "QC-2 at one pitch: always damage_qc25\n"
                    "The OSP and QC styles need the damage of the hit, which the server sends with "
                    HC("cg_damagePlum") " on;\n" HC("cg_stackHitSounds") " adds up quick hits so the sound climbs."},
+    {"cg_predictHitBeep", "Play " HC("cg_hitBeep") " when the client predicts a Lightning Gun or Railgun hit, before the server confirms it."},
     {"cg_damageSound", "OSP Quake Champions damage_qc25, 50, 75 or 100 sounds when you take damage,\n"
                        "picked by how much damage you took"},
     {"cg_stackHitSounds", "add up the damage of hits that land within " HC("cg_stackHitSoundsTimeout") " milliseconds,\n"

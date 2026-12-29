@@ -654,6 +654,279 @@ static void CG_CheckAutoFire(void) {
     cg.lastAutoFireTime = shot;
 }
 
+#define REWIND_FRAMES 3
+#define SHOT_GAP 25
+#define JUDGED_SHOTS 16
+#define BODY_SNAPS 8
+#define BODY_GAP 60
+#define BODY_REACH 80
+#define CORPSE_SOLID ((24 << 16) | (24 << 8) | 15)
+
+typedef struct {
+    vec3_t origin;
+    int solid;
+    int eFlags;
+    int powerups;
+} body_t;
+
+typedef struct {
+    int time;
+    int commandTime;
+    body_t bodies[MAX_CLIENTS];
+} bodySnap_t;
+
+typedef struct {
+    vec3_t start;
+    vec3_t forward;
+    vec3_t end;
+    float wall;
+    int pierces;
+} aim_t;
+
+static bodySnap_t cg_bodySnaps[BODY_SNAPS];
+static int cg_numBodySnaps;
+static int cg_judgedShots[JUDGED_SHOTS];
+static int cg_numJudgedShots;
+
+static const bodySnap_t* CG_BodySnap(int back) {
+    return &cg_bodySnaps[(cg_numBodySnaps - 1 - back) & (BODY_SNAPS - 1)];
+}
+
+void CG_KeepBodies(const snapshot_t* snap) {
+    bodySnap_t* kept;
+    int i;
+
+    if (!cg_predictHitBeep.integer || cg.demoPlayback) {
+        return;
+    }
+    kept = &cg_bodySnaps[cg_numBodySnaps++ & (BODY_SNAPS - 1)];
+    memset(kept, 0, sizeof(*kept));
+    kept->time = snap->serverTime;
+    kept->commandTime = snap->ps.commandTime;
+    for (i = 0; i < snap->numEntities; i++) {
+        const entityState_t* ent = &snap->entities[i];
+
+        if (ent->number < MAX_CLIENTS && ent->eType == ET_PLAYER) {
+            body_t* body = &kept->bodies[ent->number];
+
+            VectorCopy(ent->pos.trBase, body->origin);
+            body->solid = (ent->eFlags & EF_DEAD) ? CORPSE_SOLID : ent->solid;
+            body->eFlags = ent->eFlags;
+            body->powerups = ent->powerups;
+        }
+    }
+}
+
+static qboolean CG_BodyAt(int number, int time, vec3_t origin, int* solid) {
+    const bodySnap_t* newer = CG_BodySnap(0);
+    const body_t* now = &newer->bodies[number];
+    int i;
+
+    *solid = now->solid;
+    if (!now->solid) {
+        return qfalse;
+    }
+    for (i = 1; i < BODY_SNAPS; i++) {
+        const bodySnap_t* older = CG_BodySnap(i);
+        const int gap = newer->time - older->time;
+
+        if (gap <= 0 || gap > BODY_GAP) {
+            return qfalse;
+        }
+        if (older->time <= time) {
+            const body_t* from = &older->bodies[number];
+            const body_t* to = &newer->bodies[number];
+            vec3_t moved;
+
+            if (!from->solid || !to->solid || ((from->eFlags ^ to->eFlags) & EF_TELEPORT_BIT)) {
+                return qfalse;
+            }
+            VectorSubtract(to->origin, from->origin, moved);
+            VectorMA(from->origin, (float)(time - older->time) / gap, moved, origin);
+            if (!(now->eFlags & EF_DEAD)) {
+                *solid = to->solid;
+            }
+            return qtrue;
+        }
+        newer = older;
+    }
+    return qfalse;
+}
+
+static qboolean CG_IsLiveEnemy(int number) {
+    const body_t* body = &CG_BodySnap(0)->bodies[number];
+
+    if ((body->eFlags & EF_DEAD) || (body->powerups & ((1 << PW_FREEZE) | (1 << PW_INVULNERABILITY)))) {
+        return qfalse;
+    }
+    if (cgs.gametype >= GT_TEAM) {
+        return (qboolean)(cgs.clientinfo[number].team != cg.predictedPlayerState.persistant[PERS_TEAM]);
+    }
+    return (qboolean)(cgs.gametype != GT_FFA || !(cgs.customSettings & 0x40000) ||
+                      (body->powerups & (1 << PW_QUAD)) || cg.predictedPlayerState.powerups[PW_QUAD]);
+}
+
+static qboolean CG_AimMeets(const aim_t* aim, const vec3_t origin, int solid, float* fraction) {
+    vec3_t mins, maxs, aside;
+    trace_t trace;
+    float ahead;
+
+    VectorSubtract(origin, aim->start, aside);
+    ahead = DotProduct(aside, aim->forward);
+    VectorMA(aside, -ahead, aim->forward, aside);
+    if (ahead < -BODY_REACH || VectorLengthSquared(aside) > BODY_REACH * BODY_REACH) {
+        return qfalse;
+    }
+
+    maxs[0] = maxs[1] = solid & 255;
+    mins[0] = mins[1] = -maxs[0];
+    mins[2] = -((solid >> 8) & 255);
+    maxs[2] = ((solid >> 16) & 255) - 32;
+    if (cgs.playerCylinders) {
+        trap_CM_TransformedCapsuleTrace(&trace, aim->start, aim->end, NULL, NULL,
+                                        trap_CM_TempCapsuleModel(mins, maxs), MASK_SHOT, origin, vec3_origin);
+    } else {
+        trap_CM_TransformedBoxTrace(&trace, aim->start, aim->end, NULL, NULL,
+                                    trap_CM_TempBoxModel(mins, maxs), MASK_SHOT, origin, vec3_origin);
+    }
+    if (!trace.allsolid && trace.fraction >= *fraction) {
+        return qfalse;
+    }
+    *fraction = trace.fraction;
+    return qtrue;
+}
+
+static void CG_AimShot(const playerState_t* ps, aim_t* aim) {
+    const snapshot_t* snap = cg.nextSnap ? cg.nextSnap : cg.snap;
+    trace_t trace;
+    int i;
+
+    AngleVectors(ps->viewangles, aim->forward, NULL, NULL);
+    VectorCopy(ps->origin, aim->start);
+    SnapVector(aim->start);
+    aim->start[2] += ps->viewheight;
+    VectorMA(aim->start, (ps->pm_flags & PMF_DUCKED) ? 3.0f : 5.0f, aim->forward, aim->start);
+    VectorMA(aim->start, ps->weapon == WP_LIGHTNING ? LIGHTNING_RANGE : 8192, aim->forward, aim->end);
+    aim->pierces = ps->weapon == WP_RAILGUN ? 4 : 1;
+
+    CG_Trace(&trace, aim->start, NULL, NULL, aim->end, ps->clientNum, CONTENTS_SOLID);
+    aim->wall = trace.fraction;
+    for (i = 0; i < snap->numEntities; i++) {
+        const entityState_t* ent = &snap->entities[i];
+
+        if (ent->number < MAX_CLIENTS) {
+            continue;
+        }
+        if (ent->eType == ET_PLAYER && aim->pierces == 1) {
+            CG_AimMeets(aim, ent->pos.trBase, CORPSE_SOLID, &aim->wall);
+        } else if (ent->eType == ET_TEAM && ent->solid && ent->solid != SOLID_BMODEL) {
+            CG_AimMeets(aim, ent->pos.trBase, ent->solid, &aim->wall);
+        }
+    }
+}
+
+static qboolean CG_ShotHits(const aim_t* aim, int time) {
+    qboolean passed[MAX_CLIENTS] = {qfalse};
+    int i, shots;
+
+    for (shots = 0; shots < aim->pierces; shots++) {
+        float nearest = aim->wall;
+        int first = -1;
+
+        for (i = 0; i < MAX_CLIENTS; i++) {
+            vec3_t origin;
+            int solid;
+
+            if (!passed[i] && i != cg.predictedPlayerState.clientNum && CG_BodyAt(i, time, origin, &solid) &&
+                CG_AimMeets(aim, origin, solid, &nearest)) {
+                first = i;
+            }
+        }
+        if (first < 0) {
+            return qfalse;
+        }
+        if (CG_IsLiveEnemy(first)) {
+            return qtrue;
+        }
+        passed[first] = qtrue;
+    }
+    return qfalse;
+}
+
+static void CG_ShotRuns(int shot, int frame, int* first, int* last) {
+    const int newest = CG_BodySnap(0)->time;
+    int soonest = newest - CG_BodySnap(0)->commandTime;
+    int latest = soonest;
+    int i;
+
+    for (i = 1; i < BODY_SNAPS && i < cg_numBodySnaps; i++) {
+        const int lead = CG_BodySnap(i)->time - CG_BodySnap(i)->commandTime;
+
+        soonest = MIN(soonest, lead);
+        latest = MAX(latest, lead);
+    }
+    *first = newest + MAX(0, shot + soonest - 2 - newest) / frame * frame;
+    *last = newest + MAX(0, shot + latest - 1 - newest) / frame * frame;
+}
+
+static qboolean CG_ShotJudged(int shot) {
+    int i;
+
+    for (i = 0; i < JUDGED_SHOTS; i++) {
+        if (abs(shot - cg_judgedShots[i]) < SHOT_GAP) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+
+static qboolean CG_ShotFired(const playerState_t* ps, int eventBase) {
+    int i;
+
+    for (i = eventBase; i < ps->eventSequence; i++) {
+        if (ps->events[i & (MAX_PS_EVENTS - 1)] == EV_FIRE_WEAPON) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+
+static void CG_PredictHits(int eventBase) {
+    const playerState_t* ps = cg_pmove.ps;
+    const bodySnap_t* newest = CG_BodySnap(0);
+    const int frame = cg_svFps.integer > 0 ? 1000 / cg_svFps.integer : 25;
+    const int shot = cg_pmove.cmd.serverTime;
+    int run, last;
+    aim_t aim;
+
+    if (!cg_predictHitBeep.integer || (cgs.customSettings & 0x2000000) || cg.intermissionStarted || cg.hyperspace ||
+        (ps->weapon != WP_LIGHTNING && ps->weapon != WP_RAILGUN) || !CG_ShotFired(ps, eventBase)) {
+        return;
+    }
+    if (newest->time != (cg.nextSnap ? cg.nextSnap : cg.snap)->serverTime || shot <= newest->commandTime ||
+        CG_ShotJudged(shot)) {
+        return;
+    }
+
+    CG_ShotRuns(shot, frame, &run, &last);
+    if (MAX(shot, last - REWIND_FRAMES * frame) > newest->time) {
+        return;
+    }
+    cg_judgedShots[cg_numJudgedShots++ & (JUDGED_SHOTS - 1)] = shot;
+
+    CG_AimShot(ps, &aim);
+    if (ps->weapon == WP_LIGHTNING && (cgs.customSettings & 0x8000000) &&
+        (CG_PointContents(aim.start, -1) & MASK_WATER)) {
+        return;
+    }
+    for (; run <= last; run += frame) {
+        if (!CG_ShotHits(&aim, MAX(shot, run - REWIND_FRAMES * frame))) {
+            return;
+        }
+    }
+    CG_PredictedHitBeep(shot, ps->weapon);
+}
+
 static void CG_CheckPredictionError(const playerState_t* base) {
     vec3_t delta;
     float len;
@@ -798,6 +1071,7 @@ void CG_PredictPlayerState(void) {
         cg.predictedPlayerState = cg.snap->ps;
         cg.physicsTime = cg.snap->serverTime;
     }
+    cg.ackedCommandTime = cg.predictedPlayerState.commandTime;
 
     CG_ServerPickups(&cg.predictedPlayerState, &oldPlayerState);
 
@@ -841,6 +1115,7 @@ void CG_PredictPlayerState(void) {
         Pmove(&cg_pmove);
         cg_moveCredit[(cmdNum + 1) & CMD_MASK] = moveCredit;
         CG_CheckRailShot(eventBase);
+        CG_PredictHits(eventBase);
 
         moved = qtrue;
 

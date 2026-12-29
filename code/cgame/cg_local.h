@@ -740,6 +740,7 @@ typedef struct {
     int warmupState;
     int lastAutoFireTime;
     int lastOwnFiringTime;
+    int ackedCommandTime;
 
     qboolean serverEventsValid;
     int serverEvents;
@@ -1770,6 +1771,7 @@ extern vmCvar_t cg_forceTeamSkin;
 extern vmCvar_t cg_forceBlueTeamModel;
 extern vmCvar_t cg_forceRedTeamModel;
 extern vmCvar_t cg_hitBeep;
+extern vmCvar_t cg_predictHitBeep;
 extern vmCvar_t cg_voiceChatIndicator;
 extern vmCvar_t cg_killBeep;
 extern vmCvar_t cg_lightningImpactCap;
@@ -2118,6 +2120,7 @@ void CG_ResolveHeadSkinName(clientInfo_t* ci, qboolean modelForced, qboolean ski
 void CG_UpdateAllModelScales(void);
 
 void CG_BuildSolidList(void);
+void CG_KeepBodies(const snapshot_t* snap);
 int CG_PointContents(const vec3_t point, int passEntityNum);
 void CG_Trace(trace_t* result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int skipNumber, int mask);
 void CG_CapsuleTrace(trace_t* result, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int skipNumber, int mask);
@@ -2577,3 +2580,5 @@ extern vmCvar_t cg_damageSound;
 extern vmCvar_t cg_stackHitSounds;
 extern vmCvar_t cg_stackHitSoundsTimeout;
 void CG_OSP_HitBeepDamage(int damage);
+void CG_PredictedHitBeep(int shotTime, int weapon);
+qboolean CG_TakeHeardPlum(int weapon);

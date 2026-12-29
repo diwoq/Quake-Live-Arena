@@ -492,6 +492,7 @@ static snapshot_t* CG_ReadNextSnapshot(void) {
                 }
             }
             CG_AddLagometerSnapshotInfo(dest);
+            CG_KeepBodies(dest);
             return dest;
         }
 

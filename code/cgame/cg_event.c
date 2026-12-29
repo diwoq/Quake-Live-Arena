@@ -1856,7 +1856,9 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             DEBUGNAME("EV_DAMAGEPLUM");
             if (cg.snap->ps.clientNum == es->clientNum) {
                 CG_DamagePlum(es->time, es->generic1, cent->lerpOrigin);
-                CG_OSP_HitBeepDamage(es->time);
+                if (!CG_TakeHeardPlum(es->generic1)) {
+                    CG_OSP_HitBeepDamage(es->time);
+                }
             }
             break;
         case EV_AWARD:
