@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 #include "../renderercommon/tr_image_blur.h"
+#include "../renderercommon/tr_image_edge.h"
 
 static byte	s_intensitytable[256];
 qboolean	textureNonPowerOfTwo;
@@ -1407,6 +1408,9 @@ image_t	*R_FindImageFile( const char *name, imgFlags_t flags )
 	if ( blur ) {
 		R_BlurImage( pic, &width, &height );
 		r_lastImageName[0] = '\0';
+	}
+	if ( !Q_stricmpn( name, "gfx/2d/crosshair11", 18 ) ) {
+		R_SpreadEdgeColor( pic, width, height );
 	}
 	R_PrefetchRecord();
 	r_imageCount++;
