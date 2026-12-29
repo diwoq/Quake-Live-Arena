@@ -614,6 +614,11 @@ void CG_CheckLocalSounds(playerState_t* ps, playerState_t* ops) {
     }
 
     bits = ps->persistant[PERS_PLAYEREVENTS] ^ ops->persistant[PERS_PLAYEREVENTS];
+#ifdef CGAME_Q3A
+    if (!cg_announcerRewardsVO.integer) {
+        bits &= ~(PLAYEREVENT_DENIEDREWARD | PLAYEREVENT_GAUNTLETREWARD | PLAYEREVENT_HOLYSHIT);
+    }
+#endif
     if (bits & PLAYEREVENT_DENIEDREWARD) {
         CG_AddBufferedSound(cgs.media.deniedSound);
     } else if (bits & PLAYEREVENT_GAUNTLETREWARD) {

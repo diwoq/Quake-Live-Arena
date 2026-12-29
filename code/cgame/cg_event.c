@@ -896,6 +896,46 @@ static qboolean CG_SoundRepeated(int* times, int clientNum) {
     return qfalse;
 }
 
+#ifdef CGAME_Q3A
+// OSP can send announcements as ordinary sound events instead of team events.
+static qboolean CG_Q3AMuteAnnouncement(int index) {
+    static const struct {
+        const char* file;
+        const vmCvar_t* enabled;
+    } sounds[] = {
+        {"redleads.wav", &cg_announcerLeadsVO},
+        {"blueleads.wav", &cg_announcerLeadsVO},
+        {"takenlead.wav", &cg_announcerLeadsVO},
+        {"lostlead.wav", &cg_announcerLeadsVO},
+        {"teamstied.wav", &cg_announcerTiesVO},
+        {"tiedlead.wav", &cg_announcerTiesVO},
+        {"impressive.wav", &cg_announcerRewardsVO},
+        {"excellent.wav", &cg_announcerRewardsVO},
+        {"humiliation.wav", &cg_announcerRewardsVO},
+        {"first_impressive.wav", &cg_announcerRewardsVO},
+        {"first_excellent.wav", &cg_announcerRewardsVO},
+        {"first_gauntlet.wav", &cg_announcerRewardsVO},
+        {"assist.wav", &cg_announcerRewardsVO},
+        {"defense.wav", &cg_announcerRewardsVO},
+        {"denied.wav", &cg_announcerRewardsVO},
+        {"voc_holyshit.wav", &cg_announcerRewardsVO},
+    };
+    const char* path = CG_ConfigString(CS_SOUNDS + index);
+    int i;
+
+    if (Q_stricmpn(path, "sound/feedback/", sizeof("sound/feedback/") - 1)) {
+        return qfalse;
+    }
+    path += sizeof("sound/feedback/") - 1;
+    for (i = 0; i < ARRAY_LEN(sounds); i++) {
+        if (!sounds[i].enabled->integer && !Q_stricmp(path, sounds[i].file)) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+#endif
+
 void CG_EntityEvent(centity_t* cent, vec3_t position) {
     entityState_t* es;
     int event;
@@ -1481,6 +1521,9 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
         case EV_GENERAL_SOUND:
             DEBUGNAME("EV_GENERAL_SOUND");
 #ifdef CGAME_Q3A
+            if (CG_Q3AMuteAnnouncement(es->eventParm)) {
+                break;
+            }
             if (cgs.q3aFreeze && cg_freezeSoundFix.integer == 1 && cgs.media.unfreezeSound &&
                 !Q_stricmp(CG_ConfigString(CS_SOUNDS + es->eventParm), "sound/player/tankjr/jump1.wav")) {
                 trap_S_StartSound(NULL, es->number, CHAN_VOICE, cgs.media.unfreezeSound);
@@ -1497,6 +1540,11 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
 
         case EV_GLOBAL_SOUND:
             DEBUGNAME("EV_GLOBAL_SOUND");
+#ifdef CGAME_Q3A
+            if (CG_Q3AMuteAnnouncement(es->eventParm)) {
+                break;
+            }
+#endif
             if (cgs.gameSounds[es->eventParm]) {
                 trap_S_StartSound(NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.gameSounds[es->eventParm]);
             } else {
