@@ -815,6 +815,13 @@ qboolean CL_GetPendingCmd(usercmd_t* ucmd) {
     return qtrue;
 }
 
+static qboolean CL_FixedCommands(void) {
+    if (com_maxfps->integer <= 0 || com_maxfps->integer > 250) {
+        return (qboolean)!(cl_cmdPerFrame->integer && CL_IsQzServer());
+    }
+    return (qboolean)(com_maxfps->integer < 30);
+}
+
 void CL_CreateNewCommands(void) {
     usercmd_t cmd;
     int cmdNum;
@@ -852,8 +859,7 @@ void CL_CreateNewCommands(void) {
     cl_cmdCredit = credit;
     if (clc.state == CA_ACTIVE && cl.cmdNumber > 0) {
         int last = cl.cmds[cl.cmdNumber & CMD_MASK].serverTime;
-        int maxfps = com_maxfps->integer;
-        qboolean fixed = (maxfps <= 0 || maxfps > 250) ? (qboolean)!(cl_cmdPerFrame->integer && CL_IsQzServer()) : (qboolean)(maxfps < 30);
+        qboolean fixed = CL_FixedCommands();
         qboolean fire = (qboolean)(((cmd.buttons | cl_pendingButtons) & BUTTON_ATTACK) &&
                                    !(cl.cmds[cl.cmdNumber & CMD_MASK].buttons & BUTTON_ATTACK) && credit >= -CL_CMD_MSEC);
 
@@ -902,6 +908,10 @@ void CL_CreateNewCommands(void) {
     }
 }
 
+static qboolean CL_SameDirection(signed char a, signed char b) {
+    return (qboolean)((a > 0) == (b > 0) && (a < 0) == (b < 0));
+}
+
 static qboolean CL_CommandChangedSinceSent(int oldPacketNum) {
     const usercmd_t* sent;
     int sentNum;
@@ -919,12 +929,17 @@ static qboolean CL_CommandChangedSinceSent(int oldPacketNum) {
         if (cmd->buttons != sent->buttons || cmd->weapon != sent->weapon || cmd->weaponPrimary != sent->weaponPrimary) {
             return qtrue;
         }
+        if (!CL_SameDirection(cmd->forwardmove, sent->forwardmove) || !CL_SameDirection(cmd->rightmove, sent->rightmove) ||
+            !CL_SameDirection(cmd->upmove, sent->upmove)) {
+            return qtrue;
+        }
     }
     return qfalse;
 }
 
 qboolean CL_ReadyToSendPacket(void) {
     int oldPacketNum;
+    int period;
     int delta;
 
     if (clc.demoplaying || clc.state == CA_CINEMATIC) {
@@ -960,12 +975,15 @@ qboolean CL_ReadyToSendPacket(void) {
     if (CL_CommandChangedSinceSent(oldPacketNum)) {
         return qtrue;
     }
-    delta = (int)((com_frameStartUs - cl.outPackets[oldPacketNum].p_realtimeUs + 500) / 1000);
-    if (delta < 1000 / cl_maxpackets->integer) {
-        return qfalse;
+    period = 1000 / cl_maxpackets->integer;
+    if (clc.state == CA_ACTIVE && CL_FixedCommands()) {
+        if ((cl.cmdNumber - cl.outPackets[oldPacketNum].p_cmdNumber) * CL_CMD_MSEC >= period) {
+            return qtrue;
+        }
+        period += CL_CMD_MSEC;
     }
-
-    return qtrue;
+    delta = (int)((com_frameStartUs - cl.outPackets[oldPacketNum].p_realtimeUs + 500) / 1000);
+    return (qboolean)(delta >= period);
 }
 
 void CL_WritePacket(void) {
