@@ -2,6 +2,11 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## Unreleased
+
+- Q3A loading screens and the Esc menu now show the Quake Arena logo by [prismatic_fox](CREDITS.md) on a black honeycomb header. The loading header is 75% opaque. The Esc menu keeps custom backgrounds, colors and logos from `ui/ingame.menu`.
+- The Q3A scoreboard now shows a static OSP2-BE banner without the extra Quake Arena logo.
+
 ## 0.0.1-alpha-24 (2026-12-29)
 
 - HUD edge markers show off-screen teammates even when teammate POIs and sprites are disabled. Use `cg_drawHudMarkers 0` to hide them or adjust their size with `cg_hudMarkerMinSize` and `cg_hudMarkerMaxSize`. On supported Q3A maps, markers can use team location reports when exact positions are unavailable.

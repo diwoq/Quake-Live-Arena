@@ -2,6 +2,11 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## Unreleased
+
+- Q3A loading screens and the Esc menu now show the Quake Arena logo on a dark honeycomb background
+- The Q3A scoreboard now has a static OSP2-BE banner
+
 ## 0.0.1-alpha-24
 
 - Find off-screen teammates with HUD edge markers even with teammate POIs off (`cg_drawHudMarkers`)
