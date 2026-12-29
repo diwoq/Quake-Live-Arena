@@ -598,7 +598,7 @@ cvar_t* Cvar_Set2(const char* var_name, const char* value, qboolean force) {
             var->latchedString = CopyString(Cvar_RangeValue(var, value));
             var->modified = qtrue;
             var->modificationCount++;
-            cvar_generation++;
+            cvar_generation += var->watched;
             return var;
         }
     } else {
@@ -613,7 +613,7 @@ cvar_t* Cvar_Set2(const char* var_name, const char* value, qboolean force) {
 
     var->modified = qtrue;
     var->modificationCount++;
-    cvar_generation++;
+    cvar_generation += var->watched;
 
     Z_Free(var->string);
 
@@ -1316,6 +1316,7 @@ static void Cvar_RegisterVM(vmCvar_t* vmCvar, const char* varName, const char* d
     if (!vmCvar)
         return;
 
+    cv->watched = qtrue;
     vmCvar->handle = cv - cvar_indexes;
     vmCvar->modificationCount = -1;
     Cvar_Update(vmCvar);

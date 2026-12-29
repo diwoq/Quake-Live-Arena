@@ -156,7 +156,9 @@ static int CG_EngineFont(int fontIndex) {
 
 void CG_PaintHudMenus(void) {
 	cg_hudFontDepth++;
+	CG_HudCvarsKeep(qtrue);
 	Menu_PaintAll();
+	CG_HudCvarsKeep(qfalse);
 	cg_hudFontDepth--;
 }
 
@@ -840,8 +842,7 @@ static int CG_AddLatencyBoxes(infoBox_t* boxes, int n) {
 	char* cut;
 	int count;
 
-	trap_Cvar_VariableStringBuffer("r_latencyStats", report, sizeof(report));
-	if (!atoi(report)) {
+	if (!cg_latencyStats.integer) {
 		return n;
 	}
 	trap_Cvar_VariableStringBuffer("r_latencyReport", report, sizeof(report));
@@ -4358,18 +4359,24 @@ static void CG_DrawDemoHUD(void) {
 
 static void CG_DrawVersion(void) {
 	static vec4_t faint = {1.0f, 1.0f, 1.0f, 0.18f};
+	static char text[96];
+	static qboolean known;
 	char version[32];
 	char build[32];
-	char* s;
 
-	trap_Cvar_VariableStringBuffer("qz", version, sizeof(version));
-	if (!version[0]) {
+	if (!known) {
+		known = qtrue;
+		trap_Cvar_VariableStringBuffer("qz", version, sizeof(version));
+		trap_Cvar_VariableStringBuffer("qz_build", build, sizeof(build));
+		if (version[0]) {
+			Com_sprintf(text, sizeof(text), build[0] ? "quakezero %s (%s)" : "quakezero %s", PRODUCT_VERSION_SHOWN, build);
+		}
+	}
+	if (!text[0]) {
 		return;
 	}
-	trap_Cvar_VariableStringBuffer("qz_build", build, sizeof(build));
-	s = build[0] ? va("quakezero %s (%s)", PRODUCT_VERSION_SHOWN, build) : va("quakezero %s", PRODUCT_VERSION_SHOWN);
 	CG_SetWidescreen(WIDESCREEN_LEFT);
-	CG_DrawText(2.0f, 478.0f, 2, 0.16f, faint, s, 0, 0, 0);
+	CG_DrawText(2.0f, 478.0f, 2, 0.16f, faint, text, 0, 0, 0);
 	CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
 

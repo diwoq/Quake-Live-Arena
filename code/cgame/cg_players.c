@@ -2101,6 +2101,17 @@ static void Color_UnpackScale(refEntity_t* ent, int packed, int scale) {
     ent->shaderRGBA[3] = packed & 0xff;
 }
 
+static int CG_ColorScale(void) {
+    static int frame = -1;
+    static int scale;
+
+    if (frame != cg.clientFrame) {
+        frame = cg.clientFrame;
+        scale = trap_Cvar_VariableValue("r_colorCorrectActive") == 0 ? 2 : 1;
+    }
+    return scale;
+}
+
 static qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity_t* torso, refEntity_t* head) {
     int viewerTeam;
     int playerTeam;
@@ -2130,10 +2141,7 @@ static qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity
         useEnemy = qtrue;
     }
 
-    scale = 1;
-    if (trap_Cvar_VariableValue("r_colorCorrectActive") == 0) {
-        scale = 2;
-    }
+    scale = CG_ColorScale();
 
     if (cg_deadBodyDarken.integer && ((cent->currentState.eFlags & EF_DEAD) ||
                                       (cent->currentState.powerups & (1 << PW_FREEZE)))) {

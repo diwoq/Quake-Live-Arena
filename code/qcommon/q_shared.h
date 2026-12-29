@@ -745,6 +745,7 @@ struct cvar_s {
     qboolean integral;
     float min;
     float max;
+    qboolean watched;
     char* description;
     char* minString;
     char* maxString;

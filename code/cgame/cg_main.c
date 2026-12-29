@@ -278,6 +278,7 @@ vmCvar_t cg_screenDamage;
 vmCvar_t cg_kickScale;
 
 vmCvar_t cg_armorTiered;
+vmCvar_t cg_latencyStats;
 vmCvar_t cg_allowTaunt;
 vmCvar_t cg_announcer;
 vmCvar_t cg_autoHop;
@@ -762,6 +763,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_kickScale, "cg_kickScale", "0.25", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
 
     {&cg_armorTiered, "cg_armorTiered", "0", CVAR_ROM},
+    {&cg_latencyStats, "r_latencyStats", "0", CVAR_ARCHIVE},
     {&cg_allowTaunt, "cg_allowTaunt", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_announcer, "cg_announcer", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "4"},
     {&cg_autoHop, "cg_autoHop", "1", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_USERINFO | CVAR_ARCHIVE},
@@ -1156,6 +1158,38 @@ void CG_RegisterCvars(void) {
 
     trap_Cvar_Register(NULL, "model", DEFAULT_MODEL, CVAR_USERINFO | CVAR_ARCHIVE);
     trap_Cvar_Register(NULL, "headmodel", DEFAULT_MODEL, CVAR_USERINFO | CVAR_ARCHIVE);
+}
+
+#define HUD_CVARS 32
+
+static struct {
+    const char* name;
+    int paint;
+    char value[MAX_STRING_CHARS];
+} hudCvars[HUD_CVARS];
+
+static int hudPaint, hudPaints;
+
+void CG_HudCvarsKeep(qboolean keep) {
+    hudPaint = keep ? ++hudPaints : 0;
+}
+
+static void CG_HudCvarString(const char* name, char* buffer, int size) {
+    int i, len;
+
+    if (!hudPaint) {
+        trap_Cvar_VariableStringBuffer(name, buffer, size);
+        return;
+    }
+    i = ((size_t)name >> 2) % HUD_CVARS;
+    if (hudCvars[i].name != name || hudCvars[i].paint != hudPaint) {
+        hudCvars[i].name = name;
+        hudCvars[i].paint = hudPaint;
+        trap_Cvar_VariableStringBuffer(name, hudCvars[i].value, sizeof(hudCvars[i].value));
+    }
+    len = MIN((int)strlen(hudCvars[i].value), size - 1);
+    memcpy(buffer, hudCvars[i].value, len);
+    buffer[len] = '\0';
 }
 
 void CG_UpdateCvars(void) {
@@ -3533,7 +3567,7 @@ void CG_LoadHudMenu(void) {
     cgDC.runScript = &CG_RunMenuScript;
     cgDC.getTeamColor = &CG_GetTeamColor;
     cgDC.setCVar = trap_Cvar_Set;
-    cgDC.getCVarString = trap_Cvar_VariableStringBuffer;
+    cgDC.getCVarString = CG_HudCvarString;
     cgDC.getCVarValue = CG_Cvar_Get;
     cgDC.drawTextWithCursor = &CG_DrawTextWithCursor_DC;
     cgDC.setOverstrikeMode = &CG_DC_SetOverstrikeMode;

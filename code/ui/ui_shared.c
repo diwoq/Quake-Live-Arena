@@ -243,8 +243,17 @@ void String_Report(void) {
     Com_Printf("Memory Pool is %.1f%% full, %i bytes out of %i used.\n", f, allocPoint, MEM_POOL_SIZE);
 }
 
+typedef struct {
+    const char* list;
+    char value[64];
+    qboolean listed;
+} cvarListMemo_t;
+
+static cvarListMemo_t cvarListMemo[256];
+
 void String_Init(void) {
     int i;
+    memset(cvarListMemo, 0, sizeof(cvarListMemo));
     for (i = 0; i < HASH_TABLE_SIZE; i++) {
         strHandle[i] = NULL;
         strPrivate[i] = NULL;
@@ -1230,72 +1239,52 @@ void Item_RunScript(itemDef_t* item, const char* s) {
     }
 }
 
-qboolean Item_EnableShowViaCvar(itemDef_t* item, int flag) {
-    char script[1024], *p;
-    memset(script, 0, sizeof(script));
-    if (item && item->enableCvar && *item->enableCvar && item->cvarTest && *item->cvarTest) {
-        char buff[1024];
-        DC->getCVarString(item->cvarTest, buff, sizeof(buff));
+static qboolean Cvar_ListHas(const char* list, const char* value) {
+    char* p = (char*)list;
+    const char* token;
 
-        Q_strcat(script, 1024, item->enableCvar);
-        p = script;
-        while (1) {
-            const char* val;
-            if (!String_Parse(&p, &val)) {
-                return (item->cvarFlags & flag) ? qfalse : qtrue;
-            }
-
-            if (val[0] == ';' && val[1] == '\0') {
-                continue;
-            }
-
-            if (item->cvarFlags & flag) {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qtrue;
-                }
-            } else {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qfalse;
-                }
-            }
+    while (1) {
+        token = COM_ParseExt(&p, qfalse);
+        if (!token[0]) {
+            return qfalse;
         }
-        return (item->cvarFlags & flag) ? qfalse : qtrue;
+        if (token[0] == ';' && token[1] == '\0') {
+            continue;
+        }
+        if (Q_stricmp(value, token) == 0) {
+            return qtrue;
+        }
     }
-    return qtrue;
+}
+
+static qboolean Cvar_Listed(const char* list, const char* value) {
+    cvarListMemo_t* memo = &cvarListMemo[((size_t)list >> 2) % ARRAY_LEN(cvarListMemo)];
+
+    if (strlen(value) >= sizeof(memo->value)) {
+        return Cvar_ListHas(list, value);
+    }
+    if (memo->list != list || strcmp(memo->value, value)) {
+        memo->list = list;
+        strcpy(memo->value, value);
+        memo->listed = Cvar_ListHas(list, value);
+    }
+    return memo->listed;
 }
 
 static qboolean Item_EnableShowViaCvarN(itemDef_t* item, int flag, const char* cvarTestN, const char* enableCvarN) {
-    char script[1024], *p;
-    memset(script, 0, sizeof(script));
-    if (item && enableCvarN && *enableCvarN && cvarTestN && *cvarTestN) {
-        char buff[1024];
-        DC->getCVarString(cvarTestN, buff, sizeof(buff));
+    char buff[1024];
+    qboolean listed;
 
-        Q_strcat(script, 1024, enableCvarN);
-        p = script;
-        while (1) {
-            const char* val;
-            if (!String_Parse(&p, &val)) {
-                return (item->cvarFlags & flag) ? qfalse : qtrue;
-            }
-
-            if (val[0] == ';' && val[1] == '\0') {
-                continue;
-            }
-
-            if (item->cvarFlags & flag) {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qtrue;
-                }
-            } else {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qfalse;
-                }
-            }
-        }
-        return (item->cvarFlags & flag) ? qfalse : qtrue;
+    if (!enableCvarN || !*enableCvarN || !cvarTestN || !*cvarTestN) {
+        return qtrue;
     }
-    return qtrue;
+    DC->getCVarString(cvarTestN, buff, sizeof(buff));
+    listed = Cvar_Listed(enableCvarN, buff);
+    return (item->cvarFlags & flag) ? listed : !listed;
+}
+
+qboolean Item_EnableShowViaCvar(itemDef_t* item, int flag) {
+    return Item_EnableShowViaCvarN(item, flag, item->cvarTest, item->enableCvar);
 }
 
 qboolean Item_EnableShowViaCvar2(itemDef_t* item, int flag) {

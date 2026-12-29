@@ -650,13 +650,8 @@ static void CG_Item(centity_t* cent) {
 
     CG_DrawItemTimer(cent, item, now);
 
-    {
-        char skip[32];
-
-        trap_Cvar_VariableStringBuffer("cg_skipItems", skip, sizeof(skip));
-        if (skip[0] == '1') {
-            return;
-        }
+    if (cg_skipItems.integer) {
+        return;
     }
 
     CG_DrawPowerupPoi(cent, item, now);

@@ -47,6 +47,7 @@ static qboolean mouseActive = qfalse;
 static cvar_t* in_mouse = NULL;
 static cvar_t* in_mouseMode = NULL;
 static cvar_t* in_nograb;
+static cvar_t* in_fullscreen;
 static cvar_t* in_focusDelay;
 static Uint64 in_focusTime;
 
@@ -1223,10 +1224,10 @@ static void IN_SyncFocus(void) {
     flags = SDL_GetWindowFlags(SDL_window);
     unfocused = (flags & SDL_WINDOW_INPUT_FOCUS) ? 0 : 1;
     minimized = (flags & SDL_WINDOW_MINIMIZED) ? 1 : 0;
-    if (Cvar_VariableIntegerValue("com_unfocused") != unfocused) {
+    if (com_unfocused->integer != unfocused) {
         Cvar_SetValue("com_unfocused", unfocused);
     }
-    if (Cvar_VariableIntegerValue("com_minimized") != minimized) {
+    if (com_minimized->integer != minimized) {
         Cvar_SetValue("com_minimized", minimized);
     }
 }
@@ -1264,7 +1265,7 @@ void IN_Frame(void) {
 
     loading = (clc.state != CA_DISCONNECTED && clc.state != CA_ACTIVE);
 
-    cls.glconfig.isFullscreen = Cvar_VariableIntegerValue("r_fullscreen") != 0;
+    cls.glconfig.isFullscreen = in_fullscreen->integer != 0;
 
     if (CL_IntroActive()) {
         SDL_HideCursor();
@@ -1578,6 +1579,7 @@ void IN_Init(void* windowData) {
     winkey_disable->modified = qtrue;
     in_mouseMode = Cvar_Get("in_mouseMode", "undefined", CVAR_ROM | CVAR_TEMP | CVAR_USERSAVE);
     in_nograb = Cvar_Get("in_nograb", "0", CVAR_TEMP);
+    in_fullscreen = Cvar_Get("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     in_focusDelay = Cvar_GetRange("in_focusDelay", "5", "0", "100", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cvar_Get("in_raw_useWindowHandle", "0", CVAR_ARCHIVE);
 
