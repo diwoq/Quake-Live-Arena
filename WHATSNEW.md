@@ -2,9 +2,14 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
-## Unreleased
+## 0.0.1-alpha-24
 
-- Find off-screen teammates with HUD edge markers (`cg_drawHudMarkers`)
+- Find off-screen teammates with HUD edge markers even with teammate POIs off (`cg_drawHudMarkers`)
+- Set `cg_chatServerMessages 1` to bring server messages back to HUD chat
+- Use `cg_ignoreServerMessages 3` to hide killer stats and “chat fragged” messages
+- Hide center messages with `cg_drawCenterMessages 0` or console obituaries with `cg_conObituaries 0`
+- See map previews while loading Q3A maps and new Q3A artwork on scoreboards
+- Q3A announcer settings now cover more OSP lead, tie and reward sounds
 - Use `voipmute 3` and `voipunmute 3` to control player 3's voice across sessions
 - Bind **Ready** and **Unready** separately in Q3A
 - In Q3A, use `help` for server help and `man` for local help

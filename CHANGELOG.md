@@ -2,13 +2,19 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
-## Unreleased
+## 0.0.1-alpha-24 (2026-12-29)
 
-- Teammates outside your view now appear at the edges of the HUD. With **Teammate POIs** enabled, use `cg_drawHudMarkers 0` to hide edge markers or set `cg_hudMarkerMinSize` and `cg_hudMarkerMaxSize` to adjust their size. On supported Q3A maps, markers can use team location reports when exact positions are unavailable.
+- HUD edge markers show off-screen teammates even when teammate POIs and sprites are disabled. Use `cg_drawHudMarkers 0` to hide them or adjust their size with `cg_hudMarkerMinSize` and `cg_hudMarkerMaxSize`. On supported Q3A maps, markers can use team location reports when exact positions are unavailable.
+- HUD chat now shows player messages by default. Set `cg_chatServerMessages 1` to include server messages. Use `cg_ignoreServerMessages` to hide selected messages in both chat and the console. For example, `3` hides killer health and armor reports and “chat fragged” messages. See `man cg_ignoreServerMessages` for all options.
+- Set `cg_drawCenterMessages 0` to hide server messages in the center of the screen or `cg_conObituaries 0` to hide console obituaries while keeping the HUD kill feed.
+- Q3A loading screens now show map previews when available. Loading screens and scoreboards use Q3A artwork.
+- Q3A announcer settings now cover lead changes, ties and rewards sent as sound events by OSP.
+- In Q3A, use `+wstats` for weapon stats. `+acc` no longer sends Quake Live accuracy requests. Run `man cg_damagePlumsWeapons` for weapon values and an example.
 - Run `voipmute` to list players and their voice mute status. Use `voipmute 3`, `voipunmute 3` or `clientmute 3` to mute, unmute or toggle player 3's voice. QLA saves voice mutes in `voipfilter.txt` by name in Q3A and by Steam ID in Quake Live.
 - In Q3A, bind **Ready** and **Unready** separately under **Input**. The `help` command now goes to the server. Use `man` for local command and cvar help.
 - With OSP2-BE zoom (`cg_zoomScaling 2`), `cg_fov` and `cg_zoomFov` now accept values from 1 to 160 and keep them across restarts. Set `cg_fovAspect 0` for horizontal FOV or `1` to adjust from a 4:3 reference.
-- On Windows, set `in_minimize "CTRL+SHIFT+M"` to minimize and restore QLA with a global shortcut. Set `in_minimize ""` to disable it.
+- On Windows, set `in_minimize "CTRL+SHIFT+M"` to minimize and restore QLA with a global shortcut. Modifier-only shortcuts such as `CTRL+SHIFT` also work. Punctuation shortcuts keep the same physical keys across keyboard layouts. Set `in_minimize ""` to disable the shortcut.
+- On Windows and Linux, QLA tells the launcher whether the game had focus when it quit.
 
 ## 0.0.1-alpha-23 (2026-12-27)
 
