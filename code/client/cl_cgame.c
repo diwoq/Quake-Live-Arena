@@ -553,6 +553,9 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
             return CM_PointContents(VMA(1), args[2]);
         case CG_CM_TRANSFORMEDPOINTCONTENTS:
             return CM_TransformedPointContents(VMA(1), args[2], VMA(3), VMA(4));
+        case CG_CM_MODELREACH:
+            CM_ModelReach(args[1], VMA(2), VMA(3));
+            return 0;
         case CG_CM_BOXTRACE:
             CM_BoxTrace(VMA(1), VMA(2), VMA(3), VMA(4), VMA(5), args[6], args[7],  qfalse);
             return 0;

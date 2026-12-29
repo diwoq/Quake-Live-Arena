@@ -1474,6 +1474,8 @@ typedef struct {
     int numInlineModels;
     qhandle_t inlineDrawModel[MAX_MODELS];
     vec3_t inlineModelMidpoints[MAX_MODELS];
+    vec3_t inlineModelReach[MAX_MODELS][2];
+    float inlineModelRadius[MAX_MODELS];
 
     clientInfo_t clientinfo[CG_NET_INDEXES];
 
@@ -2361,6 +2363,7 @@ clipHandle_t trap_CM_InlineModel(int index);
 clipHandle_t trap_CM_TempBoxModel(const vec3_t mins, const vec3_t maxs);
 clipHandle_t trap_CM_TempCapsuleModel(const vec3_t mins, const vec3_t maxs);
 int trap_CM_PointContents(const vec3_t p, clipHandle_t model);
+void trap_CM_ModelReach(clipHandle_t model, vec3_t mins, vec3_t maxs);
 int trap_CM_TransformedPointContents(const vec3_t p, clipHandle_t model, const vec3_t origin, const vec3_t angles);
 void trap_CM_BoxTrace(trace_t* results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask);
 void trap_CM_CapsuleTrace(trace_t* results, const vec3_t start, const vec3_t end, const vec3_t mins, const vec3_t maxs, clipHandle_t model, int brushmask);

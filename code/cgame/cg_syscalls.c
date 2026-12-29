@@ -158,6 +158,10 @@ int trap_CM_PointContents(const vec3_t p, clipHandle_t model) {
     return syscall(CG_CM_POINTCONTENTS, p, model);
 }
 
+void trap_CM_ModelReach(clipHandle_t model, vec3_t mins, vec3_t maxs) {
+    syscall(CG_CM_MODELREACH, model, mins, maxs);
+}
+
 int trap_CM_TransformedPointContents(const vec3_t p, clipHandle_t model, const vec3_t origin, const vec3_t angles) {
     return syscall(CG_CM_TRANSFORMEDPOINTCONTENTS, p, model, origin, angles);
 }

@@ -2461,6 +2461,8 @@ static void CG_RegisterGraphics(void) {
         for (j = 0; j < 3; j++) {
             cgs.inlineModelMidpoints[i][j] = mins[j] + 0.5 * (maxs[j] - mins[j]);
         }
+        trap_CM_ModelReach(trap_CM_InlineModel(i), cgs.inlineModelReach[i][0], cgs.inlineModelReach[i][1]);
+        cgs.inlineModelRadius[i] = RadiusFromBounds(cgs.inlineModelReach[i][0], cgs.inlineModelReach[i][1]);
     }
 
     for (i = 1; i < MAX_MODELS; i++) {

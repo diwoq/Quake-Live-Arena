@@ -25,8 +25,18 @@ static pmove_t cg_pmove;
 
 static int cg_numSolidEntities;
 static centity_t* cg_solidEntities[MAX_ENTITIES_IN_SNAPSHOT];
+static int cg_numMovers;
+static centity_t* cg_movers[MAX_ENTITIES_IN_SNAPSHOT];
 static int cg_numTriggerEntities;
 static centity_t* cg_triggerEntities[MAX_ENTITIES_IN_SNAPSHOT];
+
+typedef struct {
+    trajectory_t path;
+    int time;
+    vec3_t origin;
+} moverSpot_t;
+
+static moverSpot_t cg_moverSpots[MAX_GENTITIES];
 
 static int cg_numSkipEntities;
 static int cg_skipEntities[4];
@@ -54,6 +64,7 @@ void CG_BuildSolidList(void) {
     entityState_t* ent;
 
     cg_numSolidEntities = 0;
+    cg_numMovers = 0;
     cg_numTriggerEntities = 0;
     cg_numSkipEntities = 0;
 
@@ -76,9 +87,51 @@ void CG_BuildSolidList(void) {
         if (cent->nextState.solid) {
             cg_solidEntities[cg_numSolidEntities] = cent;
             cg_numSolidEntities++;
+            if (ent->solid == SOLID_BMODEL || cent->nextState.solid == SOLID_BMODEL) {
+                cg_movers[cg_numMovers] = cent;
+                cg_numMovers++;
+            }
             continue;
         }
     }
+}
+
+static void CG_SweepBounds(const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, vec3_t low, vec3_t high) {
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        low[i] = MIN(start[i], end[i]) + (mins ? mins[i] : 0) - 1;
+        high[i] = MAX(start[i], end[i]) + (maxs ? maxs[i] : 0) + 1;
+    }
+}
+
+static const float* CG_MoverOrigin(const entityState_t* ent) {
+    moverSpot_t* spot = &cg_moverSpots[ent->number];
+
+    if (spot->time != cg.physicsTime || memcmp(&spot->path, &ent->pos, sizeof(spot->path))) {
+        BG_EvaluateTrajectory(&ent->pos, cg.physicsTime, spot->origin);
+        spot->path = ent->pos;
+        spot->time = cg.physicsTime;
+    }
+    return spot->origin;
+}
+
+static qboolean CG_MoverInReach(int model, const vec3_t origin, const vec3_t angles, const vec3_t low, const vec3_t high) {
+    const qboolean turned = angles[0] || angles[1] || angles[2] ? qtrue : qfalse;
+    int i;
+
+    if (model < 1 || model >= cgs.numInlineModels) {
+        return qtrue;
+    }
+    for (i = 0; i < 3; i++) {
+        const float below = turned ? -cgs.inlineModelRadius[model] : cgs.inlineModelReach[model][0][i];
+        const float above = turned ? cgs.inlineModelRadius[model] : cgs.inlineModelReach[model][1][i];
+
+        if (origin[i] + above < low[i] || origin[i] + below > high[i]) {
+            return qfalse;
+        }
+    }
+    return qtrue;
 }
 
 static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int skipNumber, int mask, trace_t* tr, qboolean capsule) {
@@ -90,9 +143,14 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
     vec3_t origin, angles;
     centity_t* cent;
     qboolean hitsPlayers = capsule || (mask & CONTENTS_BODY) ? qtrue : qfalse;
+    centity_t* const* list = hitsPlayers ? cg_solidEntities : cg_movers;
+    const int count = hitsPlayers ? cg_numSolidEntities : cg_numMovers;
+    vec3_t low, high;
 
-    for (i = 0; i < cg_numSolidEntities; i++) {
-        cent = cg_solidEntities[i];
+    CG_SweepBounds(start, mins, maxs, end, low, high);
+
+    for (i = 0; i < count; i++) {
+        cent = list[i];
         ent = &cent->currentState;
 
         if (ent->number == skipNumber) {
@@ -117,9 +175,12 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
         }
 
         if (ent->solid == SOLID_BMODEL) {
-            cmodel = trap_CM_InlineModel(ent->modelindex);
             VectorCopy(cent->lerpAngles, angles);
-            BG_EvaluateTrajectory(&cent->currentState.pos, cg.physicsTime, origin);
+            VectorCopy(CG_MoverOrigin(ent), origin);
+            if (!CG_MoverInReach(ent->modelindex, origin, angles, low, high)) {
+                continue;
+            }
+            cmodel = trap_CM_InlineModel(ent->modelindex);
         } else {
             x = (ent->solid & 255);
             zd = ((ent->solid >> 8) & 255);
@@ -130,10 +191,16 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
             bmins[2] = -zd;
             bmaxs[2] = zu;
 
+            VectorCopy(cg_predictClip ? cg_clipOrigin[ent->number] : cent->lerpOrigin, origin);
+            if (origin[0] + bmaxs[0] < low[0] || origin[0] + bmins[0] > high[0] ||
+                origin[1] + bmaxs[1] < low[1] || origin[1] + bmins[1] > high[1] ||
+                origin[2] + bmaxs[2] < low[2] || origin[2] + bmins[2] > high[2]) {
+                continue;
+            }
+
             cmodel = capsule ? trap_CM_TempCapsuleModel(bmins, bmaxs)
                              : trap_CM_TempBoxModel(bmins, bmaxs);
             VectorCopy(vec3_origin, angles);
-            VectorCopy(cg_predictClip ? cg_clipOrigin[ent->number] : cent->lerpOrigin, origin);
         }
 
         if (capsule) {
@@ -182,11 +249,13 @@ int CG_PointContents(const vec3_t point, int passEntityNum) {
     centity_t* cent;
     clipHandle_t cmodel;
     int contents;
+    vec3_t low, high;
 
     contents = trap_CM_PointContents(point, 0);
+    CG_SweepBounds(point, NULL, NULL, point, low, high);
 
-    for (i = 0; i < cg_numSolidEntities; i++) {
-        cent = cg_solidEntities[i];
+    for (i = 0; i < cg_numMovers; i++) {
+        cent = cg_movers[i];
 
         ent = &cent->currentState;
 
@@ -195,6 +264,10 @@ int CG_PointContents(const vec3_t point, int passEntityNum) {
         }
 
         if (ent->solid != SOLID_BMODEL) {
+            continue;
+        }
+
+        if (!CG_MoverInReach(ent->modelindex, cent->lerpOrigin, cent->lerpAngles, low, high)) {
             continue;
         }
 
