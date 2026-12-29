@@ -1954,7 +1954,7 @@ static void R_LoadEntities( const lump_t *l ) {
 			}
 			*vs++ = '\0';
 			if ( r_vertexLight->integer ) {
-				RE_RemapShader(value, s, "0");
+				RE_RemapShader(value, vs, "0");
 			}
 			continue;
 		}
@@ -1966,7 +1966,7 @@ static void R_LoadEntities( const lump_t *l ) {
 				break;
 			}
 			*vs++ = '\0';
-			RE_RemapShader(value, s, "0");
+			RE_RemapShader(value, vs, "0");
 			continue;
 		}
 		if (!Q_stricmp(keyname, "gridsize")) {
