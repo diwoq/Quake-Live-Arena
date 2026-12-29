@@ -20,10 +20,10 @@ with tempfile.TemporaryDirectory() as tmp:
         windows = system == "windows"
         suffix = ".exe" if windows else "."+arch
         names = ["qla"+suffix, "qla-vulkan"+suffix, "SDL3.dll" if windows else "libSDL3.so.0"]
-        names += [r+arch+(".dll" if windows else ".so") for r in ("opengl1","opengl2","vulkan")]
+        names += ["qla-"+r+arch+(".dll" if windows else ".so") for r in ("opengl1","opengl2","vulkan")]
         files = {n:n.encode() for n in names}
-        files["baseq3/iobin.pk3"] = pack({"ui":target.encode()})
-        files["baseq3/pak01.pk3"] = pack({"test":b"assets"})
+        files["baseqz/qla/iobin.pk3"] = pack({"ui":target.encode()})
+        files["baseqz/qla/pak01.pk3"] = pack({"test":b"assets"})
         if windows:
             (root/f"qla-1-{target}.zip").write_bytes(pack(files))
         else:

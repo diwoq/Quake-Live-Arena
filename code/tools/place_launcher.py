@@ -200,8 +200,8 @@ def place(stage, engines, text):
                         os.chmod(path, mode)
             with open(os.path.join(dest, LICENSE_NAME), 'wb') as f:
                 f.write(text)
-        os.makedirs(os.path.join(dest, 'baseq3'), exist_ok=True)
-        shutil.copyfile(BACKGROUND, os.path.join(dest, 'baseq3', 'launcher.jpg'))
+        os.makedirs(os.path.join(dest, 'baseqz'), exist_ok=True)
+        shutil.copyfile(BACKGROUND, os.path.join(dest, 'baseqz', 'launcher.jpg'))
         print(f'  {name} -> {ENGINES[key]}')
 
 

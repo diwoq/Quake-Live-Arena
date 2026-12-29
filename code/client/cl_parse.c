@@ -295,7 +295,7 @@ void CL_SystemInfoChanged(void) {
 
         if (!Q_stricmp(key, "fs_game")) {
             if (CL_UsesQ3A()) {
-                if (*value && Q_stricmp(value, BASEGAME_DIR) && Q_stricmp(value, "osp") &&
+                if (*value && Q_stricmp(value, BASEGAME_DIR) && Q_stricmp(value, BASEGAME_DIR_RETAIL) && Q_stricmp(value, "osp") &&
                     Q_stricmp(value, "excessiveplus")) {
                     Com_Error(ERR_DROP, "Q3A mod '%s' is not supported", value);
                 }
@@ -307,6 +307,9 @@ void CL_SystemInfoChanged(void) {
                 continue;
             }
 
+            if (!Q_stricmp(value, BASEGAME_DIR_RETAIL)) {
+                value[0] = '\0';
+            }
             gameSet = qtrue;
         }
         if (!Q_stricmp(key, "cl_updateVersion") || !Q_stricmp(key, "cl_updateName")) {

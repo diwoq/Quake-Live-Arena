@@ -434,7 +434,7 @@ extern int cvar_modifiedFlags;
 #define MAX_FILE_HANDLES 64
 
 #define QLACONFIG_CFG "qlaconfig.cfg"
-#define REPCONFIG_CFG "repconfig.cfg"
+#define REPCONFIG_CFG "qlarepconfig.cfg"
 
 qboolean FS_Initialized(void);
 
@@ -542,6 +542,7 @@ void FS_PureServerSetReferencedPaks(const char* pakSums, const char* pakNames);
 void FS_PureServerSetLoadedPaks(const char* pakSums, const char* pakNames);
 
 qboolean FS_CheckDirTraversal(const char* checkdir);
+const char* FS_LocalPakName(const char* name);
 qboolean FS_InvalidGameDir(const char* gamedir);
 qboolean FS_ComparePaks(char* neededpaks, int len, qboolean dlstring);
 

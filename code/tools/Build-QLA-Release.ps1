@@ -56,8 +56,8 @@ $match = Select-String -LiteralPath (Join-Path $repo 'code\qcommon\qla_version.h
 if (!$match) { throw 'Missing QLA version' }
 $version = $match.Matches[0].Groups[1].Value
 $files = [ordered]@{}
-foreach ($name in 'qla.exe','qla-vulkan.exe','SDL3.dll',"opengl1$arch.dll","opengl2$arch.dll","vulkan$arch.dll",
-                  'baseq3/iobin.pk3','baseq3/pak01.pk3') {
+foreach ($name in 'qla.exe','qla-vulkan.exe','SDL3.dll',"qla-opengl1$arch.dll","qla-opengl2$arch.dll","qla-vulkan$arch.dll",
+                  'baseqz/qla/iobin.pk3','baseqz/qla/pak01.pk3') {
     $files[$name] = (Get-Item -LiteralPath (Join-Path $output $name)).FullName
 }
 $files['COPYING.txt'] = Join-Path $repo 'COPYING.txt'
@@ -65,14 +65,14 @@ $files['README.txt'] = Join-Path $repo 'misc\q3a\README.txt'
 $files['q3a/Copy pak0-pak8 here.txt'] = Join-Path $repo 'misc\q3a\Copy pak0-pak8 here.txt'
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$pak = [IO.Compression.ZipFile]::OpenRead($files['baseq3/iobin.pk3'])
+$pak = [IO.Compression.ZipFile]::OpenRead($files['baseqz/qla/iobin.pk3'])
 try {
     foreach ($module in 'cgame','cgame_q3a','qagame','ui') {
         if (!$pak.GetEntry("$module$arch.dll")) { throw "Missing $module$arch.dll in iobin.pk3" }
     }
     if ($pak.Entries.Count -ne 4) { throw 'Unexpected files in iobin.pk3. Check the build directory.' }
 } finally { $pak.Dispose() }
-$pak = [IO.Compression.ZipFile]::OpenRead($files['baseq3/pak01.pk3'])
+$pak = [IO.Compression.ZipFile]::OpenRead($files['baseqz/qla/pak01.pk3'])
 try {
     if (!$pak.GetEntry('qla_default.cfg')) { throw 'Missing qla_default.cfg in pak01.pk3' }
 } finally { $pak.Dispose() }

@@ -1294,7 +1294,7 @@ static void SV_LoadGameProgs(void) {
                 Sys_LibraryError());
         }
         Com_Error(ERR_FATAL, "Failed to load game DLL.\n%s is missing or damaged. Reinstall QLA",
-                  FS_BuildOSPath(Cvar_VariableString("fs_basepath"), BASEGAME_DIR, "iobin.pk3"));
+                  FS_BuildOSPath(Cvar_VariableString("fs_basepath"), QLA_PACKAGE_DIR, "iobin.pk3"));
     }
 
     dllEntry = (dllEntryProc)Sys_LoadFunction(sv_gameLibHandle, "dllEntry");

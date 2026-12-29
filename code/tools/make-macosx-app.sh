@@ -21,7 +21,7 @@ WRAPPER_NAME="QLA.app"
 CONTENTS="${BUILT_PRODUCTS_DIR}/${WRAPPER_NAME}/Contents"
 MACOS="${CONTENTS}/MacOS"
 RESOURCES="${CONTENTS}/Resources"
-BASEDIR="baseq3"
+BASEDIR="baseqz/qla"
 
 CLIENT="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.${ARCH}"
 if [ ! -f "${CLIENT}" ]; then
@@ -36,26 +36,26 @@ mkdir -p "${RESOURCES}"
 
 cp "${CLIENT}" "${MACOS}/${PRODUCT_NAME}"
 
-if [ -f "${BUILT_PRODUCTS_DIR}/opengl2${ARCH}.dylib" ]; then
-	cp "${BUILT_PRODUCTS_DIR}/opengl2${ARCH}.dylib" "${MACOS}/opengl2${ARCH}.dylib"
+if [ -f "${BUILT_PRODUCTS_DIR}/qla-opengl2${ARCH}.dylib" ]; then
+	cp "${BUILT_PRODUCTS_DIR}/qla-opengl2${ARCH}.dylib" "${MACOS}/qla-opengl2${ARCH}.dylib"
 fi
-if [ -f "${BUILT_PRODUCTS_DIR}/opengl1${ARCH}.dylib" ]; then
-	cp "${BUILT_PRODUCTS_DIR}/opengl1${ARCH}.dylib" "${MACOS}/opengl1${ARCH}.dylib"
+if [ -f "${BUILT_PRODUCTS_DIR}/qla-opengl1${ARCH}.dylib" ]; then
+	cp "${BUILT_PRODUCTS_DIR}/qla-opengl1${ARCH}.dylib" "${MACOS}/qla-opengl1${ARCH}.dylib"
 fi
-if [ -f "${BUILT_PRODUCTS_DIR}/vulkan${ARCH}.dylib" ]; then
-	cp "${BUILT_PRODUCTS_DIR}/vulkan${ARCH}.dylib" "${MACOS}/vulkan${ARCH}.dylib"
+if [ -f "${BUILT_PRODUCTS_DIR}/qla-vulkan${ARCH}.dylib" ]; then
+	cp "${BUILT_PRODUCTS_DIR}/qla-vulkan${ARCH}.dylib" "${MACOS}/qla-vulkan${ARCH}.dylib"
 fi
 
 RESOURCES="${CONTENTS}/Resources"
-mkdir -p "${RESOURCES}/baseq3"
+mkdir -p "${RESOURCES}/baseqz/qla"
 
-DYLIB_DIR="${BUILT_PRODUCTS_DIR}/baseq3"
+DYLIB_DIR="${BUILT_PRODUCTS_DIR}/baseqz/qla"
 if [ -n "${PREBUILT_IOBIN_PK3:-}" ]; then
 	if [ ! -f "${PREBUILT_IOBIN_PK3}" ]; then
 		echo "ERROR: PREBUILT_IOBIN_PK3 is set to '${PREBUILT_IOBIN_PK3}' but that file does not exist." >&2
 		exit 1
 	fi
-	cp "${PREBUILT_IOBIN_PK3}" "${RESOURCES}/baseq3/iobin.pk3"
+	cp "${PREBUILT_IOBIN_PK3}" "${RESOURCES}/baseqz/qla/iobin.pk3"
 	echo "Bundled pre-built iobin.pk3 from ${PREBUILT_IOBIN_PK3}"
 elif [ -d "${DYLIB_DIR}" ]; then
 	STAGE=$(mktemp -d)
@@ -73,22 +73,22 @@ elif [ -d "${DYLIB_DIR}" ]; then
 	fi
 	python3 code/tools/make_deterministic_pk3.py \
 		--input "${STAGE}" \
-		--output "${RESOURCES}/baseq3/iobin.pk3"
+		--output "${RESOURCES}/baseqz/qla/iobin.pk3"
 	rm -rf "${STAGE}"
-	echo "Bundled iobin.pk3 in Contents/Resources/baseq3/ (from ${dylib_count} local dylibs)"
+	echo "Bundled iobin.pk3 in Contents/Resources/baseqz/qla/ (from ${dylib_count} local dylibs)"
 else
 	echo "ERROR: no source for iobin.pk3 - PREBUILT_IOBIN_PK3 is unset and ${DYLIB_DIR} does not exist." >&2
 	exit 1
 fi
 
-if [ ! -f "${RESOURCES}/baseq3/iobin.pk3" ]; then
-	echo "ERROR: ${RESOURCES}/baseq3/iobin.pk3 was not created." >&2
+if [ ! -f "${RESOURCES}/baseqz/qla/iobin.pk3" ]; then
+	echo "ERROR: ${RESOURCES}/baseqz/qla/iobin.pk3 was not created." >&2
 	exit 1
 fi
 
-if [ -f "${BUILT_PRODUCTS_DIR}/baseq3/pak01.pk3" ]; then
-	cp "${BUILT_PRODUCTS_DIR}/baseq3/pak01.pk3" "${RESOURCES}/baseq3/"
-	echo "Bundled pak01.pk3 in Contents/Resources/baseq3/"
+if [ -f "${BUILT_PRODUCTS_DIR}/baseqz/qla/pak01.pk3" ]; then
+	cp "${BUILT_PRODUCTS_DIR}/baseqz/qla/pak01.pk3" "${RESOURCES}/baseqz/qla/"
+	echo "Bundled pak01.pk3 in Contents/Resources/baseqz/qla/"
 fi
 
 FRAMEWORKS="${CONTENTS}/Frameworks"
@@ -130,9 +130,9 @@ rewrite_homebrew_deps() {
 echo "Bundling Homebrew dependencies..."
 for bin in \
     "${MACOS}/${PRODUCT_NAME}" \
-    "${MACOS}/opengl2${ARCH}.dylib" \
-    "${MACOS}/opengl1${ARCH}.dylib" \
-    "${MACOS}/vulkan${ARCH}.dylib"; do
+    "${MACOS}/qla-opengl2${ARCH}.dylib" \
+    "${MACOS}/qla-opengl1${ARCH}.dylib" \
+    "${MACOS}/qla-vulkan${ARCH}.dylib"; do
     [ -f "$bin" ] || continue
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$bin" 2>/dev/null || true
     rewrite_homebrew_deps "$bin"

@@ -208,7 +208,7 @@ static qboolean Sys_QLHasPak(const char* qlDir) {
     char path[MAX_OSPATH];
     struct stat st;
 
-    Com_sprintf(path, sizeof(path), "%s/" BASEGAME_DIR "/pak00.pk3", qlDir);
+    Com_sprintf(path, sizeof(path), "%s/" BASEGAME_DIR_RETAIL "/pak00.pk3", qlDir);
     return !stat(path, &st) && S_ISREG(st.st_mode) ? qtrue : qfalse;
 }
 

@@ -9,7 +9,7 @@ This comparison with [Quake Zero 4.1.0-beta-1](https://github.com/foressssst/ioq
 ## Installation and settings
 
 - **[QLA Launcher](https://github.com/diwoq/QLA-Launcher/releases/latest)** ships separately for Windows and Linux. Use it to install and update QLA, import Quake III Arena packs and launch the game. You can also [download the game archives](https://github.com/diwoq/Quake-Live-Arena/releases) for manual installation.
-- **Separate config file.** QLA saves settings in `qlaconfig.cfg`. If the file is missing, QLA copies the local `qzconfig.cfg` and leaves the original intact. If neither file exists, QLA can import settings from the most recently updated Steam profile.
+- **Portable profile.** QLA writes settings to `baseqz/qlaconfig.cfg` and `baseqz/qlarepconfig.cfg`. On first launch without a QLA profile, QLA looks for `qzconfig.cfg` in `baseqz/` first, then in `baseq3/`. It copies `repconfig.cfg` from the same folder if present. When a legacy `qlaconfig.cfg` has no neighboring `qzconfig.cfg`, QLA copies bindings from `repconfig.cfg` and preserves the original.
 
 ## Engine and input
 

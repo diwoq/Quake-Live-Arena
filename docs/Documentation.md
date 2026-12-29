@@ -28,9 +28,9 @@ Replace `<address>` with the server address and port. Use a protocol flag if you
 
 ## Configuration
 
-If `qlaconfig.cfg` is missing, QLA copies `qzconfig.cfg` from the same folder on startup.
+QLA and Quake Zero can share an installation directory in either installation order. Shared data lives in `baseqz/`. QLA keeps its modules and assets in `baseqz/qla/`. Outside Steam, QLA moves legacy `baseq3/` files into `baseqz/` and adds a `.baseq3` suffix to conflicting legacy files. Installations with `quakelive_steam.exe` retain the original `baseq3/`.
 
-QLA stores settings in `baseq3/qlaconfig.cfg` and `baseq3/repconfig.cfg` under the game directory. To use a separate profile, add `+set fs_homepath "path"` to the launch command.
+By default, QLA stores settings and bindings in `baseqz/qlaconfig.cfg` and `baseqz/qlarepconfig.cfg` under the game directory. Quake Zero keeps its own `qzconfig.cfg` and `repconfig.cfg`. On first launch without an existing QLA profile, QLA copies settings and bindings from these Quake Zero files. Each client saves subsequent changes independently. To use another profile, add `+set fs_homepath "path"`.
 
 QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
 
@@ -42,7 +42,7 @@ In **Settings → Video**, select Bright Items or set `cg_drawBrightItems` to `0
 
 Enable `cg_drawBrightGrenades 1` to apply the Bright Weapons mask, shader and outline to grenades. Grenades retain their RGB and take opacity from `weapon_grenadelauncher`. With no owner information, enable all player bits (1 + 2 + 4). Spectators use bit 16.
 
-The shared [default palette](../content/pak01/brightitems/default.cfg) ships in `pak01.pk3`. Create `baseq3/brightitems/my.cfg`, set `cg_brightItemsConfig my` and run `vid_restart` to load it. You can copy an entire OSP2-BE `beinfo.cfg` or append individual lines.
+The shared [default palette](../content/pak01/brightitems/default.cfg) ships in `pak01.pk3`. Create `baseqz/brightitems/my.cfg`, set `cg_brightItemsConfig my` and run `vid_restart` to load it. You can copy an entire OSP2-BE `beinfo.cfg` or append individual lines.
 
 ```cfg
 item_health_mega             0x0080FFFF

@@ -19,7 +19,7 @@ LAYER_SHARED = {
     'engine-macos-arm64':   False,
 }
 
-ROOT_KEEP = ('baseq3', 'qla-launcher', 'qla-launcher.exe', 'qla-launcher.app')
+ROOT_KEEP = ('baseqz', 'qla-launcher', 'qla-launcher.exe', 'qla-launcher.app')
 
 def layout(rel):
     return rel if rel.split('/', 1)[0] in ROOT_KEEP else 'bin/' + rel
@@ -57,7 +57,7 @@ def build_one(engine_dir, shared_dir, out_path, layer_shared, version):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--shared', required=True, help='dir to inline into every zip (contains baseq3/)')
+    ap.add_argument('--shared', required=True, help='dir to inline into every zip (contains baseqz/)')
     ap.add_argument('--engines', required=True, help='parent dir containing engine-<platform>/ subdirs')
     ap.add_argument('--output', required=True, help='dir to write release zips into')
     ap.add_argument('--version', default='', help='written as the zip comment, read by the launcher')

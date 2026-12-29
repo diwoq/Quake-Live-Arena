@@ -123,7 +123,7 @@ char* Sys_GetClipboardData(void) {
     return data;
 }
 
-#define PID_FILENAME "profile.pid"
+#define PID_FILENAME "qla-profile.pid"
 
 static char* Sys_PIDFileName(const char* gamedir) {
     const char* homePath = Cvar_VariableString("fs_homepath");
@@ -634,6 +634,10 @@ static const char* Sys_LayoutRoot(const char* dir) {
     Q_strncpyz(copy, dir, sizeof(copy));
     Q_strncpyz(root, Sys_Dirname(copy), sizeof(root));
     Com_sprintf(probe, sizeof(probe), "%s%c" BASEGAME_DIR, root, PATH_SEP);
+    if (Sys_PathIsDir(probe)) {
+        return root;
+    }
+    Com_sprintf(probe, sizeof(probe), "%s%c" BASEGAME_DIR_RETAIL, root, PATH_SEP);
     return Sys_PathIsDir(probe) ? root : dir;
 }
 

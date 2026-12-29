@@ -4,7 +4,7 @@
 
 **[Скачать полную палитру (59 записей)](https://github.com/diwoq/Quake-Live-Arena/raw/refs/heads/main/content/pak01/brightitems/default.cfg)** · [Список по категориям](#стандартные-цвета)
 
-Сохраните файл как `baseq3/brightitems/custom.cfg` и измените нужные цвета. Если папки `brightitems` нет, создайте её.
+Сохраните файл как `baseqz/brightitems/custom.cfg` и измените нужные цвета. Если папки `brightitems` нет, создайте её.
 
 ## Своя палитра
 
@@ -35,7 +35,7 @@ vid_restart
 
 В `0xRRGGBBAA` последние две цифры задают непрозрачность — `FF` для 100%, `80` для 50%, `00` для 0%. Без `AA` цвет непрозрачный. Оружие и патроны настраиваются отдельно. При повторе имени действует последняя корректная строка.
 
-**OSP2-BE.** Скопируйте `beinfo.cfg` целиком в `baseq3/brightitems/custom.cfg` или вставьте отдельные строки в конец палитры. Поддерживаются оба формата.
+**OSP2-BE.** Скопируйте `beinfo.cfg` целиком в `baseqz/brightitems/custom.cfg` или вставьте отдельные строки в конец палитры. Поддерживаются оба формата.
 
 ```cfg
 brightcolor_weapon_railgun #AA44FFFF;

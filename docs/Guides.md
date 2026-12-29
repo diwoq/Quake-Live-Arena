@@ -4,7 +4,7 @@
 
 **[Download the full palette (59 entries)](https://github.com/diwoq/Quake-Live-Arena/raw/refs/heads/main/content/pak01/brightitems/default.cfg)** · [Browse by category](#default-colors)
 
-Save the file as `baseq3/brightitems/custom.cfg` and edit the colors you want. Create the `brightitems` folder if needed.
+Save the file as `baseqz/brightitems/custom.cfg` and edit the colors you want. Create the `brightitems` folder if needed.
 
 ## Custom palette
 
@@ -35,7 +35,7 @@ Run `vid_restart` after edits. To reset, set `cg_brightItemsConfig default` and 
 
 The last two digits in `0xRRGGBBAA` control opacity — `FF` for 100%, `80` for 50% and `00` for 0%. Omitting `AA` gives full opacity. Weapons and ammo have separate entries. The last valid line for each name wins.
 
-**OSP2-BE.** Copy the entire `beinfo.cfg` to `baseq3/brightitems/custom.cfg` or append individual lines to your palette. Both formats work.
+**OSP2-BE.** Copy the entire `beinfo.cfg` to `baseqz/brightitems/custom.cfg` or append individual lines to your palette. Both formats work.
 
 ```cfg
 brightcolor_weapon_railgun #AA44FFFF;

@@ -5,6 +5,7 @@ Makefile.local
 *~
 /.vscode/
 /baseq3
+/baseqz
 
 # macOS
 ####################

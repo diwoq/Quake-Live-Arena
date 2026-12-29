@@ -9,7 +9,7 @@
 ## Установка и настройки
 
 - **[QLA Launcher](https://github.com/diwoq/QLA-Launcher/releases/latest)** выходит отдельно от игры для Windows и Linux. В нём можно установить и обновить QLA, импортировать пакеты Quake III Arena и запустить клиент. Для ручной установки доступны [архивы игры](https://github.com/diwoq/Quake-Live-Arena/releases).
-- **Свой конфиг.** QLA сохраняет настройки в `qlaconfig.cfg`. Если файла ещё нет, клиент копирует настройки из локального `qzconfig.cfg`, сохраняя оригинал. Если локального конфига Quake Zero тоже нет, QLA может импортировать настройки из последнего обновлённого профиля Steam.
+- **Портативный профиль.** QLA сохраняет настройки в `baseqz/qlaconfig.cfg` и `baseqz/qlarepconfig.cfg`. Если профиля QLA ещё нет, при первом запуске клиент ищет `qzconfig.cfg` сначала в `baseqz/`, затем в `baseq3/`. Файл `repconfig.cfg` копируется из той же папки, если он там есть. Если рядом со старым `qlaconfig.cfg` нет `qzconfig.cfg`, QLA копирует бинды из `repconfig.cfg`, сохраняя оригинал.
 
 ## Движок и ввод
 

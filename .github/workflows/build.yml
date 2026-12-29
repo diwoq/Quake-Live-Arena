@@ -121,7 +121,7 @@ jobs:
       run: |
         output="build/release-linux-$BIN_ARCH"
         for module in cgame cgame_q3a qagame ui; do
-          unzip -t "$output/baseq3/iobin.pk3" "$module$BIN_ARCH.so"
+          unzip -t "$output/baseqz/qla/iobin.pk3" "$module$BIN_ARCH.so"
         done
         cp -L sdl3-local/lib/libSDL3.so.0 "$output/"
         cp COPYING.txt "$output/"
@@ -130,8 +130,8 @@ jobs:
         test -n "$version"
         tar -C "$output" -czf "qla-${version}-linux-$BIN_ARCH.tar.gz" \
           "qla.$BIN_ARCH" "qla-vulkan.$BIN_ARCH" \
-          "opengl1$BIN_ARCH.so" "opengl2$BIN_ARCH.so" "vulkan$BIN_ARCH.so" \
-          libSDL3.so.0 COPYING.txt "q3a/Copy pak0-pak8 here.txt" baseq3/iobin.pk3 baseq3/pak01.pk3
+          "qla-opengl1$BIN_ARCH.so" "qla-opengl2$BIN_ARCH.so" "qla-vulkan$BIN_ARCH.so" \
+          libSDL3.so.0 COPYING.txt "q3a/Copy pak0-pak8 here.txt" baseqz/qla/iobin.pk3 baseqz/qla/pak01.pk3
     - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: qla-linux-${{ matrix.arch }}
@@ -199,7 +199,7 @@ jobs:
       run: |
         output="build/release-darwin-$BIN_ARCH"
         for module in cgame cgame_q3a qagame ui; do
-          unzip -t "$output/baseq3/iobin.pk3" "$module$BIN_ARCH.dylib"
+          unzip -t "$output/baseqz/qla/iobin.pk3" "$module$BIN_ARCH.dylib"
         done
         cp -L sdl3-local/lib/libSDL3.0.dylib "$output/"
         curl -fsSL --retry 3 -o MoltenVK-macos.tar \
@@ -208,11 +208,11 @@ jobs:
         tar -xf MoltenVK-macos.tar "$library" MoltenVK/LICENSE
         cp "$library" "$output/"
         cp MoltenVK/LICENSE "$output/MoltenVK-LICENSE.txt"
-        PREBUILT_IOBIN_PK3="$output/baseq3/iobin.pk3" ./code/tools/make-macosx-app.sh release "$BIN_ARCH"
+        PREBUILT_IOBIN_PK3="$output/baseqz/qla/iobin.pk3" ./code/tools/make-macosx-app.sh release "$BIN_ARCH"
 
         app="$output/QLA.app"
         cp COPYING.txt "$app/Contents/Resources/"
-        test -f "$app/Contents/Resources/baseq3/pak01.pk3"
+        test -f "$app/Contents/Resources/baseqz/qla/pak01.pk3"
         codesign --force --deep --sign - "$app"
         codesign --verify --deep --strict "$app"
         while IFS= read -r -d '' lib; do

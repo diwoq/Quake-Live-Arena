@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "unzip.h"
 
 #include <sys/stat.h>
+#include <errno.h>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -117,7 +118,7 @@ static int FS_Q3APakIndex(const char* name, const char* suffix) {
 }
 
 static qboolean FS_IsQ3AStockPak(const pack_t* pack) {
-	return pack && !Q_stricmp(pack->pakGamename, BASEGAME_DIR) &&
+	return pack && !Q_stricmp(pack->pakGamename, BASEGAME_DIR_RETAIL) &&
 	       FS_Q3APakIndex(pack->pakBasename, "") >= 0;
 }
 
@@ -998,6 +999,14 @@ long FS_FOpenFileReadDir(const char* filename, searchpath_t* search, fileHandle_
 	if (filename[0] == '/' || filename[0] == '\\')
 		filename++;
 
+	if ((!Q_stricmp(filename, QLACONFIG_CFG) || !Q_stricmp(filename, REPCONFIG_CFG)) &&
+	    (!search->dir || Q_stricmp(search->dir->path, fs_homepath->string))) {
+		if (file) {
+			*file = 0;
+		}
+		return -1;
+	}
+
 	if (strstr(filename, "..") || strstr(filename, "::")) {
 		if (file == NULL)
 			return qfalse;
@@ -1216,7 +1225,7 @@ static qboolean FS_IsLocalConfig(const char* filename) {
 	int i;
 
 	if (!strcmp(filename, "autoexec.cfg") || !strcmp(filename, QLACONFIG_CFG) || !strcmp(filename, "server.cfg") ||
-	    !strcmp(filename, "repconfig.cfg")) {
+	    !strcmp(filename, REPCONFIG_CFG)) {
 		return qtrue;
 	}
 	if (!Q_stricmpn(filename, "mapConfig-", 10)) {
@@ -2721,7 +2730,7 @@ int FS_GetModList(char* listbuf, int bufsize) {
 				}
 			}
 		}
-		if (bDrop || Q_stricmp(name, com_basegame->string) == 0 || Q_stricmpn(name, ".", 1) == 0) {
+		if (bDrop || Q_stricmp(name, com_basegame->string) == 0 || !Q_stricmp(name, BASEGAME_DIR_RETAIL) || Q_stricmpn(name, ".", 1) == 0) {
 			continue;
 		}
 
@@ -2972,7 +2981,7 @@ static int QDECL paksort(const void* a, const void* b) {
 }
 
 static qboolean FS_IsEngineDirectory(const char* path, const char* dir) {
-	if (Q_stricmp(dir, BASEGAME_DIR)) {
+	if (Q_stricmp(dir, QLA_PACKAGE_DIR)) {
 		return qfalse;
 	}
 	if (!Q_stricmp(path, fs_basepath->string)) {
@@ -3111,6 +3120,8 @@ void FS_CheckQ3AStockPaks(void) {
 }
 
 void FS_AddGameDirectory(const char* path, const char* dir) {
+	const qboolean privatePaks = FS_IsEngineDirectory(path, dir);
+	const qboolean base = !Q_stricmp(dir, BASEGAME_DIR) || !Q_stricmp(dir, BASEGAME_DIR_RETAIL);
 	searchpath_t* sp;
 	searchpath_t* search;
 	pack_t* pak;
@@ -3133,7 +3144,9 @@ void FS_AddGameDirectory(const char* path, const char* dir) {
 		}
 	}
 
-	Q_strncpyz(fs_gamedir, dir, sizeof(fs_gamedir));
+	if (!privatePaks) {
+		Q_strncpyz(fs_gamedir, dir, sizeof(fs_gamedir));
+	}
 
 	Q_strncpyz(curpath, FS_BuildOSPath(path, dir, ""), sizeof(curpath));
 	curpath[strlen(curpath) - 1] = '\0';
@@ -3144,7 +3157,7 @@ void FS_AddGameDirectory(const char* path, const char* dir) {
 		qsort(pakfiles, numfiles, sizeof(char*), paksort);
 	}
 
-	if (fs_numServerPaks) {
+	if (privatePaks || fs_numServerPaks) {
 		numdirs = 0;
 		pakdirs = NULL;
 	} else {
@@ -3170,11 +3183,18 @@ void FS_AddGameDirectory(const char* path, const char* dir) {
 		}
 
 		if (pakwhich) {
-			if (!Q_stricmp(dir, BASEGAME_DIR) && FS_Q3APakIndex(pakfiles[pakfilesi], ".pk3") >= 0) {
+			const char* file = pakfiles[pakfilesi];
+			// QZ owns the top-level engine packages. Mount only our two private archives.
+			if ((privatePaks && Q_stricmp(file, IOBIN_FILENAME) && Q_stricmp(file, ENGINE_CONTENT_PAKNAME ".pk3")) ||
+			    (base && (!Q_stricmp(file, "qzbin.pk3") || !Q_stricmp(file, ENGINE_CONTENT_PAKNAME ".pk3")))) {
 				pakfilesi++;
 				continue;
 			}
-			if (!Q_stricmp(pakfiles[pakfilesi], IOBIN_FILENAME) && !FS_IsEngineDirectory(path, dir)) {
+			if (base && FS_Q3APakIndex(pakfiles[pakfilesi], ".pk3") >= 0) {
+				pakfilesi++;
+				continue;
+			}
+			if (!Q_stricmp(pakfiles[pakfilesi], IOBIN_FILENAME) && !privatePaks) {
 				Com_DPrintf("FS_AddGameDirectory: rejecting %s from non-canonical path '%s'\n",
 				            pakfiles[pakfilesi], path);
 				pakfilesi++;
@@ -3188,7 +3208,7 @@ void FS_AddGameDirectory(const char* path, const char* dir) {
 			}
 
 			// Old mixed installations must not leak Q3A maps into the normal search path.
-			if (!Q_stricmp(dir, BASEGAME_DIR) && pak->q3aMaps &&
+			if (base && pak->q3aMaps &&
 			    Q_stricmp(pak->pakBasename, "pak00") && Q_stricmp(pak->pakBasename, ENGINE_CONTENT_PAKNAME) &&
 			    !FS_IsGamecodePak(pak->pakBasename)) {
 				FS_FreePak(pak);
@@ -3196,11 +3216,10 @@ void FS_AddGameDirectory(const char* path, const char* dir) {
 				continue;
 			}
 			Q_strncpyz(pak->pakPathname, curpath, sizeof(pak->pakPathname));
-			Q_strncpyz(pak->pakGamename, dir, sizeof(pak->pakGamename));
-			qboolean engineDir = FS_IsEngineDirectory(path, dir);
+			Q_strncpyz(pak->pakGamename, base || privatePaks ? BASEGAME_DIR_RETAIL : dir, sizeof(pak->pakGamename));
 			qboolean engineContent = !Q_stricmp(pak->pakBasename, ENGINE_CONTENT_PAKNAME);
-			pak->engine = engineDir && (FS_IsGamecodePak(pak->pakBasename) || engineContent);
-			pak->q3aLocalInterface = engineDir && (engineContent || !Q_stricmp(pak->pakBasename, "pak00"));
+			pak->engine = privatePaks && (FS_IsGamecodePak(pak->pakBasename) || engineContent);
+			pak->q3aLocalInterface = (privatePaks && engineContent) || (base && !Q_stricmp(pak->pakBasename, "pak00"));
 
 			fs_packFiles += pak->numfiles;
 
@@ -3236,6 +3255,9 @@ void FS_AddGameDirectory(const char* path, const char* dir) {
 
 	Sys_FreeFileList(pakfiles);
 	Sys_FreeFileList(pakdirs);
+	if (privatePaks) {
+		return;
+	}
 
 	search = Z_Malloc(sizeof(searchpath_t));
 	search->dir = Z_Malloc(sizeof(*search->dir));
@@ -3263,11 +3285,18 @@ qboolean FS_InvalidGameDir(const char* gamedir) {
 	return qfalse;
 }
 
+const char* FS_LocalPakName(const char* name) {
+	if (!Q_stricmpn(name, BASEGAME_DIR_RETAIL "/", sizeof(BASEGAME_DIR_RETAIL))) {
+		return va(BASEGAME_DIR "/%s", name + sizeof(BASEGAME_DIR_RETAIL));
+	}
+	return name;
+}
+
 static qboolean FS_IsReservedPakName(const char* name) {
 	const char* base = strrchr(name, '/');
 
 	base = base ? base + 1 : name;
-	return FS_IsGamecodePak(base) || !Q_stricmp(base, ENGINE_CONTENT_PAKNAME) || !Q_stricmp(base, "pak00");
+	return FS_IsGamecodePak(base) || !Q_stricmp(base, "qzbin") || !Q_stricmp(base, ENGINE_CONTENT_PAKNAME) || !Q_stricmp(base, "pak00");
 }
 
 static qboolean FS_Q3ADownloadableName(const char* name) {
@@ -3377,12 +3406,12 @@ qboolean FS_ComparePaks(char* neededpaks, int len, qboolean dlstring) {
 				Q_strcat(neededpaks, len, ".pk3");
 
 				Q_strcat(neededpaks, len, "@");
-				if (FS_SV_FileExists(va("%s.pk3", fs_serverReferencedPakNames[i]))) {
+				if (FS_SV_FileExists(va("%s.pk3", FS_LocalPakName(fs_serverReferencedPakNames[i])))) {
 					char st[MAX_ZPATH];
-					Com_sprintf(st, sizeof(st), "%s.%08x.pk3", fs_serverReferencedPakNames[i], fs_serverReferencedPaks[i]);
+					Com_sprintf(st, sizeof(st), "%s.%08x.pk3", FS_LocalPakName(fs_serverReferencedPakNames[i]), fs_serverReferencedPaks[i]);
 					Q_strcat(neededpaks, len, st);
 				} else {
-					Q_strcat(neededpaks, len, fs_serverReferencedPakNames[i]);
+					Q_strcat(neededpaks, len, FS_LocalPakName(fs_serverReferencedPakNames[i]));
 					Q_strcat(neededpaks, len, ".pk3");
 				}
 
@@ -3393,7 +3422,7 @@ qboolean FS_ComparePaks(char* neededpaks, int len, qboolean dlstring) {
 			} else {
 				Q_strcat(neededpaks, len, fs_serverReferencedPakNames[i]);
 				Q_strcat(neededpaks, len, ".pk3");
-				if (FS_SV_FileExists(va("%s.pk3", fs_serverReferencedPakNames[i]))) {
+				if (FS_SV_FileExists(va("%s.pk3", FS_LocalPakName(fs_serverReferencedPakNames[i])))) {
 					Q_strcat(neededpaks, len, " (local file exists with wrong checksum)");
 				}
 				Q_strcat(neededpaks, len, "\n");
@@ -3535,7 +3564,7 @@ static void FS_AddQ3APakDirectory(const char* root, qboolean explicitPath, qbool
 				continue;
 			}
 			Q_strncpyz(pak->pakPathname, root, sizeof(pak->pakPathname));
-			Q_strncpyz(pak->pakGamename, BASEGAME_DIR, sizeof(pak->pakGamename));
+			Q_strncpyz(pak->pakGamename, BASEGAME_DIR_RETAIL, sizeof(pak->pakGamename));
 			pak->q3aExternal = qtrue;
 			if (fs_q3aSession) {
 				fs_packFiles += pak->numfiles;
@@ -3687,6 +3716,109 @@ static void FS_PrioritizeQ3APaks(void) {
 	fs_searchpaths = stock;
 }
 
+#define LEGACY_SUFFIX "." BASEGAME_DIR_RETAIL
+
+static qboolean FS_MigrationTargetFree(const char* path) {
+#ifdef _WIN32
+	return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES && GetLastError() == ERROR_FILE_NOT_FOUND;
+#else
+	struct stat st;
+	return lstat(path, &st) != 0 && errno == ENOENT;
+#endif
+}
+
+// Preserve conflicting user files even when their lengths match.
+static qboolean FS_MergeFile(const char* from, const char* to) {
+	char keep[MAX_OSPATH];
+	int i;
+
+	if (!FS_ImportPathAllowed(from) || !FS_ImportPathAllowed(to)) {
+		return qfalse;
+	}
+	if (FS_MigrationTargetFree(to)) {
+		return rename(from, to) == 0;
+	}
+	for (i = 1; i < 100; i++) {
+		if (Com_sprintf(keep, sizeof(keep), "%s" LEGACY_SUFFIX "%s", to, i == 1 ? "" : va(".%d", i)) >= sizeof(keep)) {
+			break;
+		}
+		if (FS_MigrationTargetFree(keep)) {
+			return rename(from, keep) == 0;
+		}
+	}
+	return qfalse;
+}
+
+static void FS_MergeTree(const char* from, const char* to) {
+	char src[MAX_OSPATH], dst[MAX_OSPATH];
+	char** list;
+	int count, moved, i;
+
+	do {
+		moved = 0;
+		list = Sys_ListFiles(from, NULL, NULL, &count, qfalse);
+		for (i = 0; list && i < count; i++) {
+			if (strlen(from) + strlen(list[i]) + 2 > sizeof(src)) {
+				continue;
+			}
+			Com_sprintf(src, sizeof(src), "%s%c%s", from, PATH_SEP, list[i]);
+			Com_sprintf(dst, sizeof(dst), "%s%c%s", to, PATH_SEP, list[i]);
+			moved += FS_MergeFile(src, dst);
+		}
+		Sys_FreeFileList(list);
+	} while (moved && count == MAX_FOUND_FILES - 1);
+
+	list = Sys_ListFiles(from, "/", NULL, &count, qfalse);
+	for (i = 0; list && i < count; i++) {
+		if (!strcmp(list[i], ".") || !strcmp(list[i], "..") || strlen(from) + strlen(list[i]) + 2 > sizeof(src)) {
+			continue;
+		}
+		Com_sprintf(src, sizeof(src), "%s%c%s", from, PATH_SEP, list[i]);
+		Com_sprintf(dst, sizeof(dst), "%s%c%s", to, PATH_SEP, list[i]);
+		if (!FS_ImportPathAllowed(src) || !FS_ImportPathAllowed(dst)) {
+			continue;
+		}
+		if (Sys_PathIsDir(dst)) {
+			FS_MergeTree(src, dst);
+		} else if (FS_MigrationTargetFree(dst)) {
+			rename(src, dst);
+		}
+	}
+	Sys_FreeFileList(list);
+	Sys_RemoveDir(from);
+}
+
+static void FS_MoveLegacyGame(const char* path) {
+	char from[MAX_OSPATH], to[MAX_OSPATH];
+
+	if (!*path || Com_sprintf(from, sizeof(from), "%s%c" BASEGAME_DIR_RETAIL, path, PATH_SEP) >= sizeof(from) ||
+	    Com_sprintf(to, sizeof(to), "%s%c" BASEGAME_DIR, path, PATH_SEP) >= sizeof(to) ||
+	    !Sys_PathIsDir(from) || !FS_ImportPathAllowed(from) || !FS_ImportPathAllowed(to) ||
+	    FS_FileInPathExists(va("%s%cquakelive_steam.exe", path, PATH_SEP))) {
+		return;
+	}
+	if (Sys_PathIsDir(to)) {
+		FS_MergeTree(from, to);
+	} else if (!FS_MigrationTargetFree(to) || rename(from, to)) {
+		Com_Printf(S_COLOR_YELLOW "WARNING: reading legacy files from %s\n", from);
+	}
+}
+
+static void FS_AddBaseDirectory(const char* path, const char* gameName) {
+	if (!Q_stricmp(gameName, BASEGAME_DIR) && Sys_PathIsDir(va("%s%c" BASEGAME_DIR_RETAIL, path, PATH_SEP))) {
+		FS_AddGameDirectory(path, BASEGAME_DIR_RETAIL);
+	}
+	FS_AddGameDirectory(path, gameName);
+	if (!Q_stricmp(gameName, BASEGAME_DIR) && FS_IsEngineDirectory(path, QLA_PACKAGE_DIR)) {
+		FS_AddGameDirectory(path, QLA_PACKAGE_DIR);
+	}
+}
+
+static qboolean FS_IsBaseGame(const char* gamedir, const char* gameName) {
+	return (qboolean)(!FS_FilenameCompare(gamedir, gameName) ||
+	                  (!Q_stricmp(gameName, BASEGAME_DIR) && !Q_stricmp(gamedir, BASEGAME_DIR_RETAIL)));
+}
+
 static void FS_Startup(const char* gameName) {
 	const char* homePath;
 	const cvar_t* q3aPakPath;
@@ -3708,6 +3840,12 @@ static void FS_Startup(const char* gameName) {
 	}
 	fs_homepath = Cvar_Get("fs_homepath", homePath, CVAR_INIT | CVAR_PROTECTED);
 	fs_gamedirvar = Cvar_Get("fs_game", "", CVAR_INIT | CVAR_SYSTEMINFO);
+	if (!Q_stricmp(gameName, BASEGAME_DIR)) {
+		FS_MoveLegacyGame(fs_basepath->string);
+		if (Q_stricmp(fs_homepath->string, fs_basepath->string)) {
+			FS_MoveLegacyGame(fs_homepath->string);
+		}
+	}
 	FS_RemoveOldPrefetch(gameName);
 	FS_RemoveOldAvatars(gameName);
 	FS_RemoveOldWebImages(gameName);
@@ -3717,7 +3855,7 @@ static void FS_Startup(const char* gameName) {
 		Cvar_ForceReset("com_basegame");
 	}
 
-	if (!FS_FilenameCompare(fs_gamedirvar->string, gameName)) {
+	if (FS_IsBaseGame(fs_gamedirvar->string, gameName)) {
 		Cvar_ForceReset("fs_game");
 	}
 
@@ -3737,21 +3875,21 @@ static void FS_Startup(const char* gameName) {
 		FS_AddWorkshop();
 	}
 	if (fs_steampath->string[0]) {
-		FS_AddGameDirectory(fs_steampath->string, gameName);
+		FS_AddGameDirectory(fs_steampath->string, Q_stricmp(gameName, BASEGAME_DIR) ? gameName : BASEGAME_DIR_RETAIL);
 	}
 	if (fs_basepath->string[0]) {
-		FS_AddGameDirectory(fs_basepath->string, gameName);
+		FS_AddBaseDirectory(fs_basepath->string, gameName);
 	}
 
 #ifdef __APPLE__
 	fs_apppath = Cvar_Get("fs_apppath", Sys_DefaultAppPath(), CVAR_INIT | CVAR_PROTECTED);
 	if (fs_apppath->string[0])
-		FS_AddGameDirectory(fs_apppath->string, gameName);
+		FS_AddBaseDirectory(fs_apppath->string, gameName);
 #endif
 
 	if (fs_homepath->string[0] && Q_stricmp(fs_homepath->string, fs_basepath->string)) {
 		FS_CreatePath(fs_homepath->string);
-		FS_AddGameDirectory(fs_homepath->string, gameName);
+		FS_AddBaseDirectory(fs_homepath->string, gameName);
 	}
 
 	if (fs_basegame->string[0] && Q_stricmp(fs_basegame->string, gameName)) {
@@ -4074,8 +4212,11 @@ static void FS_AddWorkshopDir(const char* folder, qboolean skipPaks, uint64_t it
 static qboolean FS_HavePak00(void) {
 	FILE* f = Sys_FOpen(FS_BuildOSPath(fs_basepath->string, BASEGAME_DIR, "pak00.pk3"), "rb");
 
+	if (!f) {
+		f = Sys_FOpen(FS_BuildOSPath(fs_basepath->string, BASEGAME_DIR_RETAIL, "pak00.pk3"), "rb");
+	}
 	if (!f && fs_steampath && fs_steampath->string[0]) {
-		f = Sys_FOpen(FS_BuildOSPath(fs_steampath->string, BASEGAME_DIR, "pak00.pk3"), "rb");
+		f = Sys_FOpen(FS_BuildOSPath(fs_steampath->string, BASEGAME_DIR_RETAIL, "pak00.pk3"), "rb");
 	}
 	if (!f) {
 		return qfalse;
@@ -4683,7 +4824,7 @@ static qboolean FS_SameOnDisk(const char* ospath, const byte* data, int len) {
 }
 
 qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
-	char filename[MAX_QPATH];
+	char filename[MAX_QPATH], output[MAX_QPATH];
 	searchpath_t* search;
 	pack_t* pak;
 	fileInPack_t* fileEntry;
@@ -4699,6 +4840,9 @@ qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
 	}
 
 	Com_sprintf(filename, sizeof(filename), "%s" ARCH_STRING DLL_EXT, module);
+
+	// QZ extracts the same module names into the shared game directory.
+	Com_sprintf(output, sizeof(output), "qla-%s", filename);
 
 	for (search = fs_searchpaths; search != NULL; search = search->next) {
 		pak = search->pack;
@@ -4725,8 +4869,8 @@ qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
 			unzOpenCurrentFile(pak->handle);
 			fhdIn->zipFilePos = fileEntry->pos;
 
-			if (com_demoWindowParent && FS_FileExists(filename)) {
-				Q_strncpyz(outOSPath, FS_BuildOSPath(fs_homepath->string, fs_gamedir, filename), MAX_OSPATH);
+			if (com_demoWindowParent && FS_FileExists(output)) {
+				Q_strncpyz(outOSPath, FS_BuildOSPath(fs_homepath->string, fs_gamedir, output), MAX_OSPATH);
 				FS_FCloseFile(handleIn);
 				if (Q_stricmp(module, "ui") == 0) {
 					fs_uiBinChecksum = checksum;
@@ -4745,7 +4889,7 @@ qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
 				Com_Error(ERR_FATAL, "FS_ExtractGamecode: short read");
 			}
 
-			char* path = FS_BuildOSPath(fs_homepath->string, fs_gamedir, filename);
+			char* path = FS_BuildOSPath(fs_homepath->string, fs_gamedir, output);
 			Q_strncpyz(outOSPath, path, MAX_OSPATH);
 
 			if (FS_SameOnDisk(outOSPath, buffer, fileLen)) {
@@ -4763,10 +4907,10 @@ qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
 
 			remove(outOSPath);
 
-			handleOut = FS_FOpenFileWrite(filename);
+			handleOut = FS_FOpenFileWrite(output);
 
 			if (!handleOut) {
-				Com_Error(ERR_FATAL, "FS_ExtractGamecode: failed to open %s for writing", filename);
+				Com_Error(ERR_FATAL, "FS_ExtractGamecode: failed to open %s for writing", output);
 			}
 
 			if (FS_Write(buffer, fileLen, handleOut) != fileLen) {
@@ -4794,10 +4938,24 @@ qboolean FS_ExtractGamecode(const char* module, char* outOSPath) {
 	return qfalse;
 }
 
-// Keep all settings from one profile. Use the main config's modification time,
-// with the Steam ID as a stable tie breaker on filesystems with coarse timestamps.
+// Use the engine's mounted directory order, including QZ's baseq3 fallback.
+// Keep both source files in the same profile and never import from a PK3.
+static const directory_t* FS_FindLocalProfile(const char* config) {
+	const searchpath_t* search;
+	for (search = fs_searchpaths; search; search = search->next) {
+		const directory_t* dir = search->dir;
+		if (dir && FS_IsBaseGame(dir->gamedir, BASEGAME_DIR) && FS_ImportPathAllowed(dir->fullpath)) {
+			const char* file = FS_BuildOSPath(dir->path, dir->gamedir, config);
+			if (FS_ImportPathAllowed(file) && FS_FileInPathExists(file)) {
+				return dir;
+			}
+		}
+	}
+	return NULL;
+}
+
 static void FS_ImportClientConfig(void) {
-	static const char* const names[] = { "qzconfig.cfg", REPCONFIG_CFG, "autoexec.cfg" };
+	static const char* const names[] = { "qzconfig.cfg", "repconfig.cfg", "autoexec.cfg" };
 	char profile[MAX_OSPATH] = "", dir[MAX_OSPATH], path[MAX_OSPATH];
 	char** dirs;
 	int count, i;
@@ -4807,17 +4965,44 @@ static void FS_ImportClientConfig(void) {
 	    !FS_ImportPathAllowed(dir)) {
 		return;
 	}
-	if (FS_FileExists(names[0])) {
-		if (!FS_ImportFile(FS_BuildOSPath(fs_homepath->string, fs_gamedir, names[0]),
-		                   FS_BuildOSPath(fs_homepath->string, fs_gamedir, QLACONFIG_CFG))) {
-			Com_Printf("WARNING: Could not import qzconfig.cfg into " QLACONFIG_CFG ".\n");
-		}
-		return;
-	}
 	if (Q_stricmp(fs_gamedir, BASEGAME_DIR)) {
 		return;
 	}
 
+	const directory_t* source = FS_FindLocalProfile(QLACONFIG_CFG);
+	const char* config = QLACONFIG_CFG;
+	const char* bindings = REPCONFIG_CFG;
+	if (!source) {
+		if (FS_FileExists(REPCONFIG_CFG)) {
+			return;
+		}
+		config = names[0];
+		bindings = names[1];
+		source = FS_FindLocalProfile(config);
+	}
+	if (source) {
+		const char* root = source->path;
+		const char* game = source->gamedir;
+		if (FS_CreatePath(FS_BuildOSPath(fs_homepath->string, fs_gamedir, QLACONFIG_CFG)) ||
+		    !FS_ImportFile(FS_BuildOSPath(root, game, config),
+		                   FS_BuildOSPath(fs_homepath->string, fs_gamedir, QLACONFIG_CFG))) {
+			Com_Printf("WARNING: Could not import %s.\n", config);
+			return;
+		}
+		// Legacy QLA used repconfig.cfg too. Do not claim a neighboring QZ file.
+		if (!FS_FileInPathExists(FS_BuildOSPath(root, game, bindings)) &&
+		    !FS_FileInPathExists(FS_BuildOSPath(root, game, names[0]))) {
+			bindings = names[1];
+		}
+		if (FS_FileInPathExists(FS_BuildOSPath(root, game, bindings)) &&
+		    !FS_ImportFile(FS_BuildOSPath(root, game, bindings),
+		                   FS_BuildOSPath(fs_homepath->string, fs_gamedir, REPCONFIG_CFG))) {
+			Com_Printf("WARNING: Could not import %s.\n", bindings);
+		}
+		return;
+	}
+
+	// Fall back to the most recently updated Steam profile.
 	dirs = Sys_ListFiles(fs_basepath->string, "/", NULL, &count, qfalse);
 	if (!dirs) {
 		return;
@@ -4828,7 +5013,7 @@ static void FS_ImportClientConfig(void) {
 		if (strlen(id) != 17 || strspn(id, "0123456789") != 17 ||
 		    Com_sprintf(dir, sizeof(dir), "%s/%s", fs_basepath->string, id) >= sizeof(dir) ||
 		    !FS_ImportPathAllowed(dir) ||
-		    Com_sprintf(path, sizeof(path), "%s/" BASEGAME_DIR, dir) >= sizeof(path) ||
+		    Com_sprintf(path, sizeof(path), "%s/" BASEGAME_DIR_RETAIL, dir) >= sizeof(path) ||
 		    !FS_ImportPathAllowed(path) ||
 		    Com_sprintf(dir, sizeof(dir), "%s/%s", path, names[0]) >= sizeof(dir) ||
 		    !FS_ImportPathAllowed(dir) || stat(dir, &st) || (st.st_mode & S_IFMT) != S_IFREG || st.st_size <= 0) {
@@ -4844,7 +5029,7 @@ static void FS_ImportClientConfig(void) {
 		return;
 	}
 	for (i = 0; i < ARRAY_LEN(names); i++) {
-		const char* target = i ? names[i] : QLACONFIG_CFG;
+		const char* target = i == 0 ? QLACONFIG_CFG : i == 1 ? REPCONFIG_CFG : names[i];
 		if (Com_sprintf(path, sizeof(path), "%s/%s", profile, names[i]) >= sizeof(path) ||
 		    !FS_ImportPathAllowed(path) || !FS_FileInPathExists(path) ||
 		    !FS_ImportFile(path, FS_BuildOSPath(fs_homepath->string, fs_gamedir, target))) {
@@ -4861,7 +5046,7 @@ void FS_InitFilesystem(void) {
 	Com_StartupVariable("fs_homepath");
 	Com_StartupVariable("fs_game");
 
-	if (!FS_FilenameCompare(Cvar_VariableString("fs_game"), com_basegame->string))
+	if (FS_IsBaseGame(Cvar_VariableString("fs_game"), com_basegame->string))
 		Cvar_Set("fs_game", "");
 
 	fs_uiBinChecksum = 0;
@@ -4874,7 +5059,7 @@ void FS_InitFilesystem(void) {
 		char pak00Path[MAX_OSPATH];
 		Com_sprintf(pak00Path, sizeof(pak00Path), "%s%c%s%cpak00.pk3",
 		            fs_basepath->string, PATH_SEP, BASEGAME_DIR, PATH_SEP);
-		if (!FS_Pak00SizeOk(pak00Path)) {
+		if (!FS_Pak00SizeOk(pak00Path) && !FS_Pak00SizeOk(FS_BuildOSPath(fs_basepath->string, BASEGAME_DIR_RETAIL, "pak00.pk3"))) {
 			FS_CopyFromSteam();
 			if (FS_Pak00SizeOk(pak00Path)) {
 				FS_Shutdown(qfalse);
@@ -4900,7 +5085,7 @@ void FS_InitFilesystem(void) {
 				found = qtrue;
 		}
 
-		if (!found) {
+		if (!found && !FS_FileInPathExists(FS_BuildOSPath(fs_basepath->string, BASEGAME_DIR_RETAIL, "pak00.pk3"))) {
 			if (Sys_LocatePak0(fs_homepath->string)) {
 				FS_Shutdown(qfalse);
 				FS_Startup(com_basegame->string);
@@ -4914,7 +5099,8 @@ void FS_InitFilesystem(void) {
 		Com_Error(ERR_FATAL, "Couldn't load default.cfg");
 	}
 
-	if (!com_demoWindowParent && !Cvar_VariableIntegerValue("dedicated") && !FS_FileExists(QLACONFIG_CFG)) {
+	if (!com_demoWindowParent && !Cvar_VariableIntegerValue("dedicated") &&
+	    (!FS_FileExists(QLACONFIG_CFG) || !FS_FileExists(REPCONFIG_CFG))) {
 		FS_ImportClientConfig();
 	}
 

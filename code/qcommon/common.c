@@ -209,8 +209,8 @@ void QDECL Com_Printf(const char* fmt, ...) {
             time(&aclock);
             newtime = localtime(&aclock);
 
-            logfile = com_appendLogfile && com_appendLogfile->integer ? FS_FOpenFileAppend("qconsole.log")
-                                                                       : FS_FOpenFileWrite("qconsole.log");
+            logfile = com_appendLogfile && com_appendLogfile->integer ? FS_FOpenFileAppend("qla-console.log")
+                                                                       : FS_FOpenFileWrite("qla-console.log");
 
             if (logfile) {
                 Com_Printf("logfile opened on %s\n", asctime(newtime));
@@ -219,7 +219,7 @@ void QDECL Com_Printf(const char* fmt, ...) {
                     FS_ForceFlush(logfile);
                 }
             } else {
-                Com_Printf("Opening qconsole.log failed!\n");
+                Com_Printf("Opening qla-console.log failed!\n");
                 Cvar_SetValue("logfile", 0);
             }
 

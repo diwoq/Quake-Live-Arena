@@ -26,7 +26,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "upstream_version.h"
 
 #define BASEGAME                "baseqz"
-#define BASEGAME_DIR            "baseq3"
+#define BASEGAME_DIR            "baseqz"
+#define BASEGAME_DIR_RETAIL     "baseq3"
+#define QLA_PACKAGE_DIR         BASEGAME_DIR "/qla"
 #define Q3A_REQUESTED_SNAPS     125
 #define Q3A_ASSETS_CVAR         "cl_q3aAssets"
 #define HOMEPATH_NAME_UNIX      ".qla"

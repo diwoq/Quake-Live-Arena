@@ -12,7 +12,7 @@
 
 #define STEAM_VERSION_STRING "1069"
 #define STEAM_PRODUCT "Quake Live"
-#define STEAM_MOD_DIR "baseq3"
+#define STEAM_MOD_DIR BASEGAME_DIR_RETAIL
 #define STEAM_QUERY_PORT_SHARED 0xffff
 #define STEAM_APP_ID "282440"
 

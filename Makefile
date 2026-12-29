@@ -99,7 +99,7 @@ CLIENTBIN=qla
 endif
 
 ifndef BASEGAME
-BASEGAME=baseq3
+BASEGAME=baseqz/qla
 endif
 
 ifndef BASEGAME_CFLAGS
@@ -903,13 +903,13 @@ ifneq ($(BUILD_CLIENT),0)
       TARGETS += $(B)/$(CLIENTBIN)-vulkan$(FULLBINEXT)
     endif
     ifneq ($(BUILD_RENDERER_OPENGL2),0)
-      TARGETS += $(B)/opengl2$(SHLIBNAME)
+      TARGETS += $(B)/qla-opengl2$(SHLIBNAME)
     endif
     ifneq ($(BUILD_RENDERER_OPENGL1),0)
-      TARGETS += $(B)/opengl1$(SHLIBNAME)
+      TARGETS += $(B)/qla-opengl1$(SHLIBNAME)
     endif
     ifneq ($(BUILD_RENDERER_VULKAN),0)
-      TARGETS += $(B)/vulkan$(SHLIBNAME)
+      TARGETS += $(B)/qla-vulkan$(SHLIBNAME)
     endif
   else
     ifneq ($(BUILD_RENDERER_OPENGL2),0)
@@ -2032,17 +2032,17 @@ $(B)/$(CLIENTBIN)-vulkan$(FULLBINEXT): $(B)/$(CLIENTBIN)$(FULLBINEXT)
 	$(echo_cmd) "CP $@"
 	$(Q)cp $< $@
 
-$(B)/opengl2$(SHLIBNAME): $(Q3R2OBJ) $(Q3R2STRINGOBJ) $(JPGOBJ)
+$(B)/qla-opengl2$(SHLIBNAME): $(Q3R2OBJ) $(Q3R2STRINGOBJ) $(JPGOBJ)
 	$(echo_cmd) "LD $@"
 	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3R2OBJ) $(Q3R2STRINGOBJ) $(JPGOBJ) \
 		$(THREAD_LIBS) $(LIBSDLMAIN) $(RENDERER_LIBS) $(LIBS)
 
-$(B)/opengl1$(SHLIBNAME): $(Q3R1OBJ) $(JPGOBJ)
+$(B)/qla-opengl1$(SHLIBNAME): $(Q3R1OBJ) $(JPGOBJ)
 	$(echo_cmd) "LD $@"
 	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3R1OBJ) $(JPGOBJ) \
 		$(THREAD_LIBS) $(LIBSDLMAIN) $(RENDERER_LIBS) $(LIBS)
 
-$(B)/vulkan$(SHLIBNAME): $(Q3RVKOBJ) $(JPGOBJ)
+$(B)/qla-vulkan$(SHLIBNAME): $(Q3RVKOBJ) $(JPGOBJ)
 	$(echo_cmd) "LD $@"
 	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3RVKOBJ) $(JPGOBJ) \
 		$(THREAD_LIBS) $(LIBSDLMAIN) $(RENDERER_LIBS) $(LIBS)
@@ -2382,7 +2382,7 @@ $(B)/$(BASEGAME)/qcommon/%.o: $(CMDIR)/%.c
 
 $(B)/$(CLIENTBIN).html: $(WEBDIR)/client.html
 	$(echo_cmd) "SED $@"
-	$(Q)sed 's/__CLIENTBIN__/$(CLIENTBIN)/g;s/__BASEGAME__/$(BASEGAME)/g;s/__EMSCRIPTEN_PRELOAD_FILE__/$(EMSCRIPTEN_PRELOAD_FILE)/g' < $< > $@
+	$(Q)sed 's/__CLIENTBIN__/$(CLIENTBIN)/g;s|__BASEGAME__|$(BASEGAME)|g;s/__EMSCRIPTEN_PRELOAD_FILE__/$(EMSCRIPTEN_PRELOAD_FILE)/g' < $< > $@
 
 $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
 	$(echo_cmd) "CP $@"
@@ -2407,13 +2407,13 @@ ifneq ($(BUILD_CLIENT),0)
 	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/$(CLIENTBIN)-vulkan$(FULLBINEXT) $(COPYBINDIR)/$(CLIENTBIN)-vulkan$(FULLBINEXT)
     endif
     ifneq ($(BUILD_RENDERER_OPENGL2),0)
-	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/opengl2$(SHLIBNAME) $(COPYBINDIR)/opengl2$(SHLIBNAME)
+	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/qla-opengl2$(SHLIBNAME) $(COPYBINDIR)/qla-opengl2$(SHLIBNAME)
     endif
     ifneq ($(BUILD_RENDERER_OPENGL1),0)
-	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/opengl1$(SHLIBNAME) $(COPYBINDIR)/opengl1$(SHLIBNAME)
+	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/qla-opengl1$(SHLIBNAME) $(COPYBINDIR)/qla-opengl1$(SHLIBNAME)
     endif
     ifneq ($(BUILD_RENDERER_VULKAN),0)
-	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/vulkan$(SHLIBNAME) $(COPYBINDIR)/vulkan$(SHLIBNAME)
+	$(INSTALL) $(STRIP_FLAG) -m 0755 $(BR)/qla-vulkan$(SHLIBNAME) $(COPYBINDIR)/qla-vulkan$(SHLIBNAME)
     endif
   else
     ifneq ($(BUILD_RENDERER_OPENGL2),0)

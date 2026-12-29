@@ -4823,7 +4823,7 @@ void CL_InitRef(void) {
     rendererLib = NULL;
 
     if (Q_stristr(Sys_BinaryName(), "-vulkan") || getenv("QLA_VULKAN")) {
-        Com_sprintf(dllName, sizeof(dllName), "vulkan" ARCH_STRING DLL_EXT);
+        Com_sprintf(dllName, sizeof(dllName), "qla-vulkan" ARCH_STRING DLL_EXT);
         rendererLib = Sys_LoadDll(dllName, qfalse);
         if (!rendererLib)
             Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
@@ -4832,19 +4832,19 @@ void CL_InitRef(void) {
     }
 
     if (!rendererLib) {
-        Com_sprintf(dllName, sizeof(dllName), "%s" ARCH_STRING DLL_EXT, cl_renderer->string);
+        Com_sprintf(dllName, sizeof(dllName), "qla-%s" ARCH_STRING DLL_EXT, cl_renderer->string);
         rendererLib = Sys_LoadDll(dllName, qfalse);
     }
 
     if (!rendererLib && Q_stricmp(cl_renderer->string, cl_renderer->resetString)) {
         Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
         Cvar_ForceReset("cl_renderer");
-        Com_sprintf(dllName, sizeof(dllName), "%s" ARCH_STRING DLL_EXT, cl_renderer->string);
+        Com_sprintf(dllName, sizeof(dllName), "qla-%s" ARCH_STRING DLL_EXT, cl_renderer->string);
         rendererLib = Sys_LoadDll(dllName, qfalse);
     }
     if (!rendererLib && Q_stricmp(cl_renderer->string, "opengl2")) {
         Com_Printf("failed:\n\"%s\"\n", Sys_LibraryError());
-        Com_sprintf(dllName, sizeof(dllName), "opengl2" ARCH_STRING DLL_EXT);
+        Com_sprintf(dllName, sizeof(dllName), "qla-opengl2" ARCH_STRING DLL_EXT);
         rendererLib = Sys_LoadDll(dllName, qfalse);
     }
     if (!rendererLib) {
@@ -4935,7 +4935,7 @@ void CL_InitRef(void) {
     if (!ret) {
         char fallback[MAX_OSPATH];
 
-        Com_sprintf(fallback, sizeof(fallback), "%s" ARCH_STRING DLL_EXT, cl_renderer->resetString);
+        Com_sprintf(fallback, sizeof(fallback), "qla-%s" ARCH_STRING DLL_EXT, cl_renderer->resetString);
         if (Q_stricmp(dllName, fallback)) {
             Com_Printf("...going on with %s\n", fallback);
             Sys_UnloadLibrary(rendererLib);

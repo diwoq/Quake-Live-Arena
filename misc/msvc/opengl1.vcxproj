@@ -97,37 +97,37 @@
     <OutDir>..\..\build\$(Configuration)\$(PlatformTarget)\</OutDir>
     <IntDir>..\..\build\$(Configuration)\$(PlatformTarget)\$(ProjectName)\</IntDir>
     <LinkIncremental>false</LinkIncremental>
-    <TargetName>$(ProjectName)$(PlatformShortName)</TargetName>
+    <TargetName>qla-$(ProjectName)$(PlatformShortName)</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <OutDir>..\..\build\$(Configuration)\$(PlatformTarget)\</OutDir>
     <IntDir>..\..\build\$(Configuration)\$(PlatformTarget)\$(ProjectName)\</IntDir>
     <LinkIncremental>true</LinkIncremental>
-    <TargetName>$(ProjectName)$(PlatformShortName)</TargetName>
+    <TargetName>qla-$(ProjectName)$(PlatformShortName)</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <OutDir>..\..\build\$(Configuration)\x64\</OutDir>
     <IntDir>..\..\build\$(Configuration)\x64\$(ProjectName)\</IntDir>
     <LinkIncremental>false</LinkIncremental>
-    <TargetName>$(ProjectName)x86_64</TargetName>
+    <TargetName>qla-$(ProjectName)x86_64</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
     <OutDir>..\..\build\$(Configuration)\arm64\</OutDir>
     <IntDir>..\..\build\$(Configuration)\arm64\$(ProjectName)\</IntDir>
     <LinkIncremental>false</LinkIncremental>
-    <TargetName>$(ProjectName)arm64</TargetName>
+    <TargetName>qla-$(ProjectName)arm64</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <OutDir>..\..\build\$(Configuration)\x64\</OutDir>
     <IntDir>..\..\build\$(Configuration)\x64\$(ProjectName)\</IntDir>
     <LinkIncremental>true</LinkIncremental>
-    <TargetName>$(ProjectName)x86_64</TargetName>
+    <TargetName>qla-$(ProjectName)x86_64</TargetName>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
     <OutDir>..\..\build\$(Configuration)\arm64\</OutDir>
     <IntDir>..\..\build\$(Configuration)\arm64\$(ProjectName)\</IntDir>
     <LinkIncremental>true</LinkIncremental>
-    <TargetName>$(ProjectName)arm64</TargetName>
+    <TargetName>qla-$(ProjectName)arm64</TargetName>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <Midl>

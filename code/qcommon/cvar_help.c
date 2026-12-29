@@ -587,7 +587,7 @@ static const cvarHelp_t cvarHelp[] = {
 
     {"ui_browserSortKey", "column the server browser sorts by"},
     {"ui_browserShowFull", "the server browser lists full servers"},
-    {"ui_background", "your own image for the menu background, in place of the retail art: a 16:9 jpg, png or tga (1920x1080) from the baseq3 folder of your files, e.g. fondos/mio.jpg; empty = the retail art, also on the connecting screen"},
+    {"ui_background", "your own image for the menu background, in place of the retail art: a 16:9 jpg, png or tga (1920x1080) from the baseqz folder of your files, e.g. fondos/mio.jpg; empty = the retail art, also on the connecting screen"},
     {"ui_browserShowEmpty", "the server browser lists empty servers"},
     {"ui_browserMaster", "master server the server browser asks"},
     {"ui_browserGameType", "game type the server browser shows"},
@@ -1128,7 +1128,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"com_allowConsole", "lets the console be opened with the console key or toggleconsole"},
     {"cl_demoRecordMessage", "the recording indicator while a demo is being recorded: 0 none, 1 full, 2 short"},
     {"developer", "prints developer messages"},
-    {"logfile", "writes the console to qconsole.log; 2 writes each line at once"},
+    {"logfile", "writes the console to qla-console.log; 2 writes each line at once"},
     {"timescale", "game speed factor"},
     {"fixedtime", "each frame lasts this many milliseconds"},
     {"dedicated", "runs a dedicated server\n"
@@ -1642,9 +1642,9 @@ static const cvarHelp_t cvarHelp[] = {
                                    "hits are still decided by the server. On Quake III Arena this uses the server's projectile prediction"},
     {"cg_zoomAnimationTime", "milliseconds the zoom takes to go in or out, up to 500"},
     {"cl_gametypeConfig", "automatically executes the corresponding game mode config when loading a map, "
-                          "if the file exists in baseq3: ffa.cfg, duel.cfg, race.cfg, tdm.cfg, ca.cfg, ctf.cfg, "
+                          "if the file exists in baseqz: ffa.cfg, duel.cfg, race.cfg, tdm.cfg, ca.cfg, ctf.cfg, "
                           "1f.cfg, ob.cfg, har.cfg, ft.cfg, dom.cfg, ad.cfg or rr.cfg"},
-    {"cl_mapConfig", "executes mapConfig-<map>.cfg before the map loads, if the file exists in baseq3, as in "
+    {"cl_mapConfig", "executes mapConfig-<map>.cfg before the map loads, if the file exists in baseqz, as in "
                      "mapConfig-campgrounds.cfg; maps without a file of their own use mapConfig-default.cfg"},
     {"cg_drawCgaz", "displays a bar below the crosshair showing the angles at which speed can be gained while "
                     "strafing. grey indicates no gain, green indicates speed gain, bright green marks the optimal "
@@ -1739,7 +1739,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_projectileNudge", "milliseconds projectiles are drawn ahead to make up for your ping"},
     {"cg_forceDrawCrosshair", "draws the crosshair and the name under it even with " HC("cg_draw2D") " at 0"},
     {"cg_preferredStartingWeapons", "weapons to hold when you spawn, in order: the first one you have is selected, by short name (rl rg lg...) or number"},
-    {"appendlogfile", "1 adds to qconsole.log instead of starting it again"},
+    {"appendlogfile", "1 adds to qla-console.log instead of starting it again"},
     {"cl_avidemo", "saves a screenshot every frame at this many frames per second, the old way of making a video out of a demo; " HC("video") " is the new one"},
     {"cl_avidemo_latch", "value " HC("cl_avidemo") " takes once the demo reaches " HC("cl_avidemo_mintime")},
     {"cl_avidemo_mintime", "demo time, in milliseconds, from which " HC("cl_avidemo") " saves"},

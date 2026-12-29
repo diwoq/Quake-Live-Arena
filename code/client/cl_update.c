@@ -1353,7 +1353,7 @@ static qboolean CL_UpdateMove(const char* from, const char* to) {
 }
 
 static void CL_UpdateCleanup(void) {
-    static const char* const dirs[] = {"", "baseq3"};
+    static const char* const dirs[] = {"", "baseqz", "baseqz/qla"};
     char dir[MAX_OSPATH];
     char** list;
     int i, j, count;
@@ -1577,7 +1577,8 @@ void CL_UpdateApplyOnExit(void) {
         }
     }
 #ifdef _WIN32
-    RemoveDirectoryA(CL_UpdatePath(va("%s%cbaseq3", CL_UPDATE_STAGE, PATH_SEP)));
+    RemoveDirectoryA(CL_UpdatePath(va("%s%cbaseqz/qla", CL_UPDATE_STAGE, PATH_SEP)));
+    RemoveDirectoryA(CL_UpdatePath(va("%s%cbaseqz", CL_UPDATE_STAGE, PATH_SEP)));
     RemoveDirectoryA(CL_UpdatePath(CL_UPDATE_STAGE));
     if (clUpdateRestart && !Sys_OpenLauncher()) {
         STARTUPINFOA si;
@@ -1593,7 +1594,8 @@ void CL_UpdateApplyOnExit(void) {
         }
     }
 #else
-    rmdir(CL_UpdatePath(va("%s%cbaseq3", CL_UPDATE_STAGE, PATH_SEP)));
+    rmdir(CL_UpdatePath(va("%s%cbaseqz/qla", CL_UPDATE_STAGE, PATH_SEP)));
+    rmdir(CL_UpdatePath(va("%s%cbaseqz", CL_UPDATE_STAGE, PATH_SEP)));
     rmdir(CL_UpdatePath(CL_UPDATE_STAGE));
     if (clUpdateRestart && !Sys_OpenLauncher()) {
         char* args[2];
