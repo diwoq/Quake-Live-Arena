@@ -6197,6 +6197,71 @@ qboolean Menu_Parse(int handle, menuDef_t* menu) {
     return qfalse;
 }
 
+#ifdef CGAME_Q3A
+static void Menu_SetupQ3AScoreboard(menuDef_t* menu) {
+    const char* name = menu->window.name;
+    qboolean end;
+    itemDef_t* frame = NULL;
+    itemDef_t* logo;
+    int i;
+
+    if (!name) {
+        return;
+    }
+    end = !Q_stricmpn(name, "end", 3);
+    if (end) {
+        name += 3;
+    }
+    if (Q_stricmpn(name, "score_menu", 10) && Q_stricmpn(name, "teamscore_menu", 14)) {
+        return;
+    }
+
+    for (i = 0; i < menu->itemCount; i++) {
+        itemDef_t* item = menu->items[i];
+        windowDef_t* win = &item->window;
+        if (win->ownerDraw == UI_ADVERT && item->cellId == (end ? 2 : 3)) {
+            item->defaultContent = "ui/q3a/score_ad";
+        }
+        if (!win->name) {
+            continue;
+        }
+        if (!end && !Q_stricmp(win->name, "adframeL")) {
+            frame = item;
+        }
+        // Some team flags share the logo item name. Keep those intact.
+        if (end && !Q_stricmpn(win->name, "bgframeLogo", 11) && win->background &&
+            win->background == DC->registerShaderNoMip("ui/assets/score/logo2.tga")) {
+            float height = win->rectClient.w / Q3A_LOGO_ASPECT;
+            win->rectClient.y += (win->rectClient.h - height) * 0.5f;
+            win->rectClient.h = height;
+            win->background = DC->registerShaderNoMip(Q3A_LOGO_PATH);
+            win->style = WINDOW_STYLE_SHADER;
+        }
+    }
+
+    // In-game menus leave a 35-unit strip above the scores.
+    if (!frame || menu->itemCount >= MAX_MENUITEMS) {
+        return;
+    }
+    logo = UI_Alloc(sizeof(itemDef_t));
+    if (!logo) {
+        return;
+    }
+    Item_Init(logo);
+    logo->parent = menu;
+    logo->widescreen = frame->widescreen;
+    logo->window.name = "q3aLogo";
+    logo->window.flags = WINDOW_VISIBLE | WINDOW_DECORATION;
+    logo->window.style = WINDOW_STYLE_SHADER;
+    logo->window.background = DC->registerShaderNoMip(Q3A_LOGO_PATH);
+    logo->window.rectClient.x = frame->window.rectClient.x + 8;
+    logo->window.rectClient.y = frame->window.rectClient.y + 2;
+    logo->window.rectClient.w = 30 * Q3A_LOGO_ASPECT;
+    logo->window.rectClient.h = 30;
+    menu->items[menu->itemCount++] = logo;
+}
+#endif
+
 static void Menu_SetupAdverts(menuDef_t* menu) {
     int i;
     itemDef_t* item;
@@ -6218,6 +6283,9 @@ void Menu_New(int handle) {
     if (menuCount < MAX_MENUS) {
         Menu_Init(menu);
         if (Menu_Parse(handle, menu)) {
+#ifdef CGAME_Q3A
+            Menu_SetupQ3AScoreboard(menu);
+#endif
             Menu_PostParse(menu);
             Menu_SetupAdverts(menu);
             menuCount++;

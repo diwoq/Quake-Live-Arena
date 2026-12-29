@@ -125,6 +125,11 @@ typedef struct {
 
 typedef rectDef_t Rectangle;
 
+#ifdef CGAME_Q3A
+#define Q3A_LOGO_PATH "ui/q3a/arena.png"
+#define Q3A_LOGO_ASPECT (1139.0f / 520.0f)
+#endif
+
 typedef struct {
     Rectangle rect;
     Rectangle rectClient;

@@ -4189,8 +4189,12 @@ void CG_Init(int serverMessageNum, int serverCommandSequence, int clientNum) {
 
     cgs.media.loadingbackShader = trap_R_RegisterShaderNoMip("levelshots/loadingback.jpg");
     cgs.media.gtBackgroundShader = trap_R_RegisterShaderNoMip("ui/assets/main_menu/gt_background.png");
+#ifdef CGAME_Q3A
+    cgs.media.qlLogoShader = trap_R_RegisterShaderNoMip(Q3A_LOGO_PATH);
+#else
     cgs.media.qlLogoShader = trap_R_RegisterShaderNoMip("ui/assets/main_menu/ql_logo.png");
     cgs.media.logoBackgroundShader = trap_R_RegisterShaderNoMip("ui/assets/main_menu/logo_background.png");
+#endif
     cgs.media.backscreenSmokeShader = trap_R_RegisterShaderNoMip("ui/assets/backscreen_smoke.jpg");
 
     cg.speedBarColor1[0] = 0.0f; cg.speedBarColor1[1] = 1.0f;

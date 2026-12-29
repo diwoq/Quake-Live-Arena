@@ -20,7 +20,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "cg_local.h"
+#ifdef CGAME_Q3A
+#include "../ui/ui_shared.h"
+#else
 #include "../../ui/menudef.h"
+#endif
 
 #define MAX_LOADING_PLAYER_ICONS 16
 #define MAX_LOADING_ITEM_ICONS 26
@@ -91,6 +95,9 @@ void CG_DrawInformation(void) {
     const char *sAuthor, *sAuthor2;
     const char *gametypeName;
     qhandle_t levelshot;
+#ifdef CGAME_Q3A
+    float shotAspect = 4.0f / 3.0f;
+#endif
     int i;
     int w;
     float s1, s2;
@@ -108,10 +115,12 @@ void CG_DrawInformation(void) {
     cgs.customSettings = atoi(CG_ConfigString(CS_CUSTOM_SETTINGS));
 
     s = Info_ValueForKey(info, "mapname");
-#ifdef CGAME_Q3A
-    levelshot = trap_R_RegisterShaderNoMip("ui/browser/q3a_loadscreen.png");
-#else
     levelshot = trap_R_RegisterShaderNoMip(va("levelshots/%s.tga", s));
+#ifdef CGAME_Q3A
+    if (!levelshot) {
+        levelshot = trap_R_RegisterShaderNoMip("ui/browser/q3a_loadscreen.png");
+        shotAspect = 1100.0f / 620.0f;
+    }
 #endif
     if (!levelshot) {
         levelshot = trap_R_RegisterShaderNoMip("menu/art/unknownmap");
@@ -132,7 +141,7 @@ void CG_DrawInformation(void) {
 #ifdef CGAME_Q3A
     {
         float width = cgs.glconfig.vidWidth, height = cgs.glconfig.vidHeight;
-        float ratio = (width / height) * (620.0f / 1100.0f);
+        float ratio = (width / height) / shotAspect;
         float u = ratio < 1 ? (1 - ratio) * 0.5f : 0;
         float v = ratio > 1 ? (1 - 1 / ratio) * 0.5f : 0;
         trap_R_DrawStretchPic(0, 0, width, height, u, v, 1 - u, 1 - v, levelshot);
@@ -151,7 +160,11 @@ void CG_DrawInformation(void) {
     }
 
     if (cgs.media.qlLogoShader) {
+#ifdef CGAME_Q3A
+        CG_DrawPic(8, 2, 60 * Q3A_LOGO_ASPECT, 60, cgs.media.qlLogoShader);
+#else
         CG_DrawPic(0, 0, 256, 64, cgs.media.qlLogoShader);
+#endif
     }
 
     CG_FillRect(-400, 400, 1440, 80, colorBarEmpty);
