@@ -3190,7 +3190,7 @@ typedef struct {
 
 static struct {
     void* mutex;
-    volatile int state;
+    Q_ATOMIC int state;
     qboolean active;
     steamP2PPacket_t slots[STEAM_P2P_CHANNELS][STEAM_P2P_SLOTS];
     int head[STEAM_P2P_CHANNELS];

@@ -1433,10 +1433,11 @@ static SDL_ThreadID smpThreadId;
 static SDL_Mutex* smpMutex = NULL;
 static SDL_Condition* smpCond = NULL;
 static void (*smpFunction)(void);
-static void* volatile smpData;
-static qboolean smpBusy;
-static qboolean smpQuit;
-static qboolean smpRelease;
+static void* Q_ATOMIC smpData;
+static Q_ATOMIC qboolean smpBusy;
+static Q_ATOMIC qboolean smpQuit;
+static Q_ATOMIC qboolean smpRelease;
+static qboolean smpSpin;
 static int smpOwner;
 
 static void GLimp_DestroyRenderSync(void) {

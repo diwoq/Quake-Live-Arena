@@ -1163,7 +1163,7 @@ typedef struct {
 	int				fileLen;
 	byte			*pixels;
 	int				width, height;
-	volatile int	state;
+	Q_ATOMIC int	state;
 } prefetchEntry_t;
 
 static prefetchEntry_t	r_prefetch[R_PREFETCH_MAX];

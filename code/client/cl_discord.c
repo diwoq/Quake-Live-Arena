@@ -75,7 +75,7 @@ static long long discordSince;
 static byte discordIn[16384];
 static int discordInLen;
 static void* discordMutex;
-static volatile int discordThreadState;
+static Q_ATOMIC int discordThreadState;
 static qboolean discordWanted;
 static char discordPending[2048];
 

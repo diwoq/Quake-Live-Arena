@@ -147,7 +147,7 @@ typedef struct {
     int fileLen;
     byte* pcm;
     snd_info_t info;
-    volatile int state;
+    Q_ATOMIC int state;
 } soundJob_t;
 
 static soundJob_t s_soundJobs[MAX_SOUND_JOBS];
