@@ -926,6 +926,8 @@ void Sys_FreeFileList(char** list);
 void Sys_Sleep(int msec);
 
 qboolean Sys_LowPhysicalMemory(void);
+void* Sys_ReserveMemory(size_t size);
+qboolean Sys_CommitMemory(void* data, size_t size);
 void Sys_Beep(void);
 
 void Sys_SetEnv(const char* name, const char* value);

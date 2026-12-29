@@ -38,6 +38,9 @@ int demo_protocols[] = {0};
 #define MIN_DEDICATED_COMHUNKMEGS 1
 #define MIN_COMHUNKMEGS 128
 #define DEF_COMHUNKMEGS 128
+#define RESERVED_HUNKMEGS 1536
+#define MAX_HUNKMEGS 2040
+#define HUNK_STEP (4 * 1024 * 1024)
 #define DEF_COMZONEMEGS 64
 #define DEF_COMHUNKMEGS_S XSTRING(DEF_COMHUNKMEGS)
 #define DEF_COMZONEMEGS_S XSTRING(DEF_COMZONEMEGS)
@@ -1012,6 +1015,7 @@ static hunkUsed_t *hunk_permanent, *hunk_temp;
 
 static byte* s_hunkData = NULL;
 static int s_hunkTotal;
+static int s_hunkReady[2];
 
 static int s_zoneTotal;
 static int s_smallZoneTotal;
@@ -1236,10 +1240,25 @@ void Hunk_SmallLog(void) {
     FS_Write(buf, strlen(buf), logfile);
 }
 
+static qboolean Hunk_Grow(const hunkUsed_t* bank, int used) {
+    int* ready = &s_hunkReady[bank == &hunk_high];
+    int grown;
+
+    if (used <= *ready) {
+        return qtrue;
+    }
+    grown = MIN(PAD(used, HUNK_STEP), s_hunkTotal);
+    if (!Sys_CommitMemory(bank == &hunk_high ? s_hunkData + s_hunkTotal - grown : s_hunkData + *ready, grown - *ready)) {
+        return qfalse;
+    }
+    *ready = grown;
+    return qtrue;
+}
+
 void Com_InitHunkMemory(void) {
     cvar_t* cv;
     int nMinAlloc;
-    char* pMsg = NULL;
+    int megs;
 
     if (FS_LoadStack() != 0) {
         Com_Error(ERR_FATAL, "Hunk initialization failed. File system load stack not zero");
@@ -1250,24 +1269,18 @@ void Com_InitHunkMemory(void) {
 
     if (com_dedicated && com_dedicated->integer) {
         nMinAlloc = MIN_DEDICATED_COMHUNKMEGS;
-        pMsg = "Minimum com_hunkMegs for a dedicated server is %i, allocating %i megs.\n";
     } else {
         nMinAlloc = MIN_COMHUNKMEGS;
-        pMsg = "Minimum com_hunkMegs is %i, allocating %i megs.\n";
     }
+    nMinAlloc = Com_Clamp(nMinAlloc, MAX_HUNKMEGS, cv->integer);
 
-    if (cv->integer < nMinAlloc) {
-        s_hunkTotal = 1024 * 1024 * nMinAlloc;
-        Com_Printf(pMsg, nMinAlloc, s_hunkTotal / (1024 * 1024));
-    } else {
-        s_hunkTotal = cv->integer * 1024 * 1024;
+    for (megs = MAX(nMinAlloc, RESERVED_HUNKMEGS); !s_hunkData && megs >= nMinAlloc; megs = megs > nMinAlloc ? MAX(nMinAlloc, megs / 2) : 0) {
+        s_hunkTotal = megs * 1024 * 1024;
+        s_hunkData = Sys_ReserveMemory(s_hunkTotal);
     }
-
-    s_hunkData = calloc(s_hunkTotal + 31, 1);
     if (!s_hunkData) {
-        Com_Error(ERR_FATAL, "Hunk data failed to allocate %i megs", s_hunkTotal / (1024 * 1024));
+        Com_Error(ERR_FATAL, "Hunk data failed to allocate %i megs", nMinAlloc);
     }
-    s_hunkData = (byte*)(((intptr_t)s_hunkData + 31) & ~31);
     Hunk_Clear();
 
     Cmd_AddCommand("meminfo", Com_Meminfo_f);
@@ -1377,7 +1390,7 @@ void* Hunk_Alloc(int size, ha_pref preference) {
 
     size = (size + 31) & ~31;
 
-    if (hunk_low.temp + hunk_high.temp + size > s_hunkTotal) {
+    if (size < 0 || (int64_t)hunk_low.temp + hunk_high.temp + size > s_hunkTotal || !Hunk_Grow(hunk_permanent, hunk_permanent->permanent + size)) {
 #ifdef HUNK_DEBUG
         Hunk_Log();
         Hunk_SmallLog();
@@ -1429,7 +1442,7 @@ void* Hunk_AllocateTempMemory(int size) {
 
     size = PAD(size, sizeof(intptr_t)) + sizeof(hunkHeader_t);
 
-    if (hunk_temp->temp + hunk_permanent->permanent + size > s_hunkTotal) {
+    if (size < 0 || (int64_t)hunk_temp->temp + hunk_permanent->permanent + size > s_hunkTotal || !Hunk_Grow(hunk_temp, hunk_temp->temp + size)) {
         Com_Error(ERR_DROP, "Hunk_AllocateTempMemory: failed on %i", size);
     }
 

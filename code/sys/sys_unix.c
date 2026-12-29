@@ -678,6 +678,16 @@ qboolean Sys_LowPhysicalMemory(void) {
     return qfalse;
 }
 
+void* Sys_ReserveMemory(size_t size) {
+    void* data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+
+    return data == MAP_FAILED ? NULL : data;
+}
+
+qboolean Sys_CommitMemory(void* data, size_t size) {
+    return qtrue;
+}
+
 qboolean Sys_PathIsDir(const char* path) {
     struct stat buf;
 

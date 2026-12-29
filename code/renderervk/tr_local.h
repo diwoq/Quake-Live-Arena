@@ -894,7 +894,7 @@ void		R_ModelBounds( qhandle_t handle, vec3_t mins, vec3_t maxs );
 
 void		R_Modellist_f (void);
 
-#define	MAX_DRAWIMAGES			2048
+#define	MAX_DRAWIMAGES			8192
 #define	MAX_SKINS				1024
 
 #define	MAX_DRAWSURFS			0x20000
