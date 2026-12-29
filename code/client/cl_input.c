@@ -815,9 +815,18 @@ qboolean CL_GetPendingCmd(usercmd_t* ucmd) {
     return qtrue;
 }
 
+static qboolean CL_NeedsLongCommands(void) {
+    const usercmd_t* cmd = &cl.cmds[cl.cmdNumber & CMD_MASK];
+    const playerState_t* ps = &cl.snap.ps;
+    const qboolean slow = (qboolean)(cmd->upmove < 0 || (ps->pm_flags & PMF_DUCKED) || ps->groundEntityNum == ENTITYNUM_NONE);
+    const float limit = slow ? CL_CMD_SLOW_SPEED : CL_CMD_STILL_SPEED;
+
+    return (qboolean)((cmd->forwardmove || cmd->rightmove) && VectorLengthSquared(ps->velocity) < limit * limit);
+}
+
 static qboolean CL_FixedCommands(void) {
     if (com_maxfps->integer <= 0 || com_maxfps->integer > 250) {
-        return (qboolean)!(cl_cmdPerFrame->integer && CL_IsQzServer());
+        return (qboolean)!(cl_cmdPerFrame->integer && CL_IsQzServer() && !CL_NeedsLongCommands());
     }
     return (qboolean)(com_maxfps->integer < 30);
 }
@@ -825,6 +834,7 @@ static qboolean CL_FixedCommands(void) {
 void CL_CreateNewCommands(void) {
     usercmd_t cmd;
     int cmdNum;
+    qboolean fixed;
     int credit;
     int steps = 1;
     int now;
@@ -857,9 +867,9 @@ void CL_CreateNewCommands(void) {
         credit = CL_CMD_CREDIT_MAX;
     }
     cl_cmdCredit = credit;
+    fixed = CL_FixedCommands();
     if (clc.state == CA_ACTIVE && cl.cmdNumber > 0) {
         int last = cl.cmds[cl.cmdNumber & CMD_MASK].serverTime;
-        qboolean fixed = CL_FixedCommands();
         qboolean fire = (qboolean)(((cmd.buttons | cl_pendingButtons) & BUTTON_ATTACK) &&
                                    !(cl.cmds[cl.cmdNumber & CMD_MASK].buttons & BUTTON_ATTACK) && credit >= -CL_CMD_MSEC);
 
@@ -893,7 +903,7 @@ void CL_CreateNewCommands(void) {
     cl_pendingButtons = 0;
     cl_pendingUp = 0;
     cl_pendingValid = qfalse;
-    cl_cmdCredit = credit - CL_CMD_MSEC;
+    cl_cmdCredit = fixed ? credit - CL_CMD_MSEC : 0;
 
     for (i = steps - 1; i >= 0; i--) {
         cl.cmdNumber++;

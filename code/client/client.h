@@ -413,6 +413,8 @@ qboolean CL_IsQzServer(void);
 #define CL_CMD_MSEC_MIN 3
 #define CL_CMD_CREDIT_MAX 6
 #define CL_CMD_SPLIT_MAX 16
+#define CL_CMD_SLOW_SPEED 120.0f
+#define CL_CMD_STILL_SPEED 10.0f
 void CL_ClearState(void);
 void CL_ReadPackets(void);
 
