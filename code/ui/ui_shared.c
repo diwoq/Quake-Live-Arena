@@ -6201,8 +6201,6 @@ qboolean Menu_Parse(int handle, menuDef_t* menu) {
 static void Menu_SetupQ3AScoreboard(menuDef_t* menu) {
     const char* name = menu->window.name;
     qboolean end;
-    itemDef_t* frame = NULL;
-    itemDef_t* logo;
     int i;
 
     if (!name) {
@@ -6222,43 +6220,12 @@ static void Menu_SetupQ3AScoreboard(menuDef_t* menu) {
         if (win->ownerDraw == UI_ADVERT && item->cellId == (end ? 2 : 3)) {
             item->defaultContent = "ui/q3a/score_ad";
         }
-        if (!win->name) {
-            continue;
-        }
-        if (!end && !Q_stricmp(win->name, "adframeL")) {
-            frame = item;
-        }
         // Some team flags share the logo item name. Keep those intact.
-        if (end && !Q_stricmpn(win->name, "bgframeLogo", 11) && win->background &&
+        if (end && win->name && !Q_stricmpn(win->name, "bgframeLogo", 11) && win->background &&
             win->background == DC->registerShaderNoMip("ui/assets/score/logo2.tga")) {
-            float height = win->rectClient.w / Q3A_LOGO_ASPECT;
-            win->rectClient.y += (win->rectClient.h - height) * 0.5f;
-            win->rectClient.h = height;
-            win->background = DC->registerShaderNoMip(Q3A_LOGO_PATH);
-            win->style = WINDOW_STYLE_SHADER;
+            win->flags &= ~WINDOW_VISIBLE;
         }
     }
-
-    // In-game menus leave a 35-unit strip above the scores.
-    if (!frame || menu->itemCount >= MAX_MENUITEMS) {
-        return;
-    }
-    logo = UI_Alloc(sizeof(itemDef_t));
-    if (!logo) {
-        return;
-    }
-    Item_Init(logo);
-    logo->parent = menu;
-    logo->widescreen = frame->widescreen;
-    logo->window.name = "q3aLogo";
-    logo->window.flags = WINDOW_VISIBLE | WINDOW_DECORATION;
-    logo->window.style = WINDOW_STYLE_SHADER;
-    logo->window.background = DC->registerShaderNoMip(Q3A_LOGO_PATH);
-    logo->window.rectClient.x = frame->window.rectClient.x + 8;
-    logo->window.rectClient.y = frame->window.rectClient.y + 2;
-    logo->window.rectClient.w = 30 * Q3A_LOGO_ASPECT;
-    logo->window.rectClient.h = 30;
-    menu->items[menu->itemCount++] = logo;
 }
 #endif
 
