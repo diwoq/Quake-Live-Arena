@@ -836,6 +836,7 @@ powershell.exe -NoLogo -ExecutionPolicy Bypass -File "..\..\code\tools\Make-Pak0
     <ClCompile Include="..\..\code\zlib\uncompr.c" />
     <ClCompile Include="..\..\code\zlib\inftrees.c" />
     <ClCompile Include="..\..\code\zlib\zutil.c" />
+    <ClCompile Include="..\..\code\libdeflate\libdeflate.c" />
     <ClCompile Include="..\..\code\qcommon\q_math_sse.c" />
   </ItemGroup>
   <ItemGroup>

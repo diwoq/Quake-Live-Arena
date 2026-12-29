@@ -220,6 +220,7 @@ VORBISDIR=$(MOUNT_DIR)/libvorbis
 OPUSDIR=$(MOUNT_DIR)/opus
 OPUSFILEDIR=$(MOUNT_DIR)/opusfile
 ZDIR=$(MOUNT_DIR)/zlib
+LIBDEFLATEDIR=$(MOUNT_DIR)/libdeflate
 TOOLSDIR=$(MOUNT_DIR)/tools
 WEBDIR=$(MOUNT_DIR)/web
 SDLHDIR=$(MOUNT_DIR)/SDL3
@@ -1989,6 +1990,9 @@ Q3OBJ += \
 endif
 endif
 
+Q3OBJ += \
+  $(B)/client/libdeflate.o
+
 ifeq ($(USE_INTERNAL_ZLIB),1)
 Q3OBJ += \
   $(B)/client/adler32.o \
@@ -2250,6 +2254,9 @@ $(B)/client/%.o: $(OPUSFILEDIR)/src/%.c
 	$(DO_CC)
 
 $(B)/client/%.o: $(ZDIR)/%.c
+	$(DO_CC)
+
+$(B)/client/%.o: $(LIBDEFLATEDIR)/%.c
 	$(DO_CC)
 
 $(B)/client/%.o: $(SDLDIR)/%.c

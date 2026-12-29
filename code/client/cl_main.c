@@ -22,6 +22,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include <limits.h>
 #include "zlib.h"
+#include "../libdeflate/libdeflate.h"
 
 #include "../qcommon/q_steam.h"
 #include "../qcommon/official_key.h"
@@ -3816,21 +3817,16 @@ int CL_ScaledMilliseconds(void) {
 }
 
 static int CL_RefInflate(void* dest, uint32_t* destLen, const void* src, uint32_t srcLen) {
-    z_stream stream;
-    int result;
+    struct libdeflate_decompressor* decompressor = libdeflate_alloc_decompressor();
+    enum libdeflate_result result = LIBDEFLATE_BAD_DATA;
+    size_t size = 0;
 
-    Com_Memset(&stream, 0, sizeof(stream));
-    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
-        return -1;
+    if (decompressor) {
+        result = libdeflate_deflate_decompress(decompressor, src, srcLen, dest, *destLen, &size);
+        libdeflate_free_decompressor(decompressor);
     }
-    stream.next_in = (Bytef*)src;
-    stream.avail_in = srcLen;
-    stream.next_out = (Bytef*)dest;
-    stream.avail_out = *destLen;
-    result = inflate(&stream, Z_FINISH);
-    *destLen = stream.total_out;
-    inflateEnd(&stream);
-    return result == Z_STREAM_END ? 0 : -1;
+    *destLen = (uint32_t)size;
+    return result == LIBDEFLATE_SUCCESS ? 0 : -1;
 }
 
 void CL_InitRef(void) {
