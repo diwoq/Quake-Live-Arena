@@ -1513,6 +1513,7 @@ static void CG_ParseQ3ATeamScores(void) {
     cgs.q3aFreeze = cgs.gametype != GT_CA && atoi(CG_Q3ARawConfigString(Q3A_CS_OSP_FREEZE)) != 0;
     if (cgs.q3aFreeze && (redScore != cgs.scores1 || blueScore != cgs.scores2)) {
         cgs.q3aDstatusReceivedTime = 0;
+        CG_ClearRoundSpecificTeamTaskMarks();
     }
     if (cgs.q3aFreeze || cgs.gametype == GT_CA) {
         sscanf(CG_ConfigString(CS_SCORES1), "%d %d", &redScore, &redAlive);
@@ -2205,6 +2206,12 @@ static void CG_ConfigStringModified(void) {
         CG_ParsePmoveParams();
 #endif
     } else if (num == CS_WARMUP) {
+#ifdef CGAME_Q3A
+        // OSP2-BE resets markers when the server ends the CA warmup.
+        if (cgs.gametype == GT_CA && atoi(str) == 0 && cg.warmup) {
+            CG_ClearAllTeamTaskMarks();
+        }
+#endif
         CG_ParseWarmup();
 #ifdef CGAME_Q3A
     } else if (num == CS_SCORES1 || num == CS_SCORES2) {

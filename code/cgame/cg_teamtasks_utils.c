@@ -431,6 +431,20 @@ qboolean CG_TeamTaskShouldUseDeadHereWarn(void)
 	       || CG_GetDeadInFreeze(cg.clientNum);
 }
 
+void CG_ClearAllTeamTaskMarks(void)
+{
+	cgs_teamMarkers_t* tm = &cg.teamMarkers;
+
+	tm->numTeamTaskMarks = 0;
+	tm->packRoundNextFrame = qfalse;
+	tm->packLocalDeathNextFrame = qfalse;
+	tm->packHereDeadClientMask0 = 0;
+	tm->packHereDeadClientMask1 = 0;
+	tm->pendingDeathTask = 0;
+	tm->deathPositionValid = qfalse;
+	memset(tm->allyDeathPositionValid, 0, sizeof(tm->allyDeathPositionValid));
+}
+
 /*
 =================
 CG_ClearRoundSpecificTeamTaskMarks

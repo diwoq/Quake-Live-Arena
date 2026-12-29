@@ -195,6 +195,8 @@ extern vmCvar_t sensitivity;
 extern vmCvar_t m_pitch;
 
 void CG_TeamTaskUpdateFrame(void);
+void CG_ClearAllTeamTaskMarks(void);
+void CG_ClearRoundSpecificTeamTaskMarks(void);
 void CG_UpdateTeamTaskPositions(void);
 void CG_UpdateDeathTaskPosition(const playerState_t* previous);
 void CG_FlushPendingDeathTask(void);
