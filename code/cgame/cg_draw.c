@@ -909,6 +909,9 @@ static float CG_DrawInfoBoxes(float y, stereoFrame_t stereoFrame) {
 			n = CG_AddInfoBox(boxes, n, s);
 		}
 	}
+	if (cg_drawScoreGap.integer == 2 && CG_ScoreGap(&i)) {
+		n = CG_AddInfoBox(boxes, n, va("Gap: %+i", i));
+	}
 	n = CG_AddLatencyBoxes(boxes, n);
 	if (ch_drawSpectators.integer && cg.snap->ps.persistant[PERS_FOLLOWERS] > 0) {
 		n = CG_AddInfoBox(boxes, n, va("Spectators: %i", cg.snap->ps.persistant[PERS_FOLLOWERS]));

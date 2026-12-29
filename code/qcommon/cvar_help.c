@@ -445,6 +445,10 @@ static const cvarHelp_t cvarHelp[] = {
                         HV("0") "Off\n"
                         HV("1") "Score and thaws\n"
                         HV("2") "Damage and thaws"},
+    {"cg_drawScoreGap", "In FFA and Duel, show the gap to first place or your lead over second place.\n"
+                        HV("0") "Off\n"
+                        HV("1") "Next to your score\n"
+                        HV("2") "Next to the FPS counter"},
     {"cg_forceEnemyModel", "model every enemy is drawn with; empty for their own"},
     {"cg_forceEnemySkin", "Sets the skin for all enemies, with or without " HC("cg_forceEnemyModel") ".\n"
                           HV("red") "Red team skin\n"

@@ -617,6 +617,40 @@ static void CG_DrawPlaceTeamLine(rectDef_t* rect, float scale, vec4_t color, int
                 textStyle);
 }
 
+qboolean CG_ScoreGap(int* gap) {
+    int mine, other;
+
+    if (!cg.snap || (cgs.gametype != GT_FFA && cgs.gametype != GT_DUEL) || cgs.scores1 == SCORE_NOT_PRESENT ||
+        cg.snap->ps.persistant[PERS_TEAM] == TEAM_SPECTATOR) {
+        return qfalse;
+    }
+    mine = cg.snap->ps.persistant[PERS_SCORE];
+    other = mine >= cgs.scores1 ? cgs.scores2 : cgs.scores1;
+    if (other == SCORE_NOT_PRESENT) {
+        return qfalse;
+    }
+    *gap = mine - other;
+    return qtrue;
+}
+
+static void CG_DrawScoreGap(float left, float right, float y, float scale) {
+    static const vec4_t band = {0.0f, 0.0f, 0.0f, 0.45f}, ahead = {0.55f, 1.0f, 0.55f, 1.0f}, behind = {1.0f, 0.6f, 0.55f, 1.0f};
+    float cap, w, h, x;
+    const char* text;
+    int gap;
+
+    if (cg_drawScoreGap.integer != 1 || !CG_ScoreGap(&gap)) {
+        return;
+    }
+    text = va("%+i", gap);
+    cap = CG_DrawTextCapHeight(scale, 0);
+    w = (float)CG_DrawTextWidth(text, scale, 0, 0) + 8.0f;
+    h = cap + 8.0f;
+    x = left + right > 640.0f ? left - w : right;
+    CG_FillRect(x, y - (h + cap) * 0.5f, w, h, band);
+    CG_DrawText(x + 4.0f, y, 0, scale, gap > 0 ? ahead : gap < 0 ? behind : colorWhite, text, 0, 0, 0);
+}
+
 static void CG_DrawFirstPlaceScore(rectDef_t* rect, float scale, vec4_t color, int textStyle) {
     char scoreText[15];
     char teamName[64];
@@ -644,6 +678,9 @@ static void CG_DrawFirstPlaceScore(rectDef_t* rect, float scale, vec4_t color, i
             Q_strncpyz(scoreText, va(" %d", score), sizeof(scoreText));
         }
         CG_DrawPlaceLine(rect, scale, color, textStyle, "1. ", cgs.firstPlaceName, scoreText);
+        if (CG_LocalPlayerLeads() || CG_LocalTiedAndListedFirst()) {
+            CG_DrawScoreGap(rect->x, rect->x + rect->w + 9.0f, rect->y, scale);
+        }
         return;
     }
 
@@ -671,6 +708,7 @@ static void CG_DrawSecondPlaceScore(rectDef_t* rect, float scale, vec4_t color, 
     char teamName[64];
     int score = cgs.scores2;
     int clientNum, rank, place;
+    qboolean mine;
 
     if (score == SCORE_NOT_PRESENT) {
         if (!CG_PlaceIsIndividual()) {
@@ -685,8 +723,8 @@ static void CG_DrawSecondPlaceScore(rectDef_t* rect, float scale, vec4_t color, 
         clientNum = cg.snap->ps.clientNum;
         rank = cg.snap->ps.persistant[PERS_RANK] & ~RANK_TIED_FLAG;
 
-        if (!CG_LocalPlayerLeads() && !CG_LocalTiedAndListedFirst() &&
-            cg.snap->ps.persistant[PERS_TEAM] != TEAM_SPECTATOR) {
+        mine = !CG_LocalPlayerLeads() && !CG_LocalTiedAndListedFirst() && cg.snap->ps.persistant[PERS_TEAM] != TEAM_SPECTATOR;
+        if (mine) {
             Q_strncpyz(name, cgs.clientinfo[clientNum].name, sizeof(name));
             place = rank + 1;
             if (cgs.gametype == GT_RACE) {
@@ -711,6 +749,9 @@ static void CG_DrawSecondPlaceScore(rectDef_t* rect, float scale, vec4_t color, 
             Q_strncpyz(scoreText, va(" %d", score), sizeof(scoreText));
         }
         CG_DrawPlaceLine(rect, scale, color, textStyle, placeText, name, scoreText);
+        if (mine) {
+            CG_DrawScoreGap(rect->x, rect->x + rect->w + 9.0f, rect->y, scale);
+        }
         return;
     }
 
@@ -3846,6 +3887,10 @@ static void CG_DrawScoreByOwnerDraw(int ownerDraw, rectDef_t *rect, float scale,
 
     x = CG_OwnerDrawAlignX(rect, buf, scale, align);
     CG_OwnerDrawText(x, rect->y, scale, color, buf, 0, 0, textStyle);
+    if (ownerDraw == CG_PLAYER_SCORE) {
+        x = rect->x - (align == ITEM_ALIGN_CENTER ? rect->w * 0.5f : align == ITEM_ALIGN_RIGHT ? rect->w : 0.0f);
+        CG_DrawScoreGap(x - 1.0f, x + rect->w + 1.0f, rect->y, scale);
+    }
 }
 
 static void CG_DrawScoreboardPlayerHead(rectDef_t *rect, int ownerDraw) {
