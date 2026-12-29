@@ -2865,14 +2865,6 @@ static shader_t *FinishShader( void ) {
 								def.shader_type = TYPE_MULTI_TEXTURE_MUL2_IDENTITY;
 							}
 						}
-						else if ( pStage->bundle[0].rgbGen == CGEN_IDENTITY_LIGHTING && pStage->bundle[1].rgbGen == CGEN_IDENTITY_LIGHTING && pStage->bundle[0].alphaGen == pStage->bundle[1].alphaGen ) {
-							if ( pStage->bundle[0].alphaGen == AGEN_SKIP || pStage->bundle[0].alphaGen == AGEN_IDENTITY ) {
-								pStage->tessFlags = TESS_ST0 | TESS_ST1;
-								def.shader_type = TYPE_MULTI_TEXTURE_MUL2_FIXED_COLOR;
-								def.color.rgb = tr.identityLightByte;
-								def.color.alpha = pStage->bundle[0].alphaGen == AGEN_IDENTITY ? 255 : tr.identityLightByte;
-							}
-						}
 					}
 					break;
 				case GL_ADD:
