@@ -5417,7 +5417,11 @@ void CL_Init(void) {
     Cvar_Get("cg_predictItems", "1", CVAR_USERINFO | CVAR_ARCHIVE);
     Cvar_Get("cg_damagePlum", DAMAGE_PLUM_DEFAULT_WEAPONS, 0);
     Cvar_SetDescription(Cvar_Get("cg_damagePlumsWeapons", "511", CVAR_ARCHIVE),
-                        "Weapon mask for damage numbers on Q3A servers (511 = all, 0 = none).");
+                        "Damage numbers on Q3A servers. Add the values for the weapons you want:\n"
+                        "  1 = Gauntlet, 2 = Machine Gun, 4 = Shotgun\n"
+                        "  8 = Grenade Launcher, 16 = Rocket Launcher, 32 = Lightning Gun\n"
+                        "  64 = Railgun, 128 = Plasma Gun, 256 = BFG\n"
+                        "0 = none, 511 = all (default). Example: 80 = Rocket Launcher + Railgun (16 + 64).");
     Cvar_RegisterSystem("qla", PRODUCT_VERSION, CVAR_USERINFO);
     Cvar_RegisterSystem("osp_client", "1008_QLA_" PRODUCT_VERSION, 0);
     Cvar_Get("cl_guid", "", CVAR_ROM | CVAR_PROTECTED);
