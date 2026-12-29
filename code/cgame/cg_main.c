@@ -2908,11 +2908,38 @@ static int CG_FeederCount(float feederID) {
     return count;
 }
 
-static void CG_FocusOwnScore(menuDef_t* menu, int feeder) {
-    if (cg.selectedScore != cg.focusedScore) {
-        Menu_ShowFeederSelection(menu, feeder);
-        cg.focusedScore = cg.selectedScore;
+extern menuDef_t* menuScoreboard;
+extern menuDef_t* menuEndScoreboard;
+
+static int CG_OwnScoreRow(void) {
+    int row = 0;
+    int i;
+
+    if (cg.selectedScore < 0) {
+        return -1;
     }
+    for (i = 0; i < cg.selectedScore; i++) {
+        if (cg.scores[i].team == cg.scores[cg.selectedScore].team) {
+            row++;
+        }
+    }
+    return row;
+}
+
+static void CG_ShowOwnScore(menuDef_t* menu, int feeder, int other) {
+    qboolean fresh = cg.focusedFeeder != feeder ? qtrue : qfalse;
+    int row = CG_OwnScoreRow();
+
+    if (fresh || cg.focusedRow != row) {
+        Menu_ShowFeederRow(menu, feeder, menu == menuEndScoreboard ? 0 : MAX(0, row));
+    } else {
+        Menu_ShowFeederRow(menu, feeder, -1);
+    }
+    if (other) {
+        Menu_ShowFeederRow(menu, other, fresh ? 0 : -1);
+    }
+    cg.focusedFeeder = feeder;
+    cg.focusedRow = row;
 }
 
 void CG_SetScoreSelection(void* p) {
@@ -2943,23 +2970,20 @@ void CG_SetScoreSelection(void* p) {
             feeder = FEEDER_BLUETEAM_LIST;
             other = FEEDER_REDTEAM_LIST;
         }
-        Menu_SetFeederSelection(menu, feeder, cg.selectedScore, NULL);
+        Menu_SetFeederSelection(menu, feeder, menu == menuEndScoreboard ? CG_OwnScoreRow() : cg.selectedScore, NULL);
         Menu_SetFeederSelection(menu, other, -1, NULL);
-        CG_FocusOwnScore(menu, feeder);
+        CG_ShowOwnScore(menu, feeder, other);
     } else {
         Menu_SetFeederSelection(menu, FEEDER_SCOREBOARD, cg.selectedScore, NULL);
-        CG_FocusOwnScore(menu, FEEDER_SCOREBOARD);
+        CG_ShowOwnScore(menu, FEEDER_SCOREBOARD, 0);
     }
 }
-
-extern menuDef_t* menuScoreboard;
-extern menuDef_t* menuEndScoreboard;
 
 void CG_SetScoreboardSelection(void) {
     if (!cg.snap) {
         return;
     }
-    CG_SetScoreSelection(cg.snap->ps.pm_type == PM_INTERMISSION ? menuEndScoreboard : menuScoreboard);
+    CG_SetScoreSelection(cg.predictedPlayerState.pm_type == PM_INTERMISSION ? menuEndScoreboard : menuScoreboard);
 }
 
 static clientInfo_t* CG_InfoFromScoreIndex(int index, int team, int* scoreIndex) {
@@ -3383,7 +3407,7 @@ static void CG_FeederSelection(float feederID, int index) {
     }
 
     team = (feederID == FEEDER_REDTEAM_LIST) ? TEAM_RED : TEAM_BLUE;
-    intermission = (cg.snap && cg.snap->ps.pm_type == PM_INTERMISSION) ? qtrue : qfalse;
+    intermission = cg.predictedPlayerState.pm_type == PM_INTERMISSION ? qtrue : qfalse;
 
     count = 0;
     for (i = 0; i < cg.numScores; i++) {

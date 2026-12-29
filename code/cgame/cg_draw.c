@@ -3129,7 +3129,7 @@ static const char *cg_endScoreboards[] = {
 };
 
 static qboolean CG_DrawScoreboard(void) {
-	static qboolean firstTime = qtrue;
+	static const menuDef_t *shown;
 	menuDef_t *menu;
 	qboolean showing;
 	int pmType;
@@ -3176,10 +3176,10 @@ static qboolean CG_DrawScoreboard(void) {
 			}
 		}
 
-		if (firstTime) {
-			cg.focusedScore = -1;
+		if (menu != shown) {
+			cg.focusedFeeder = 0;
 			CG_SetScoreSelection(menu);
-			firstTime = qfalse;
+			shown = menu;
 		}
 		Menu_Paint(menu, qtrue);
 	}
@@ -3193,7 +3193,7 @@ static qboolean CG_DrawScoreboard(void) {
 	}
 
 	cg.deferredPlayerLoading = 0;
-	firstTime = qtrue;
+	shown = NULL;
 	if (cg.scoreBoardShowing) {
 		for (i = 0; i < 2; i++) {
 			Menus_CloseByName(cg_inGameScoreboards[i]);
