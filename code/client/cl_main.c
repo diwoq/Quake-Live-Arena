@@ -4462,8 +4462,8 @@ void CL_Init(void) {
     if (steamName) {
         Cvar_Set("name", steamName);
     }
-    cl_rate = Cvar_Get("rate", "25000", CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_CheckRange(cl_rate, 8000, 25000, qtrue);
+    cl_rate = Cvar_Get("rate", "50000", CVAR_USERINFO | CVAR_ARCHIVE);
+    Cvar_CheckRange(cl_rate, 8000, 50000, qtrue);
     Cvar_Get("model", "sarge", CVAR_USERINFO | CVAR_ARCHIVE);
     Cvar_Get("headmodel", "sarge", CVAR_USERINFO | CVAR_ARCHIVE);
 
