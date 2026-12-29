@@ -2076,13 +2076,17 @@ static void CG_DrawTeamName(int ownerDraw, rectDef_t* rect, float scale, vec4_t 
 static float CG_OwnerDrawAlignX(rectDef_t *rect, const char *s, float scale, int align);
 
 static void CG_DrawTeamAvgPing(rectDef_t *rect, float scale, int textStyle, int align, int team) {
-    int i, count = 0, total = 0;
+    int i, ping, count = 0, total = 0;
     const char *s;
     vec4_t c;
 
     for (i = 0; i < cg.numScores; i++) {
         if (cg.scores[i].team == team) {
-            total += cg.scores[i].ping;
+            ping = CG_ScorePing(cg.scores[i].client, cg.scores[i].ping);
+            if (ping == SCORE_PING_UNKNOWN) {
+                continue;
+            }
+            total += ping;
             count++;
         }
     }
@@ -2544,16 +2548,20 @@ static void CG_DrawDuelPlayerPing(rectDef_t *rect, float scale, int textStyle, i
     duelScore_t *ds = &cg.duelScores[idx];
     const char *s;
     vec4_t c;
+    int ping;
     if (!CG_DuelStatShown(ds)) return;
-    if (ds->ping < 41) {
+    ping = CG_ScorePing(ds->clientNum, ds->ping);
+    if (ping == SCORE_PING_UNKNOWN) {
+        c[0] = c[1] = c[2] = 1;
+    } else if (ping < 41) {
         c[0] = 0; c[1] = 1; c[2] = 0;
-    } else if (ds->ping < 81) {
+    } else if (ping < 81) {
         c[0] = 1; c[1] = 1; c[2] = 0;
     } else {
         c[0] = 1; c[1] = 0; c[2] = 0;
     }
     c[3] = 0.8f;
-    s = va("%i", ds->ping);
+    s = CG_PingString(ds->clientNum, ds->ping);
     CG_OwnerDrawText(CG_OwnerDrawAlignX(rect, s, scale, align), rect->y, scale, c, s, 0, 0, textStyle);
 }
 

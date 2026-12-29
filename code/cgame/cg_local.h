@@ -2065,6 +2065,10 @@ extern char teamChat2[256];
 
 void CG_AddLagometerFrameInfo(void);
 void CG_AddLagometerSnapshotInfo(snapshot_t* snap);
+#define SCORE_PING_MAX 999
+#define SCORE_PING_UNKNOWN -2
+int CG_ScorePing(int clientNum, int ping);
+const char* CG_PingString(int clientNum, int ping);
 #define FRAG_MESSAGE_Y 153
 #define WARMUP_PRINT_Y 132
 void CG_CenterPrint(const char* str, int y, float scale);

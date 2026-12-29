@@ -1788,6 +1788,8 @@ typedef struct {
 
 lagometer_t lagometer;
 
+static int measuredPing = -1;
+
 void CG_AddLagometerFrameInfo(void) {
 	int offset;
 
@@ -1806,6 +1808,39 @@ void CG_AddLagometerSnapshotInfo(snapshot_t* snap) {
 	lagometer.snapshotSamples[lagometer.snapshotCount & (LAG_SAMPLES - 1)] = snap->ping;
 	lagometer.snapshotFlags[lagometer.snapshotCount & (LAG_SAMPLES - 1)] = snap->snapFlags;
 	lagometer.snapshotCount++;
+
+	if (!cg.demoPlayback && !(snap->ps.pm_flags & PMF_FOLLOW) && snap->ping >= 0 && snap->ping < SCORE_PING_MAX) {
+		measuredPing = measuredPing < 0 ? snap->ping : (measuredPing * 7 + snap->ping + 4) / 8;
+	}
+}
+
+static qboolean CG_ServerPingsLost(void) {
+	int i;
+	qboolean lost = qfalse;
+
+	if (cg.demoPlayback || measuredPing < 0) {
+		return qfalse;
+	}
+	for (i = 0; i < cg.numScores; i++) {
+		if (cg.scores[i].ping >= SCORE_PING_MAX) {
+			lost = qtrue;
+		} else if (cg.scores[i].ping > 0 || cg.scores[i].client == cg.clientNum) {
+			return qfalse;
+		}
+	}
+	return lost;
+}
+
+int CG_ScorePing(int clientNum, int ping) {
+	if (ping < SCORE_PING_MAX || !CG_ServerPingsLost()) {
+		return ping;
+	}
+	return clientNum == cg.clientNum ? measuredPing : SCORE_PING_UNKNOWN;
+}
+
+const char* CG_PingString(int clientNum, int ping) {
+	ping = CG_ScorePing(clientNum, ping);
+	return ping == SCORE_PING_UNKNOWN ? "-" : va("%i", ping);
 }
 
 static void CG_DrawDisconnect(void) {

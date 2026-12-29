@@ -3083,7 +3083,7 @@ static const char* CG_FeederColumnsFfa(score_t* sp, clientInfo_t* info, int colu
         case 12:
             return va("%4i", sp->time);
         case 13:
-            return va("%4i", sp->ping);
+            return va("%4s", CG_PingString(sp->client, sp->ping));
     }
     return "";
 }
@@ -3102,7 +3102,7 @@ static const char* CG_FeederColumnsTdm(score_t* sp, clientInfo_t* info, int colu
                 return va("%d", sp->thaws);
             return CG_FormatDamage(sp->damageDone);
         case 9:
-            return va("%i", sp->ping);
+            return CG_PingString(sp->client, sp->ping);
     }
     return "";
 }
@@ -3125,7 +3125,7 @@ static const char* CG_FeederColumnsCa(score_t* sp, clientInfo_t* info, int colum
                 return va("%d%%", sp->bestWeaponAccuracy);
             return "";
         case 11:
-            return va("%i", sp->ping);
+            return CG_PingString(sp->client, sp->ping);
     }
     return "";
 }
@@ -3144,7 +3144,7 @@ static const char* CG_FeederColumnsCtf(score_t* sp, clientInfo_t* info, int colu
         case 10:
             return va("%d", sp->defendCount);
         case 11:
-            return va("%i", sp->ping);
+            return CG_PingString(sp->client, sp->ping);
     }
     return "";
 }
@@ -3172,7 +3172,7 @@ static const char* CG_FeederItemTextRace(clientInfo_t* info, score_t* sp, int co
         case 5:
             return va("%4i", sp->time);
         case 6:
-            return va("%4i", sp->ping);
+            return va("%4s", CG_PingString(sp->client, sp->ping));
     }
     return "";
 }
