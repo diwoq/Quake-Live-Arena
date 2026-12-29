@@ -842,7 +842,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_teamOutline, "cg_teamOutline", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "3"},
     {&cg_teamOutlineColor, "cg_teamOutlineColor", "0x3090FFFF", CVAR_USERSAVE | CVAR_ARCHIVE},
     {&cg_teamOutlineEdge, "cg_teamOutlineEdge", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
-    {&cg_freezeTotals, "cg_freezeTotals", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_freezeTotals, "cg_freezeTotals", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "2"},
     {&cg_enemyOutline, "cg_enemyOutline", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "3"},
     {&cg_enemyOutlineColor, "cg_enemyOutlineColor", "0xFF3030FF", CVAR_USERSAVE | CVAR_ARCHIVE},
     {&cg_enemyOutlineEdge, "cg_enemyOutlineEdge", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},

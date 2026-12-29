@@ -437,7 +437,10 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_playSoundVolume", "volume of the sounds a server plays on its own, like a plugin's; 0 turns them off"},
     {"s_ambient", "the maps' ambient sounds"},
 
-    {"cg_freezeTotals", "1 shows the total score and thaws of each team on the Freeze Tag scoreboard"},
+    {"cg_freezeTotals", "Team totals on the Freeze Tag scoreboard.\n"
+                        HV("0") "Off\n"
+                        HV("1") "Score and thaws\n"
+                        HV("2") "Damage and thaws"},
     {"cg_forceEnemyModel", "model every enemy is drawn with; empty for their own"},
     {"cg_forceEnemySkin", "Sets the skin for all enemies, with or without " HC("cg_forceEnemyModel") ".\n"
                           HV("red") "Red team skin\n"

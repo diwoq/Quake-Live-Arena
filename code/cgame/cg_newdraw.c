@@ -1974,15 +1974,18 @@ static void CG_DrawFreezeHeader(int team, const rectDef_t *rect, const char *nam
                                 float scale, vec4_t color, int style) {
     vec4_t gold = { 207 / 255.0f, 166 / 255.0f, 64 / 255.0f, color[3] };
     vec4_t ice = { 128 / 255.0f, 173 / 255.0f, 196 / 255.0f, color[3] };
-    int i, scores = 0, thaws = 0;
-    float width, nameX, scoresX;
+    const qboolean damage = (qboolean)(cg_freezeTotals.integer == 2);
+    int i, total = 0, thaws = 0;
+    float width, nameX, totalX;
 
     for (i = 0; i < cg.numScores; i++) {
         const score_t *player = &cg.scores[i];
         if (player->team != team)
             continue;
-        if (player->score != -999 && player->score != -9999)
-            scores += player->score;
+        if (damage)
+            total += player->damageDone;
+        else if (player->score != -999 && player->score != -9999)
+            total += player->score;
         thaws += player->thaws;
     }
 
@@ -1992,10 +1995,10 @@ static void CG_DrawFreezeHeader(int team, const rectDef_t *rect, const char *nam
         width = CG_DrawTextWidth(name, scale, 0, 0);
     }
     nameX = team == TEAM_RED ? rect->x - 189 : rect->x + 189 - width;
-    scoresX = team == TEAM_RED ? rect->x - 79 : rect->x + 25;
+    totalX = team == TEAM_RED ? rect->x - 79 : rect->x + 25;
     CG_DrawText(nameX, rect->y, 0, scale, color, name, 0, 0, style);
-    CG_DrawFreezeTotal(scoresX, rect->y, "SCORES", gold, scores, style);
-    CG_DrawFreezeTotal(scoresX + 54, rect->y, "THAWS", ice, thaws, style);
+    CG_DrawFreezeTotal(totalX, rect->y, damage ? "DAMAGE" : "SCORES", gold, total, style);
+    CG_DrawFreezeTotal(totalX + 54, rect->y, "THAWS", ice, thaws, style);
 }
 
 static void CG_DrawTeamName(int ownerDraw, rectDef_t* rect, float scale, vec4_t color, int textStyle, int align) {

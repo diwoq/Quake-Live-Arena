@@ -29,6 +29,7 @@ static const stOption_t stOpts_cg_drawcrosshairnames[] = {{"None", "0"}, {"All",
 static const stOption_t stOpts_cg_crosshairhitstyle[] = {{"None", "0"}, {"Damage Color", "1"}, {"Color Flash", "2"}, {"Pulse", "6"}, {"Damage Pulse", "7"}, {"Color Pulse", "8"}};
 static const stOption_t stOpts_cg_crosshairhittime[] = {{"Short", "100"}, {"Normal", "200.0"}, {"Long", "500"}};
 static const stOption_t stOpts_cg_poweruppois[] = {{"Off", "0"}, {"Through Walls", "1"}, {"Always On", "2"}};
+static const stOption_t stOpts_cg_freezetotals[] = {{"Off", "0"}, {"Score and Thaws", "1"}, {"Damage and Thaws", "2"}};
 static const stOption_t stOpts_cg_obituaryhighlight[] = {{"Off", "0"}, {"Red", "1"}, {"Green Kills", "2"}};
 static const stOption_t stOpts_cg_forceteamskin[] = {{"None", ""}, {"Red", "red"}, {"Blue", "blue"}, {"Bright", "bright"}, {"Sport", "sport"}, {"Sport (Red)", "sport_red"}, {"Sport (Blue)", "sport_blue"}, {"Fullbright", "fb"}};
 static const stOption_t stOpts_playerOutline[] = {{"Off", "0"}, {"Thin", "1"}, {"Medium", "2"}, {"Thick", "3"}};
@@ -233,7 +234,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_HUD, "Health Color Levels", "cg_healthColorLevels", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Use red, yellow and white thresholds for health colors and teammate markers.", 0},
     {ST_TAB_HUD, "Low Health Threshold", "cg_healthLow", ST_RANGE, 0.0f, 200.0f, 1.0f, NULL, 0, "Red when a hit of this damage or less would be lethal with the current health and armor.", 0},
     {ST_TAB_HUD, "Mid Health Threshold", "cg_healthMid", ST_RANGE, 0.0f, 300.0f, 1.0f, NULL, 0, "White when the damage needed for a lethal hit reaches this value. Values between the thresholds are yellow.", 0},
-    {ST_TAB_HUD, "Freeze Tag Totals", "cg_freezeTotals", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Show the total score and thaws of each team on the Freeze Tag scoreboard.", 0},
+    {ST_TAB_HUD, "Freeze Tag Totals", "cg_freezeTotals", ST_SELECT, 0.0f, 0.0f, 0.0f, stOpts_cg_freezetotals, 3, "Choose which team totals appear on the Freeze Tag scoreboard.", 0},
     {ST_TAB_HUD, "Draw FPS", "cg_drawfps", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Display the frames per second in which the game is rendered.", 0},
     {ST_TAB_HUD, "Draw Lagometer", "cg_lagometer", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_lagometer, 3, "Display a network performance graph to monitor ping and packet loss.", 0},
     {ST_TAB_HUD, "Draw Rewards", "cg_drawrewards", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Display reward notifications when you receive a medal, such as 'Impressive'.", 0},
