@@ -1472,11 +1472,17 @@ static void CG_AddCEntity(centity_t* cent) {
         case ET_GENERAL:
             CG_General(cent);
             break;
-        case ET_PLAYER:
+        case ET_PLAYER: {
+            vec3_t origin;
+
+            VectorCopy(cent->lerpOrigin, origin);
+            CG_SteadyOrigin(cent, cg.frameInterpolation, cent->lerpOrigin);
             CG_SplitOwner(cent->currentState.number);
             CG_Player(cent);
             CG_SplitOwner(-1);
+            VectorCopy(origin, cent->lerpOrigin);
             break;
+        }
         case ET_ITEM:
             CG_Item(cent);
             break;

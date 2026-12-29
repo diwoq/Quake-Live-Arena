@@ -176,6 +176,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_GAME, "Screen Bob on Landing", "cg_fallKick", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Toggles view bobbing when landing from a fall.", 0},
     {ST_TAB_GAME, "Smooth Steps", "cg_smoothStep", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Eases the camera when going up steps. Turn it off to keep the crosshair aligned with your real eye height.", 0},
     {ST_TAB_GAME, "Smooth Ducking", "cg_smoothDucking", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Eases the camera when crouching and standing up. Turn it off to keep the crosshair aligned with your real eye height.", 0},
+    {ST_TAB_GAME, "Smooth Players", "cg_smoothPlayers", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Smooth out small jumps in other players' movement between server updates. The difference from their actual position averages less than 1 unit and can reach 4 units.", 0},
     {ST_TAB_GAME, "Switch on Pickup", "cg_autoswitch", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Switch weapons automatically when you pickup a weapon.", 0},
     {ST_TAB_GAME, "Switch on Empty", "cg_switchonempty", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Switch weapons automatically when you attempt to fire an empty weapon.", 0},
     {ST_TAB_GAME, "Switch to Empty", "cg_switchtoempty", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Allow you to switch to an empty weapon, or ignore the switch request.", 0},

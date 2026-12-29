@@ -311,6 +311,9 @@ static void CG_InterpolatePlayerState(qboolean grabAngles) {
     }
 
     if (!next || next->serverTime <= prev->serverTime) {
+        if (!grabAngles) {
+            CG_SteadyOrigin(&cg_entities[prev->ps.clientNum], 0.0f, out->origin);
+        }
         return;
     }
 
@@ -330,6 +333,9 @@ static void CG_InterpolatePlayerState(qboolean grabAngles) {
         }
         out->velocity[i] = prev->ps.velocity[i] +
                            f * (next->ps.velocity[i] - prev->ps.velocity[i]);
+    }
+    if (!grabAngles) {
+        CG_SteadyOrigin(&cg_entities[prev->ps.clientNum], f, out->origin);
     }
 }
 

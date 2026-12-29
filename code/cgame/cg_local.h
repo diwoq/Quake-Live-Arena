@@ -151,6 +151,8 @@ typedef struct centity_s {
 
     int snapShotTime;
     int stuckAxes;
+    vec3_t steady;
+    vec3_t nextSteady;
 
     playerEntity_t pe;
 
@@ -1611,6 +1613,7 @@ extern vmCvar_t cg_bob;
 extern vmCvar_t cg_fallKick;
 extern vmCvar_t cg_smoothStep;
 extern vmCvar_t cg_smoothDucking;
+extern vmCvar_t cg_smoothPlayers;
 extern vmCvar_t cg_gun_frame;
 extern vmCvar_t cg_gun_x;
 extern vmCvar_t cg_gun_y;
@@ -2265,6 +2268,7 @@ void CG_SpecFollowKiller(int clientNum);
 localEntity_t* CG_MakeExplosion(vec3_t origin, vec3_t dir, qhandle_t hModel, qhandle_t shader, int msec, qboolean isSprite);
 
 void CG_ProcessSnapshots(void);
+void CG_SteadyOrigin(const centity_t* cent, float f, vec3_t origin);
 void CG_DemoRewind(int snapshotNum, int serverCommandSequence);
 
 void CG_LoadingString(const char* s);
