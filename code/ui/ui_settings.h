@@ -52,6 +52,7 @@ typedef enum {
     ST_MODELSKIN,
     ST_CROSSHAIR,
     ST_CROSSHAIRPREVIEW,
+    ST_CROSSHAIRS,
     ST_BIND,
     ST_CODE,
     ST_AUDIODEVICE
@@ -87,7 +88,6 @@ const stCvar_t* UI_SettingsAt(int i);
 const stCvar_t* UI_SettingsCvar(const char* cvar);
 const vec4_t* UI_CrosshairPalette(void);
 
-void UI_CustomCrosshair_DrawSM(float cx, float cy, float zoom, const float* clip);
 void UI_CustomCrosshair_DrawPx(float cx, float cy, float unitScale);
 
 #endif

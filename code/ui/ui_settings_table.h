@@ -271,6 +271,8 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_HUD, "Demo Recording Name", "ch_recordmessage", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Display the name of the demo while it is being recorded.", 1},
     {ST_TAB_CROSSHAIR, "Crosshair", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1, 0},
     {ST_TAB_CROSSHAIR, "Preview", NULL, ST_CROSSHAIRPREVIEW, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, 0},
+    {ST_TAB_CROSSHAIR, "My Crosshairs", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1, 0},
+    {ST_TAB_CROSSHAIR, "Name", NULL, ST_CROSSHAIRS, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, 0},
     {ST_TAB_CROSSHAIR, "Style", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, 0},
     {ST_TAB_CROSSHAIR, "Share", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 1, 0},
     {ST_TAB_CROSSHAIR, "Crosshair Style", "cg_crosshairstyle", ST_SELECT, 0.0f, 0.0f, 0.0f, stOpts_cg_crosshairstyle, 2, "Choose a stock Quake Live crosshair or build your own.", 0, 0},

@@ -153,6 +153,9 @@ static const cmdHelp_t cmdHelp[] = {
     {"crosshair_code", "prints and copies your crosshair code to the clipboard"},
     {"crosshair_apply", "applies a crosshair code (usage: crosshair_apply [code]; defaults to clipboard)"},
     {"crosshair_copy", "copies the followed player's crosshair on supported servers or demos"},
+    {"crosshair_save", "Save the current crosshair under a name.\nusage: crosshair_save <name>"},
+    {"crosshair_load", "Load a saved crosshair by name. Omit the name to list saved crosshairs.\nusage: crosshair_load [name]"},
+    {"crosshair_next", "Switch to the next saved crosshair."},
 
     {"steamstatus", "prints what Steam is doing: the library, the session, VAC and the public IP"},
     {"steamservers", "prints the state of the server list request"},
