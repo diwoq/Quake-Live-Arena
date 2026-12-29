@@ -402,6 +402,7 @@ void Cvar_Restart_f(void);
 void Cvar_CompleteCvarName(char* args, int argNum);
 
 extern int cvar_modifiedFlags;
+extern qboolean cvar_startup;
 
 #define FS_GENERAL_REF 0x01
 #define FS_UI_REF 0x02

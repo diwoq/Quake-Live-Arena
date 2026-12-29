@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 cvar_t* cvar_vars = NULL;
 cvar_t* cvar_cheats;
 int cvar_modifiedFlags;
+qboolean cvar_startup;
 static int cvar_generation;
 
 #define MAX_CVARS 8192
@@ -736,6 +737,9 @@ qboolean Cvar_Command(void) {
     }
 
     Cvar_Set2(v->name, Cmd_Args(), qfalse);
+    if (cvar_startup) {
+        v->flags |= CVAR_STARTUP;
+    }
     return qtrue;
 }
 
@@ -812,6 +816,9 @@ void Cvar_Set_f(void) {
         return;
     }
     v->flags &= ~CVAR_SERVER_CREATED;
+    if (cvar_startup) {
+        v->flags |= CVAR_STARTUP;
+    }
     if (cmd[3] == 'a') {
         if (!(v->flags & CVAR_ARCHIVE)) {
             v->flags |= CVAR_ARCHIVE;

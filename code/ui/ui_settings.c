@@ -255,6 +255,13 @@ static void ST_Read(int i) {
     trap_Cvar_LatchedVariableStringBuffer(stCvars[i].cvar, st.values[i], sizeof(st.values[i]));
 }
 
+static qboolean ST_SetAtStartup(int i) {
+    if (!stCvars[i].cvar || stCvars[i].widget == ST_BIND) {
+        return qfalse;
+    }
+    return trap_Cvar_Flags(stCvars[i].cvar) & CVAR_STARTUP ? qtrue : qfalse;
+}
+
 static void ST_ReadAll(void) {
     int i;
 
@@ -2088,7 +2095,7 @@ static void ST_DrawRow(int i, float y, const smRect_t* clip) {
     }
     hovered = SM_In(&row, smMX, smMY) && SM_In(clip, smMX, smMY) && st.select < 0 && st.rgb < 0 &&
               st.model < 0 && st.drag < 0 && st.previewDrag < 0;
-    if (hovered && cv->tip && cv->tip[0]) {
+    if (hovered && ((cv->tip && cv->tip[0]) || ST_SetAtStartup(i))) {
         stTipRow = i;
         stTipX = x;
         stTipY = y;
@@ -2221,12 +2228,28 @@ static void ST_DrawAction(float y, float sectionTop, const smRect_t* clip) {
     SM_Hit(x, y, bw, SM_WEB_BUTTON_H, ST_HIT_ACTION, 0, clip);
 }
 
-static void ST_DrawTip(void) {
+static float ST_TipText(const char* text, const vec4_t color, float x, float y, float w, qboolean draw) {
     int starts[SM_MAX_LINES], lens[SM_MAX_LINES];
     int lines, k;
+
+    if (!text || !text[0]) {
+        return 0;
+    }
+    lines = SM_Wrap(FONT_SANS, 15, text, w, starts, lens);
+    for (k = 0; draw && k < lines; k++) {
+        float tb = SM_Baseline(FONT_SANS, 15, y + k * STR_TEXT_LINE, STR_TEXT_LINE);
+
+        SM_TextRaw(x, tb, FONT_SANS, 15, color, text + starts[k], lens[k], qfalse);
+    }
+    return lines * STR_TEXT_LINE;
+}
+
+static void ST_DrawTip(void) {
+    static const char startup[] = "Your autoexec.cfg or launch options set this value every time the game starts.";
     float pad = SM_Len(10.0f), edge = SM_LenBorder(1.0f);
     float x, y, w, h;
     const char* tip;
+    const char* note;
 
     if (stTipRow != stTipShownRow) {
         stTipShownRow = stTipRow;
@@ -2236,12 +2259,13 @@ static void ST_DrawTip(void) {
         return;
     }
     tip = stCvars[stTipRow].tip;
+    note = ST_SetAtStartup(stTipRow) ? startup : NULL;
     w = stTipW;
-    lines = SM_Wrap(FONT_SANS, 15, tip, w - 2 * pad, starts, lens);
-    if (lines <= 0) {
+    h = ST_TipText(tip, smText, 0, 0, w - 2 * pad, qfalse) + ST_TipText(note, strYellow, 0, 0, w - 2 * pad, qfalse);
+    if (h <= 0) {
         return;
     }
-    h = lines * STR_TEXT_LINE + 2 * pad;
+    h += 2 * pad;
     x = stTipX;
     y = stTipY + stTipRowH + edge;
     if (y + h > smBottom - 10) {
@@ -2249,11 +2273,9 @@ static void ST_DrawTip(void) {
     }
     SM_Fill(x - edge, y - edge, w + 2 * edge, h + 2 * edge, strSelectHover, NULL);
     SM_Fill(x, y, w, h, strDialog, NULL);
-    for (k = 0; k < lines; k++) {
-        float tb = SM_Baseline(FONT_SANS, 15, y + pad + k * STR_TEXT_LINE, STR_TEXT_LINE);
-
-        SM_TextRaw(x + pad, tb, FONT_SANS, 15, smText, tip + starts[k], lens[k], qfalse);
-    }
+    y += pad;
+    y += ST_TipText(tip, smText, x + pad, y, w - 2 * pad, qtrue);
+    ST_TipText(note, strYellow, x + pad, y, w - 2 * pad, qtrue);
 }
 
 static void ST_DrawPage(void) {

@@ -425,10 +425,15 @@ void Com_StartupVariable(const char* match) {
         s = Cmd_Argv(1);
 
         if (!match || !strcmp(s, match)) {
+            cvar_t* var;
+
             if (Cvar_Flags(s) == CVAR_NONEXISTENT)
-                Cvar_Get(s, Cmd_ArgsFrom(2), CVAR_USER_CREATED);
+                var = Cvar_Get(s, Cmd_ArgsFrom(2), CVAR_USER_CREATED);
             else
-                Cvar_Set2(s, Cmd_ArgsFrom(2), qfalse);
+                var = Cvar_Set2(s, Cmd_ArgsFrom(2), qfalse);
+            if (var) {
+                var->flags |= CVAR_STARTUP;
+            }
         }
     }
 }
@@ -1988,8 +1993,10 @@ void Com_ExecuteCfg(void) {
 #endif
         }
 
+        cvar_startup = qtrue;
         Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
         Cbuf_Execute();
+        cvar_startup = qfalse;
 
         if (readConfig) {
             Com_MigrateConfig();
