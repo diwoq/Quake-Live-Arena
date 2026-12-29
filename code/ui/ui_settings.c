@@ -1642,7 +1642,7 @@ static void ST_DrawMine(int i, float y, const smRect_t* clip) {
     }
     base = SM_Baseline(FONT_SANS, 13, by, SM_WEB_BUTTON_H);
     if (SM_TextInside(base, 13, clip)) {
-        const char* note = "Cycle through crosshairs with a key. bind F5 crosshair_next";
+        const char* note = "Use bind F5 crosshair_next to cycle through saved crosshairs with F5.";
 
         bx += SM_Len(8.0f);
         SM_Text(bx, base, FONT_SANS, 13, strOption, note, SM_Fit(FONT_SANS, 13, note, x + w - bx), qfalse);

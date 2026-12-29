@@ -323,18 +323,13 @@ static const char* BN_Number(int scene, int pass, int value, char* format) {
 }
 
 static void BN_DrawTop(float x, float y, float w) {
-    static const char* const lines[] = {
-        "Run the same one-minute fight on Cursed with 62 players and every weapon, first in Vulkan and then in OpenGL.",
-        "Compare FPS, CPU and GPU usage, and input latency with your current settings.",
-    };
     float line = SM_LineHeight(BN_TEXT, 1.6f);
     float right = x + w - BN_PAD;
     int i;
 
     SM_Fill(x, y, w, BN_TOP_H, bnBlack80, NULL);
-    for (i = 0; i < (int)ARRAY_LEN(lines); i++) {
-        BN_Label(x + BN_PAD, y + (BN_TOP_H - 2 * line) * 0.5f + i * line, line, lines[i], smText);
-    }
+    BN_Label(x + BN_PAD, y + (BN_TOP_H - line) * 0.5f, line,
+             "Compare Vulkan and OpenGL across seven scenes, from a duel to a 62-player match with all weapons.", smText);
     for (i = (int)ARRAY_LEN(bnButtons) - 1; i >= 0; i--) {
         float bw = SM_WebButtonWidth(bnButtons[i].label);
         float by = y + (BN_TOP_H - SM_WEB_BUTTON_H) * 0.5f;

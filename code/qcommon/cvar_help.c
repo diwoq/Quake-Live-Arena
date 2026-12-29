@@ -61,7 +61,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_fallKick", "controls view bobbing when landing from a fall / 0: disabled / 1: enabled"},
     {"cg_smoothStep", "eases the camera when going up steps; shots always leave from your real eye height, so with 0 the crosshair matches them at once / 0: off / 1: on"},
     {"cg_smoothDucking", "eases the camera when crouching and standing up; shots always leave from your real eye height, so with 0 the crosshair matches them at once / 0: off / 1: on"},
-    {"cg_smoothPlayers", "Use the velocity sent by the server to smooth other players' movement between updates. The difference from their actual position averages less than 1 unit and can reach 4 units. / 0: off / 1: on"},
+    {"cg_smoothPlayers", "Use the velocity sent by the server to smooth other players' movement between updates. Their on-screen position differs from their actual position by less than 1 unit on average and up to 4 units. / 0: off / 1: on"},
     {"cg_kickScale", "how much taking damage kicks the view"},
     {"cg_waterWarp", "warps the view under water"},
     {"cg_vignette", "darkens the edges of the screen"},

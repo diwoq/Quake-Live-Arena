@@ -268,10 +268,10 @@ static const cmdHelp_t cmdHelp[] = {
     {"openhudfolder", "opens the folder where your HUDs are saved, to add or take out HUD files"},
     {"cm360", "sets the sensitivity by the centimeters the mouse travels for a full turn\n"
               "usage: cm360 <cm per 360> <mouse DPI>; with m_cpi set the DPI is not needed, and with no arguments it shows the current value"},
-    {"benchmark", "Run the same one-minute fight on Cursed with 62 players and every weapon, first in Vulkan and then in OpenGL.\n"
-                  "benchmark runs both tests. Use benchmark vulkan or benchmark opengl for a single renderer.\n"
+    {"benchmark", "Run seven scenes, from a duel to a 62-player match with all weapons. The test runs in Vulkan first, then in OpenGL.\n"
+                  "Use benchmark vulkan or benchmark opengl to test a single renderer.\n"
                   "Use benchmark <map> [map...] [seconds] to tour selected maps or benchmark all [seconds] to tour every map.\n"
-                  "Press Escape or enter benchmark stop to stop. Results appear on screen and are saved in baseqz/benchmarks."},
+                  "Press Escape or enter benchmark stop to stop the test. Results are saved in baseqz/benchmarks."},
     {"frametimes", "measures the real time between frames, in microseconds\n"
                    "usage: frametimes [frames]\n"
                    "this is what says whether something made the game smoother; com_speeds\n"
