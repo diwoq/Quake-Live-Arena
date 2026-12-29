@@ -103,6 +103,8 @@ void GL_TextureMode(const char* string) {
         if (glt->flags & IMGFLAG_MIPMAP && !(glt->flags & (IMGFLAG_CUBEMAP | IMGFLAG_UI))) {
             qglTextureParameterfEXT(glt->texnum, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min);
             qglTextureParameterfEXT(glt->texnum, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max);
+            if (!qglesMajorVersion)
+                qglTextureParameterfEXT(glt->texnum, GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -r_textureSharpness->value);
         }
     }
 }
@@ -1904,6 +1906,8 @@ image_t* R_CreateImage2(const char* name, byte* pic, int width, int height, GLen
             } else {
                 qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MIN_FILTER, mipmap ? gl_filter_min : GL_LINEAR);
                 qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_MAG_FILTER, mipmap ? gl_filter_max : GL_LINEAR);
+                if (mipmap && !cubemap && !qglesMajorVersion && r_textureSharpness->value > 0.0f)
+                    qglTextureParameterfEXT(image->texnum, textureTarget, GL_TEXTURE_LOD_BIAS, -r_textureSharpness->value);
             }
             break;
     }

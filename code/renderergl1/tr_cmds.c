@@ -620,7 +620,7 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 			QGL_InitFBO();
 #endif
 
-		if ( r_textureMode->modified )
+		if ( r_textureMode->modified || r_textureSharpness->modified )
 			GL_TextureMode( r_textureMode->string );
 
 		if ( r_gamma->modified )

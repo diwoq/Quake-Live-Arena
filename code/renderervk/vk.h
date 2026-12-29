@@ -749,6 +749,7 @@ typedef struct {
 		VkSampler handle[MAX_VK_SAMPLERS];
 		int filter_min;
 		int filter_max;
+		float sharpness;
 	} samplers;
 
 	struct defaults_t {

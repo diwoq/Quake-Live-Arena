@@ -1044,6 +1044,7 @@ static const cvarHelp_t cvarHelp[] = {
                       HV("GL_NEAREST_MIPMAP_NEAREST") "None\n"
                       HV("GL_LINEAR_MIPMAP_NEAREST") "Bilinear\n"
                       HV("GL_LINEAR_MIPMAP_LINEAR") "Trilinear"},
+    {"r_textureSharpness", "Sharpen distant textures. 0 matches Quake Live. Higher values can cause more shimmering as you move."},
     {"r_ext_texture_filter_anisotropic", "anisotropic texture filtering"},
     {"r_ext_max_anisotropy", "level of anisotropic filtering"},
     {"r_ext_compressed_textures", "compresses textures in video memory"},
@@ -1953,6 +1954,7 @@ static const char* const cvarDecimal[] = {
     "cg_railImpactScale",
     "cg_teammateCrosshairNamesOpacity",
     "cg_trueLightning",
+    "r_textureSharpness",
     "s_announcerVolume",
     "s_damageSoundVolume",
     "s_hitBeepVolume",

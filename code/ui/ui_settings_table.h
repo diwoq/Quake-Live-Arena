@@ -437,6 +437,9 @@ static const stCvar_t stCvars[] = {
 #endif
     {ST_TAB_VIDEO, "Antialiasing", "r_ext_multisample", ST_SELECT, 0.0f, 8.0f, 0.0f, stOpts_r_ext_multisample, 4, "Smooths jagged edges. Higher values cost more FPS.", 1},
     {ST_TAB_VIDEO, "Anisotropic Filtering", "r_ext_max_anisotropy", ST_SELECT, 2.0f, 16.0f, 0.0f, stOpts_r_ext_max_anisotropy, 4, "Keeps floor and wall textures sharp when seen at a steep angle.", 1},
+#ifndef __APPLE__
+    {ST_TAB_VIDEO, "Distant Texture Sharpness", "r_texturesharpness", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Sharpen distant textures. Set to 0 for the Quake Live look. Higher values can cause more shimmering as you move.", 1},
+#endif
     {ST_TAB_VIDEO, "Background FPS", "com_maxfpsunfocused", ST_RANGE, 0.0f, 250.0f, 5.0f, NULL, 0, "FPS limit while the game window is in the background. 0 for no limit.", 1},
     {ST_TAB_VIDEO, "Minimized FPS", "com_maxfpsminimized", ST_RANGE, 0.0f, 60.0f, 5.0f, NULL, 0, "FPS limit while the game is minimized. 0 for no limit.", 1},
     {ST_TAB_VIDEO, "Bright Weapons", "cg_drawbrightweapons", ST_SELECT, 0.0f, 31.0f, 0.0f, stOpts_cg_drawbrightweapons, 9, "Draw weapons as flat, bright shapes that are easy to spot. Choose whose weapons; \"Map\" means the ones lying on the map. The outline for them is on the Team tab.", 1},

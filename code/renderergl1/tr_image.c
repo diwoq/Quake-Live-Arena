@@ -103,6 +103,7 @@ void GL_TextureMode( const char *string ) {
 			GL_Bind( img );
 			qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min );
 			qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max );
+			qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -r_textureSharpness->value );
 		}
 	}
 }
@@ -799,6 +800,8 @@ image_t *R_CreateImage( const char *name, const char *name2, byte *pic, int widt
 
 		qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter_min );
 		qglTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter_max );
+		if ( r_textureSharpness->value > 0.0f )
+			qglTexParameterf( GL_TEXTURE_2D, GL_TEXTURE_LOD_BIAS, -r_textureSharpness->value );
 	}
 	else
 	{

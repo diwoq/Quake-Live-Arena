@@ -3361,7 +3361,7 @@ static VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	desc.addressModeU = address_mode;
 	desc.addressModeV = address_mode;
 	desc.addressModeW = address_mode;
-	desc.mipLodBias = def->ui ? -0.5f : 0.0f;
+	desc.mipLodBias = def->ui ? -0.5f : def->noAnisotropy ? 0.0f : -r_textureSharpness->value;
 
 	if ( def->noAnisotropy || mag_filter == VK_FILTER_NEAREST ) {
 		desc.anisotropyEnable = VK_FALSE;

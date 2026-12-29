@@ -647,7 +647,7 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 
 		R_SyncRenderThread();
 
-		if ( r_textureMode->modified ) {
+		if ( r_textureMode->modified || r_textureSharpness->modified ) {
 			GL_TextureMode( r_textureMode->string );
 		}
 
