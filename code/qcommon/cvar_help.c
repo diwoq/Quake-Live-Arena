@@ -994,7 +994,7 @@ static const cvarHelp_t cvarHelp[] = {
 
     {"in_mouse", "uses the mouse"},
 #ifdef _WIN32
-    {"in_minimize", "Global minimize/restore hotkey (F11 or CTRL+SHIFT+M). Empty to disable."},
+    {"in_minimize", "Global minimize/restore hotkey (F11, ALT, CTRL+SHIFT or CTRL+SHIFT+M). Empty to disable."},
 #endif
     {"in_nograb", "doesn't take hold of the mouse"},
     {"in_focusDelay", "milliseconds after the window gets the focus in which keys and clicks are ignored, so the key or click that brought you back doesn't shoot or run a bind; 0 turns it off"},

@@ -1372,19 +1372,24 @@ static UINT IN_MinimizeKey(const char* name) {
         {"SUBTRACT", VK_SUBTRACT}, {"DIVIDE", VK_DIVIDE}, {"MULTIPLY", VK_MULTIPLY},
         {"NUM", VK_NUMLOCK}, {"NUM_LOCK", VK_NUMLOCK}, {"DOT", VK_CLEAR}, {"CLEAR", VK_CLEAR},
         {"CAPITAL", VK_CAPITAL}, {"CAPS_LOCK", VK_CAPITAL}, {"PAGE_UP", VK_PRIOR},
-        {"PAGE_DOWN", VK_NEXT}, {"PRINT", VK_PRINT}, {"SYSRQ", VK_PRINT}
+        {"PAGE_DOWN", VK_NEXT}, {"PRINT", VK_PRINT}, {"SYSRQ", VK_PRINT},
+        {"DELELE", VK_DELETE}, // Legacy Quake3e spelling.
+        // Keep punctuation on the same keys when the keyboard layout changes.
+        {"-", VK_OEM_MINUS}, {"_", VK_OEM_MINUS}, {"=", VK_OEM_PLUS},
+        {"\\", VK_OEM_5}, {"|", VK_OEM_5}, {"[", VK_OEM_4}, {"{", VK_OEM_4},
+        {"]", VK_OEM_6}, {"}", VK_OEM_6}, {";", VK_OEM_1}, {":", VK_OEM_1},
+        {"'", VK_OEM_7}, {"\"", VK_OEM_7}, {",", VK_OEM_COMMA}, {"<", VK_OEM_COMMA},
+        {".", VK_OEM_PERIOD}, {">", VK_OEM_PERIOD}, {"/", VK_OEM_2}, {"?", VK_OEM_2},
+        {"`", VK_OEM_3}, {"~", VK_OEM_3}
     };
     int i;
 
     if (!name[1]) {
         if ((*name >= 'A' && *name <= 'Z') || (*name >= '0' && *name <= '9'))
             return *name;
-        if (*name == '`' || *name == '~')
-            return VK_OEM_3;
-        if ((unsigned char)*name >= 128)
-            return 0;
-        i = VkKeyScanA(*name);
-        return i == -1 ? 0 : LOBYTE(i);
+        for (i = 0; i < 10; i++)
+            if (*name == ")!@#$%^&*("[i])
+                return '0' + i;
     }
     if (*name == 'F' && name[1] != '0' && strlen(name) <= 3 && strspn(name + 1, "0123456789") == strlen(name + 1)) {
         int n = atoi(name + 1);
@@ -1451,7 +1456,8 @@ static void IN_UpdateMinimizeHotkey(void) {
                 goto invalid;
         }
     }
-    if (!key || (key == VK_RETURN && (!mods || mods == MOD_ALT)) ||
+    // Quake3e registers modifier-only shortcuts with a zero virtual key.
+    if ((!key && (!mods || mods == MOD_WIN)) || (key == VK_RETURN && (!mods || mods == MOD_ALT)) ||
         (key == VK_OEM_3 && !mods) || (key == VK_PAUSE && mods == MOD_CONTROL))
         goto invalid;
     if (!in_hwnd || !RegisterHotKey(in_hwnd, IN_MINIMIZE_ID, mods | MOD_NOREPEAT, key)) {
