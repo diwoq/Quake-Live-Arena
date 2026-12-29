@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define BN_TOTAL -1
 #define BN_HITCH 2.5f
 #define BN_TEXT 17.0f
+#define BN_TEXT_MIN 13.0f
 #define BN_GAP SM_Len(15.0f)
 #define BN_PAD SM_Len(15.0f)
 #define BN_ROW SM_Len(48.0f)
@@ -451,15 +452,31 @@ static void BN_DrawTimes(float px, float py, float pw, float ph, float line) {
     }
 }
 
-static void BN_DrawNames(float px, float py, float pw, float ph, float line) {
-    float room = pw / bn.numScenes;
+static float BN_WidestName(float size) {
+    float widest = 0.0f;
     int i;
 
+    for (i = 0; i < bn.numScenes; i++) {
+        widest = MAX(widest, SM_AdvanceRaw(FONT_SANS, size, bn.scenes[i].title, -1, qfalse));
+    }
+    return widest;
+}
+
+static void BN_DrawNames(float px, float py, float pw, float ph, float line) {
+    float room = pw / bn.numScenes;
+    float size = BN_TEXT;
+    int i;
+
+    while (size > BN_TEXT_MIN && BN_WidestName(size) > room * 0.96f) {
+        size -= 1.0f;
+    }
     for (i = 0; i <= bn.numScenes; i++) {
+        float width = i < bn.numScenes ? SM_AdvanceRaw(FONT_SANS, size, bn.scenes[i].title, -1, qfalse) : room;
+
         SM_Fill(px + i * room, py, SM_LenBorder(1.0f), ph, bnGrid, NULL);
-        if (i < bn.numScenes && BN_LabelWidth(bn.scenes[i].title) < room) {
-            BN_Label(px + i * room + SM_Center(room, BN_LabelWidth(bn.scenes[i].title)), py + ph + SM_Len(6.0f), line,
-                     bn.scenes[i].title, bnGrey);
+        if (width < room) {
+            SM_TextRaw(px + i * room + SM_Center(room, width), SM_Baseline(FONT_SANS, size, py + ph + SM_Len(6.0f), line),
+                       FONT_SANS, size, bnGrey, bn.scenes[i].title, -1, qfalse);
         }
     }
 }

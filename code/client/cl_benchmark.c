@@ -114,7 +114,13 @@ static const struct {
     const char* title;
     float seconds;
 } bm_standard[] = {
-    {"main", "Cursed", 60.0f},
+    {"duel", "Duel", 8.0f},
+    {"arena", "Clan Arena", 8.0f},
+    {"yard", "The Longest Yard", 8.0f},
+    {"garden", "Overgrowth", 8.0f},
+    {"flag", "Divided Crossings", 8.0f},
+    {"eye", "Eye to Eye", 8.0f},
+    {"main", "Cursed", 12.0f},
 };
 
 static struct {
