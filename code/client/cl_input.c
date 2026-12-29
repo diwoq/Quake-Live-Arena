@@ -578,9 +578,40 @@ static void CL_MouseFilterEnd(void) {
 
 static FILE* mouseAccelLog;
 static qboolean cl_stillFrame;
+static lateTurn_t cl_lateTurn;
+
+#define LATE_TURN_GUARD 0.25f
+#define LATE_TURN_GUARD_MAX 15.0f
+
+void CL_LateTurnMark(lateTurn_t* mark) {
+    *mark = cl_lateTurn;
+    if (clc.demoplaying) {
+        mark->yawScale = mark->pitchScale = 0.0f;
+        mark->guard = LATE_TURN_GUARD;
+    }
+}
+
+void CL_LateTurnRead(const lateTurn_t* mark, float* yaw, float* pitch) {
+    float x, y;
+
+    IN_MotionSince(mark->time, &x, &y);
+    *yaw = x * mark->yawScale;
+    *pitch = y * mark->pitchScale;
+}
+
+static void CL_LateTurnUpdate(float sensitivity, float moved) {
+    const float cpi = m_cpi->value != 0.0f ? 2.54f / (m_cpi->value * 0.022f) : 1.0f;
+    qboolean turns = !m_filter->integer && !in_strafe.active && !cg_ignoreMouseInput->integer && !(Key_GetCatcher() & ~0x10);
+
+    cl_lateTurn.time = IN_MotionUsed();
+    cl_lateTurn.yawScale = turns ? -m_yaw->value * cpi * sensitivity : 0.0f;
+    cl_lateTurn.pitchScale = turns && (in_mlooking || cl_freelook->integer) ? m_pitch->value * cpi * sensitivity : 0.0f;
+    cl_lateTurn.guard = MIN(MAX(LATE_TURN_GUARD + 2.0f * moved, 0.8f * cl_lateTurn.guard), LATE_TURN_GUARD_MAX);
+}
 
 void CL_MouseMove(usercmd_t* cmd) {
     qboolean debug = cl_mouseAccelDebug->integer != 0;
+    float before[2] = {cl.viewangles[PITCH], cl.viewangles[YAW]};
     float mx, my;
     float sensitivity;
     float rate, power;
@@ -665,6 +696,7 @@ void CL_MouseMove(usercmd_t* cmd) {
     my *= sensitivity;
 
     if (mx == 0.0f && my == 0.0f && !m_filter->integer) {
+        CL_LateTurnUpdate(sensitivity, 0.0f);
         return;
     }
 
@@ -691,6 +723,8 @@ void CL_MouseMove(usercmd_t* cmd) {
     }
 
     CL_MouseFilterEnd();
+
+    CL_LateTurnUpdate(sensitivity, MAX(fabs(cl.viewangles[PITCH] - before[0]), fabs(cl.viewangles[YAW] - before[1])));
 }
 
 void CL_CmdButtons(usercmd_t* cmd) {

@@ -426,11 +426,14 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_VIDEO, "Scene Saturation", "r_bloomscenesaturation", ST_RANGE, 0.0f, 10.0f, 0.1f, NULL, 0, "The higher the scene saturation, the more colorful the non-bloomed world is.", 1},
     {ST_TAB_VIDEO, "Scene Intensity", "r_bloomsceneintensity", ST_RANGE, 0.0f, 10.0f, 0.1f, NULL, 0, "The higher the scene intensity, the brighter the non-bloomed world is.", 1},
     {ST_TAB_VIDEO, "Low Latency", "r_lowlatency", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_r_lowlatency, 3, "Lowers input lag. On uses NVIDIA Reflex or AMD Anti-Lag 2 when the driver has them, otherwise the game waits for the card before reading input. Boost also asks the card for its highest clocks.", 1},
+#ifdef _WIN32
+    {ST_TAB_VIDEO, "Reflex 2", "r_lateturn", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Quake Zero updates your view with the latest mouse input just before sending each frame to the GPU. This works on any GPU and leaves shooting and movement unchanged.", 1},
+#endif
     {ST_TAB_VIDEO, "Latency Stats (Vulkan)", "r_latencystats", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Display the latency measured by the NVIDIA driver at the top of the screen.", 1},
     {ST_TAB_VIDEO, "Max Queued Frames", "r_maxqueuedframes", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_r_maxqueuedframes, 3, "Frames the graphics card may have queued. Fewer frames lower the input lag and can cost FPS.", 1},
     {ST_TAB_VIDEO, "Busy Wait", "com_busywait", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Wait for the next frame by spinning instead of sleeping. Steadier frame times, more CPU use.", 1},
 #ifndef __APPLE__
-    {ST_TAB_VIDEO, "Multithreaded Rendering", "r_smp", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Draw each frame on its own thread while the next one is prepared. More FPS on CPUs with several cores, one extra frame of latency. With Low Latency on (Vulkan) the game waits for that thread before reading input. Applied with Apply Video Settings.", 1},
+    {ST_TAB_VIDEO, "Multithreaded Rendering", "r_smp", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Render on a separate thread while the game prepares the next frame. Can improve FPS on multicore CPUs with very little added latency. Click Apply Video Settings to confirm.", 1},
 #endif
     {ST_TAB_VIDEO, "Antialiasing", "r_ext_multisample", ST_SELECT, 0.0f, 8.0f, 0.0f, stOpts_r_ext_multisample, 4, "Smooths jagged edges. Higher values cost more FPS.", 1},
     {ST_TAB_VIDEO, "Anisotropic Filtering", "r_ext_max_anisotropy", ST_SELECT, 2.0f, 16.0f, 0.0f, stOpts_r_ext_max_anisotropy, 4, "Keeps floor and wall textures sharp when seen at a steep angle.", 1},

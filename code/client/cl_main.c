@@ -3907,6 +3907,8 @@ void CL_InitRef(void) {
     ri.Milliseconds = CL_ScaledMilliseconds;
     ri.Microseconds = Sys_Microseconds;
     ri.SleepMicroseconds = Sys_SleepMicroseconds;
+    ri.LateTurnMark = CL_LateTurnMark;
+    ri.LateTurnRead = CL_LateTurnRead;
     ri.Inflate = CL_RefInflate;
     ri.JobsSubmit = Com_JobsSubmit;
     ri.JobWorkers = Com_JobWorkers;

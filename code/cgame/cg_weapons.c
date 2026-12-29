@@ -1221,6 +1221,9 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
 
     beam.reType = RT_LIGHTNING;
     beam.radius = 256;
+    if (cent->currentState.number == cg.predictedPlayerState.clientNum && !cg.renderingThirdPerson) {
+        beam.renderfx |= RF_VIEW_LOCKED;
+    }
 
     style = (cg_lightningStyle.integer >= 2 && cg_lightningStyle.integer <= NUM_LIGHTNING_STYLES)
                 ? cg_lightningStyle.integer - 1

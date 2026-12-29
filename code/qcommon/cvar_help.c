@@ -1259,7 +1259,12 @@ static const cvarHelp_t cvarHelp[] = {
     {"r_noFastRestart", "the window changing size restarts the whole video instead of taking the "
                         "new size where the renderer can"},
     {"r_showSmp", "with the renderer thread on, prints R each frame the game waited for it and a dot when it did not"},
-    {"r_smp", "multithreaded rendering: the previous frame is drawn on its own thread while the next one is prepared. Adds one frame of latency. Requires vid_restart."},
+    {"r_smp", "Render on a separate thread while the game prepares the next frame. The game times the start of each frame to minimize added latency. Requires vid_restart."},
+    {"r_lateTurn", "Reflex 2 (Windows only). Quake Zero applies the latest mouse input to the view just before submitting each frame to the GPU. Works on any GPU. Shooting and movement are unchanged."},
+    {"r_dxgiPresent", "Choose how Vulkan presents frames on Windows.\n"
+                      HV("0") "Use the graphics driver.\n"
+                      HV("1") "Use Windows on Intel graphics and on NVIDIA GPUs when the display is connected to another GPU.\n"
+                      HV("2") "Always use Windows."},
     {"debuggraph", "draws the debugging graph"},
     {"timegraph", "the debugging graph shows how long each frame takes"},
     {"graphheight", "height of the debugging graph"},

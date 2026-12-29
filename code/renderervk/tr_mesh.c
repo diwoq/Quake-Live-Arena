@@ -325,7 +325,7 @@ void R_AddMD3Surfaces( trRefEntity_t *ent ) {
 
 			shader = tr.defaultShader;
 			for ( j = 0 ; j < skin->numSurfaces ; j++ ) {
-				if ( !strcmp( skin->surfaces[j].name, surface->name ) ) {
+				if ( R_SameName( skin->surfaces[j].name, surface->name ) ) {
 					shader = skin->surfaces[j].shader;
 					break;
 				}

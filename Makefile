@@ -1614,6 +1614,7 @@ Q3RVKOBJ = \
   $(B)/renderervk/tr_image_png.o \
   $(B)/renderervk/tr_image_tga.o \
   $(B)/renderervk/tr_noise.o \
+  $(B)/renderervk/tr_dxgi.o \
   \
   $(B)/renderervk/sdl_gamma.o \
   $(B)/renderervk/sdl_glimp.o

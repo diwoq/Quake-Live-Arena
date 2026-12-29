@@ -410,6 +410,7 @@
     <ClCompile Include="..\..\code\renderercommon\tr_image_png.c" />
     <ClCompile Include="..\..\code\renderercommon\tr_image_tga.c" />
     <ClCompile Include="..\..\code\renderercommon\tr_noise.c" />
+    <ClCompile Include="..\..\code\renderercommon\tr_dxgi.c" />
     <ClCompile Include="..\..\code\sdl\sdl_gamma.c" />
     <ClCompile Include="..\..\code\sdl\sdl_glimp.c" />
     <ClCompile Include="..\..\code\zlib\adler32.c" />

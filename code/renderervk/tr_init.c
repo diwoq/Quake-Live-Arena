@@ -81,6 +81,7 @@ cvar_t	*r_dlightSaturation;
 #ifdef USE_VULKAN
 cvar_t	*r_device;
 cvar_t	*r_lowLatency;
+cvar_t	*r_lateTurn;
 cvar_t	*r_latencyStats;
 #ifdef USE_VBO
 cvar_t	*r_vbo;
@@ -1265,7 +1266,7 @@ static void VkInfo_f( void )
 	ri.Printf(PRINT_ALL, "max_vertex_usage: %iKb\n", (int)((vk.stats.vertex_buffer_max + 1023) / 1024) );
 	ri.Printf(PRINT_ALL, "max_push_size: %ib\n", vk.stats.push_size_max );
 
-	ri.Printf(PRINT_ALL, "pipeline handles: %i\n", vk.pipeline_create_count );
+	ri.Printf(PRINT_ALL, "pipeline handles: %i, %i of them made during play in %.1f ms\n", vk.pipeline_create_count, vk.pipeline_late_count, vk.pipeline_late_us / 1000.0f );
 	ri.Printf(PRINT_ALL, "pipeline descriptors: %i, base: %i\n", vk.pipelines_count, vk.pipelines_world_base );
 	ri.Printf(PRINT_ALL, "image chunks: %i\n", vk_world.num_image_chunks );
 }
@@ -1302,7 +1303,7 @@ static void R_Register( void )
 	ri.Cvar_Get( "r_noFastRestart", "0", CVAR_ARCHIVE );
 	r_showSmp = ri.Cvar_Get( "r_showSmp", "0", CVAR_CHEAT );
 	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE | CVAR_LATCH );
-	ri.Cvar_SetDescription( r_smp, "Multithreaded rendering: the previous frame is drawn on its own thread while the next one is prepared. Adds one frame of latency. Requires vid_restart." );
+	ri.Cvar_SetDescription( r_smp, "Render on a separate thread while the game prepares the next frame. The game times the start of each frame to minimize added latency. Requires vid_restart." );
 	ri.Cvar_Get( "r_verbose", "0", CVAR_CHEAT );
 
 	ri.Cmd_AddCommand( "imagelist", R_ImageList_f );
@@ -1585,6 +1586,10 @@ static void R_Register( void )
 	r_showsky = ri.Cvar_Get( "r_showsky", "0", CVAR_CHEAT );
 	ri.Cvar_SetDescription( r_showsky, "Forces sky in front of all surfaces." );
 #ifdef USE_VULKAN
+	r_lateTurn = ri.Cvar_Get( "r_lateTurn", "0", CVAR_ARCHIVE_ND );
+	RI_Cvar_CheckRange( r_lateTurn, "0", "1", CV_INTEGER );
+	ri.Cvar_SetDescription( r_lateTurn, "Reflex 2 (Windows only). Quake Zero applies the latest mouse input to the view just before submitting each frame to the GPU. Works on any GPU. Shooting and movement are unchanged." );
+
 	r_lowLatency = ri.Cvar_Get( "r_lowLatency", "1", CVAR_ARCHIVE_ND );
 	RI_Cvar_CheckRange( r_lowLatency, "0", "2", CV_INTEGER );
 	ri.Cvar_SetDescription( r_lowLatency, "Low latency mode:\n" \
@@ -1898,6 +1903,7 @@ static void RE_EndRegistration( void ) {
 #ifdef USE_VULKAN
 	vk_set_upload_batch( qfalse );
 	vk_wait_idle();
+	vk_prepare_pipelines();
 #else
 	R_IssuePendingRenderCommands();
 	if ( !ri.Sys_LowPhysicalMemory() ) {
@@ -1990,6 +1996,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.LowLatencyFlash = vk_low_latency_flash;
 	re.RegisterShaderFromRaw = RE_RegisterShaderFromRaw;
 	re.DrawTriangles2D = RE_DrawTriangles2D;
+	re.FrameStats = RE_FrameStats;
 
 	return &re;
 }

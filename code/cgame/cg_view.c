@@ -861,6 +861,17 @@ static void CG_FreeCamera(void) {
     VectorCopy(angles, cg.refdefViewAngles);
 }
 
+static qboolean CG_MouseTurnsView(void) {
+    const playerState_t* ps = &cg.predictedPlayerState;
+
+    if (cg.demoPlayback) {
+        return cl_benchmark.integer != 0;
+    }
+    return !(cg.snap->ps.pm_flags & PMF_FOLLOW) && !cg.renderingThirdPerson && !cg_filter_angles.integer &&
+           ps->pm_type != PM_INTERMISSION && ps->pm_type != PM_TUTORIAL &&
+           (ps->pm_type == PM_SPECTATOR || ps->pm_type == PM_FREEZE || ps->stats[STAT_HEALTH] > 0);
+}
+
 static int CG_CalcViewValues(void) {
     playerState_t* ps;
 
@@ -933,6 +944,8 @@ static int CG_CalcViewValues(void) {
 
     if (cg.hyperspace) {
         cg.refdef.rdflags |= RDF_NOWORLDMODEL | RDF_HYPERSPACE;
+    } else if (CG_MouseTurnsView()) {
+        cg.refdef.rdflags |= RDF_LATE_TURN;
     }
 
     return CG_CalcFov();

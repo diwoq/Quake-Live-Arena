@@ -417,6 +417,8 @@ void CL_ClearState(void);
 void CL_ReadPackets(void);
 
 void CL_WritePacket(void);
+void CL_LateTurnMark(lateTurn_t* mark);
+void CL_LateTurnRead(const lateTurn_t* mark, float* yaw, float* pitch);
 void IN_CenterView(void);
 
 void CL_VerifyCode(void);
