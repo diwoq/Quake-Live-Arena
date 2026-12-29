@@ -2,6 +2,12 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## Unreleased
+
+- Your weapon returns to its normal position after spectating another player in Quake III Arena
+- Pressing fire to follow a player in Freeze Tag no longer plays a stray shot sound
+- Old team markers clear between Freeze Tag rounds and after Clan Arena warmup
+
 ## 0.0.2-beta-1
 
 - Install QLA and Quake Zero in the same folder in either order and share Quake Live data

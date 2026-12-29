@@ -2,6 +2,12 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## Unreleased
+
+- In Quake III Arena, returning from spectator mode now resets torso frames when the previous player used a different animation table. This prevents the weapon from staying lowered until the next weapon switch.
+- In Freeze Tag, the client ignores stale local shots and skips weapon fire prediction while a spectator selects a player to follow.
+- On Quake III Arena servers, round-specific team markers clear when the Freeze Tag score changes. All team markers and pending death markers clear when Clan Arena warmup ends.
+
 ## 0.0.2-beta-1 (2026-12-29)
 
 - QLA and Quake Zero can now share a folder in either installation order. Both clients use the same SDL3 library and Quake Live data. QLA keeps its game modules and assets in `baseqz/qla/` and uses separate renderer and game libraries.
