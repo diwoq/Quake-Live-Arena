@@ -608,6 +608,22 @@ void Field_CharEvent(field_t* edit, int ch) {
     }
 }
 
+static void Console_Say(const char* text) {
+    static const char* const says[] = {"say ", "say_team "};
+    int i;
+
+    for (i = 0; i < (int)ARRAY_LEN(says); i++) {
+        const int n = (int)strlen(says[i]);
+
+        if (!Q_stricmpn(text, says[i], n) && strstr(text, "://") && !strpbrk(text, "\";")) {
+            Cbuf_AddText(va("%s\"%s\"\n", says[i], text + n));
+            return;
+        }
+    }
+    Cbuf_AddText(text);
+    Cbuf_AddText("\n");
+}
+
 void Console_Key(int key) {
     if (key == K_MOUSE1 && Con_MouseClick()) {
         return;
@@ -641,8 +657,7 @@ void Console_Key(int key) {
         Com_Printf("]%s\n", g_consoleField.buffer);
 
         if (g_consoleField.buffer[0] == '\\' || g_consoleField.buffer[0] == '/') {
-            Cbuf_AddText(g_consoleField.buffer + 1);
-            Cbuf_AddText("\n");
+            Console_Say(g_consoleField.buffer + 1);
         } else {
             if (!g_consoleField.buffer[0]) {
                 return;

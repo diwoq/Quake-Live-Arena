@@ -201,6 +201,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_GAME, "Config per Map", "cl_mapconfig", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Runs mapConfig-<map>.cfg from baseqz before a map loads (e.g. mapConfig-campgrounds.cfg). Other maps use mapConfig-default.cfg.", 1},
     {ST_TAB_GAME, "Enable Console", "com_allowconsole", ST_BOOL, 0.0f, 2.0f, 0.0f, NULL, 0, "Enable the ability to easily lower the console with the ~ key", 1},
     {ST_TAB_GAME, "Allow Console Chat", "cl_allowconsolechat", ST_BOOL, 0.0f, 0.0f, 0.0f, NULL, 0, "Enable the ability to chat in the console without the use of the 'say' command.", 1},
+    {ST_TAB_GAME, "Images in Chat", "cl_webImages", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Show linked images and GIFs below chat messages in the console. Turn this off to show links only.", 1},
     {ST_TAB_GAME, "Teammate Indicators", "cg_teammatenames", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_cg_teammatenames, 3, "Names over your teammates, with their health and armor. Targeted shows them only near your crosshair.", 1},
     {ST_TAB_GAME, "Teammate POIs", "cg_teammatepois", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Markers over your teammates when Teammate Indicators is None.", 1},
     {ST_TAB_GAME, "Auto Stats", "ch_autostats", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Save the console with the final scores to a file under stats/ when a match ends.", 1},

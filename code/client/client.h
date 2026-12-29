@@ -367,6 +367,7 @@ void CL_WebImage_Shutdown(void);
 void CL_WebImage_Frame(void);
 qhandle_t CL_WebImage_Get(const char* url);
 qboolean CL_WebImage_Link(const char* url);
+qboolean CL_WebImage_Dead(const char* url);
 void CL_P2PDetailsClear(void);
 qboolean CL_P2PDetailsRequest(netadr_t adr);
 qboolean CL_P2PDetailsActive(void);
