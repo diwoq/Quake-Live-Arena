@@ -566,7 +566,7 @@ ifdef MINGW
   ifneq ("$(CC)", $(findstring "$(CC)", "clang" "clang++"))
     CLIENT_LDFLAGS += -mwindows
   endif
-  CLIENT_LIBS = -lgdi32 -lole32 -ldsound
+  CLIENT_LIBS = -lgdi32 -lole32
   RENDERER_LIBS = -lgdi32 -lole32 -static-libgcc
 
   ifeq ($(USE_CURL),1)
@@ -1431,7 +1431,7 @@ Q3OBJ = \
 ifdef MINGW
   Q3OBJ += \
     $(B)/client/con_passive.o \
-    $(B)/client/win_snd.o
+    $(B)/client/sdl_snd.o
 else
 ifeq ($(PLATFORM),emscripten)
   Q3OBJ += \
