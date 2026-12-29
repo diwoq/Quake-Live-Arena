@@ -468,7 +468,9 @@ static void CG_Obituary(const entityState_t* ent, int mod, qboolean isQ3AThaw) {
     }
 
     if (message) {
-        CG_Printf("%s %s.\n", targetName, message);
+        if (cg_conObituaries.integer) {
+            CG_Printf("%s %s.\n", targetName, message);
+        }
         return;
     }
 
@@ -494,6 +496,10 @@ static void CG_Obituary(const entityState_t* ent, int mod, qboolean isQ3AThaw) {
             Q_strncpyz(cg.killerName, attackerName, sizeof(cg.killerName));
             cg.killerIcon = weaponIcon;
         }
+    }
+
+    if (!cg_conObituaries.integer) {
+        return;
     }
 
     if (attacker != ENTITYNUM_WORLD) {

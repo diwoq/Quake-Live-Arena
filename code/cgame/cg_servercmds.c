@@ -3065,6 +3065,37 @@ static int CG_CopyPlayerChat(char* text, int size) {
     return sender;
 }
 
+enum {
+    IGNORE_KILLER_STATS = 1,
+    IGNORE_CHAT_FRAGGED = 2,
+    IGNORE_SERVER_CHAT = 4,
+    IGNORE_SERVER_PRINT = 8,
+    IGNORE_SERVER_BCHAT = 16
+};
+
+static qboolean CG_IgnoreServerPrint(const char* message) {
+    int mask = cg_ignoreServerMessages.integer;
+    char plain[MAX_STRING_CHARS];
+    const char* had;
+
+    if (mask & IGNORE_SERVER_PRINT) return qtrue;
+    if (!(mask & (IGNORE_KILLER_STATS | IGNORE_CHAT_FRAGGED))) return qfalse;
+
+    Q_strncpyz(plain, message, sizeof(plain));
+    CG_RemoveChatEscapeChar(plain);
+    Q_CleanStr(plain);
+    if ((mask & IGNORE_CHAT_FRAGGED) && Q_stristr(plain, "chat fragged")) return qtrue;
+    if (mask & IGNORE_KILLER_STATS) {
+        had = Q_stristr(plain, " had ");
+        if (had && had != plain) {
+            const char* value = had + 5;
+            while (*value == ' ') value++;
+            if (*value >= '0' && *value <= '9') return qtrue;
+        }
+    }
+    return qfalse;
+}
+
 static void CG_ServerCommand(void) {
     const char* cmd;
     char text[MAX_SAY_TEXT + 64];
@@ -3151,12 +3182,16 @@ static void CG_ServerCommand(void) {
     }
 
     if (!strcmp(cmd, "cp")) {
-        CG_CenterPrint(CG_Argv(1), cg.warmup ? WARMUP_PRINT_Y : 90, 0.4f);
+        if (cg_drawCenterMessages.integer) {
+            CG_CenterPrint(CG_Argv(1), cg.warmup ? WARMUP_PRINT_Y : 90, 0.4f);
+        }
         return;
     }
 
     if (!strcmp(cmd, "pcp")) {
-        CG_CenterPrint(CG_Argv(1), 90, 0.4f);
+        if (cg_drawCenterMessages.integer) {
+            CG_CenterPrint(CG_Argv(1), 90, 0.4f);
+        }
         CG_Printf("%s\n", CG_Argv(1));
         return;
     }
@@ -3170,14 +3205,16 @@ static void CG_ServerCommand(void) {
         }
         CG_Q3ACheckStatsRejection(CG_Argv(1));
 #endif
-        CG_Printf("%s", CG_Argv(1));
         cmd = CG_Argv(1);
         if (!Q_stricmpn(cmd, "vote failed", 11) || !Q_stricmpn(cmd, "team vote failed", 16)) {
             CG_AddBufferedSound(cgs.media.voteFailed);
         } else if (!Q_stricmpn(cmd, "vote passed", 11) || !Q_stricmpn(cmd, "team vote passed", 16)) {
             CG_AddBufferedSound(cgs.media.votePassed);
         }
-        CG_AddChat(CG_Argv(1), 0, 0);
+        if (!CG_IgnoreServerPrint(cmd)) {
+            CG_Printf("%s", cmd);
+            if (cg_chatServerMessages.integer) CG_AddChat(CG_Argv(1), 0, 0);
+        }
         return;
     }
 
@@ -3185,26 +3222,31 @@ static void CG_ServerCommand(void) {
         qboolean team = !strcmp(cmd, "tchat");
         int sender = CG_CopyPlayerChat(text, sizeof(text));
 
-        if ((!team && cg_teamChatsOnly.integer) || CG_PlayerMuted(sender, qfalse) ||
+        if ((sender < 0 && (cg_ignoreServerMessages.integer & IGNORE_SERVER_CHAT)) ||
+            (!team && cg_teamChatsOnly.integer) || CG_PlayerMuted(sender, qfalse) ||
             (sender >= 0 && trap_VoiceIsIgnored(cgs.clientinfo[sender].steamId))) {
             return;
         }
-        if (team ? cg_teamChatBeep.integer : cg_chatbeep.integer) {
+        if ((sender >= 0 || cg_chatServerMessages.integer) &&
+            (team ? cg_teamChatBeep.integer : cg_chatbeep.integer)) {
             trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
         }
         CG_ChatConsoleAvatar(sender);
         CG_Printf("%s\n", text);
         CG_StreamerChat(sender, team, text);
+        if (sender < 0 && !cg_chatServerMessages.integer) return;
         if (team) CG_AddToTeamChat(text);
         CG_AddChatFrom(text, team, 0, sender);
         return;
     }
 
     if (!strcmp(cmd, "bchat")) {
-        trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
+        if (cg_ignoreServerMessages.integer & IGNORE_SERVER_BCHAT) return;
         Q_strncpyz(text, CG_Argv(1), MAX_SAY_TEXT);
         CG_RemoveChatEscapeChar(text);
         CG_Printf("%s\n", text);
+        if (!cg_chatServerMessages.integer) return;
+        trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
         CG_AddChat(text, 0, Com_Clamp(0, 3600, atoi(CG_Argv(2))) * 1000);
         return;
     }

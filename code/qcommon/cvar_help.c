@@ -241,7 +241,9 @@ static const cvarHelp_t cvarHelp[] = {
                            HV("4") "The match time of the pickup"},
     {"cg_drawRewards", "shows medals"},
     {"cg_drawRewardsRowSize", "medals shown side by side; past that, one medal with its count"},
+    {"cg_drawCenterMessages", "1 shows server messages in the center of the screen, 0 hides them. Console output is unchanged"},
     {"cg_drawFragMessages", "shows \"You fragged\" messages"},
+    {"cg_conObituaries", "1 shows kill and death messages in the console, 0 hides them without changing the HUD kill feed"},
     {"cg_obituaryRowSize", "frag messages shown at once"},
     {"cg_obituaryDirectHit", "1 marks direct rocket, grenade and BFG hits with an arrow in the kill feed"},
     {"cg_obituaryHighlight", "border around your own kills and deaths in the kill feed\n"
@@ -350,6 +352,16 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_voteBeep", "beeps when a vote is called and when someone votes"},
     {"cg_useSound", "play a sound when Use Item is pressed without a holdable item"},
     {"cg_teamChatsOnly", "shows only team chat"},
+    {"cg_chatServerMessages", "server messages in the HUD chat (console output is unchanged)\n"
+                              HV("0") "Player chat only (default)\n"
+                              HV("1") "Also show server prints, chat without a known sender and broadcasts"},
+    {"cg_ignoreServerMessages", "hides server messages from both chat and console. Add the values\n"
+                                HV("0") "Hide nothing (default)\n"
+                                HV("1") "Killer health and armor after death\n"
+                                HV("2") "Chat fragged messages\n"
+                                HV("4") "Chat without a known sender\n"
+                                HV("8") "All server prints\n"
+                                HV("16") "Server broadcasts (bchat)"},
     {"cg_teamChatTime", "milliseconds chat lines stay on the screen"},
     {"cg_teamChatHeight", "lines of chat kept on the screen"},
     {"cg_chatHistoryLength", "lines kept in the chat history"},

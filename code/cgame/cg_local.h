@@ -1902,6 +1902,8 @@ extern vmCvar_t cg_gibFloatingOriginOffsetZ;
 extern vmCvar_t cg_predictItems;
 extern vmCvar_t cg_deferPlayers;
 extern vmCvar_t cg_teamChatsOnly;
+extern vmCvar_t cg_chatServerMessages;
+extern vmCvar_t cg_ignoreServerMessages;
 extern vmCvar_t cg_complaintWarning;
 
 extern vmCvar_t cg_scorePlum;
@@ -2012,6 +2014,7 @@ extern vmCvar_t cg_lowAmmoWarningSound;
 extern vmCvar_t cg_raceBeep;
 extern vmCvar_t cg_useItemMessage;
 extern vmCvar_t cg_useItemWarning;
+extern vmCvar_t cg_conObituaries;
 extern vmCvar_t cg_obituaryRowSize;
 extern vmCvar_t cg_obituaryDirectHit;
 extern vmCvar_t cg_obituaryHighlight;
@@ -2270,6 +2273,7 @@ void CG_DrawTextClipped(float *maxX, float x, float y, float scale, const vec4_t
 extern vmCvar_t cg_redTeamName;
 extern vmCvar_t cg_blueTeamName;
 extern vmCvar_t cg_chatHistoryLength;
+extern vmCvar_t cg_drawCenterMessages;
 extern vmCvar_t cg_drawFragMessages;
 extern vmCvar_t cg_cameraOrbit;
 extern vmCvar_t g_training;

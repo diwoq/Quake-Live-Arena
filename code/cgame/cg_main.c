@@ -256,6 +256,8 @@ vmCvar_t cg_predictItems;
 vmCvar_t cg_deferPlayers;
 vmCvar_t cg_drawTeamOverlay;
 vmCvar_t cg_teamChatsOnly;
+vmCvar_t cg_chatServerMessages;
+vmCvar_t cg_ignoreServerMessages;
 
 vmCvar_t cg_hudFiles;
 vmCvar_t cg_scorePlum;
@@ -348,6 +350,7 @@ vmCvar_t cg_damagePlumPop;
 vmCvar_t cg_deadBodyColor;
 vmCvar_t cg_deadBodyDarken;
 vmCvar_t cg_drawCrosshairTeamHealth;
+vmCvar_t cg_drawCenterMessages;
 vmCvar_t cg_drawFragMessages;
 vmCvar_t cg_drawFullWeaponBar;
 vmCvar_t cg_drawItemPickups;
@@ -395,6 +398,7 @@ vmCvar_t cg_lightningImpact;
 vmCvar_t cg_lowAmmoWarningPercentile;
 vmCvar_t cg_lowAmmoWarningSound;
 vmCvar_t cg_muzzleFlash;
+vmCvar_t cg_conObituaries;
 vmCvar_t cg_obituaryRowSize;
 vmCvar_t cg_obituaryDirectHit;
 vmCvar_t cg_obituaryHighlight;
@@ -806,6 +810,8 @@ static cvarTable_t cvarTable[] = {
     {&cg_drawTeamOverlay, "cg_drawTeamOverlay", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_stats, "cg_stats", "0", CVAR_CHEAT},
     {&cg_teamChatsOnly, "cg_teamChatsOnly", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_chatServerMessages, "cg_chatServerMessages", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_ignoreServerMessages, "cg_ignoreServerMessages", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "31"},
     {&cg_paused, "cl_paused", "0", CVAR_ROM},
     {&cg_blood, "com_blood", "1", CVAR_ARCHIVE},
 
@@ -900,6 +906,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_deadBodyColor, "cg_deadBodyColor", "0x101010FF", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_deadBodyDarken, "cg_deadBodyDarken", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_drawCrosshairTeamHealth, "cg_drawCrosshairTeamHealth", "2", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
+    {&cg_drawCenterMessages, "cg_drawCenterMessages", "1", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&cg_drawFragMessages, "cg_drawFragMessages", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_drawFullWeaponBar, "cg_drawFullWeaponBar", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_drawItemPickups, "cg_drawItemPickups", "3", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "7"},
@@ -948,6 +955,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_lowAmmoWarningPercentile, "cg_lowAmmoWarningPercentile", "0.20", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.01", "1.00"},
     {&cg_lowAmmoWarningSound, "cg_lowAmmoWarningSound", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_muzzleFlash, "cg_muzzleFlash", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_conObituaries, "cg_conObituaries", "1", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&cg_obituaryRowSize, "cg_obituaryRowSize", "5", CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "5"},
     {&cg_obituaryDirectHit, "cg_obituaryDirectHit", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&cg_obituaryHighlight, "cg_obituaryHighlight", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "2"},
