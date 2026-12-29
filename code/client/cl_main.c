@@ -123,6 +123,7 @@ static qboolean clRedirecting;
 static qboolean clRedirectPending;
 static qboolean clRedirectWaiting;
 static qboolean clRedirectCatcher;
+static qboolean clPasswordAsk;
 
 clientActive_t cl;
 clientConnection_t clc;
@@ -1861,6 +1862,7 @@ void CL_Connect_f(void) {
     clRedirectPending = qfalse;
     clRedirectWaiting = qfalse;
     clRedirectCatcher = qfalse;
+    clPasswordAsk = qfalse;
     Cvar_Set("cl_redirectButtons", "");
 
     Q_strncpyz(cl_reconnectArgs, Cmd_Args(), sizeof(cl_reconnectArgs));
@@ -3060,6 +3062,25 @@ static qboolean CL_QueuePrint(netadr_t from, const char* s) {
     return qfalse;
 }
 
+static qboolean CL_PasswordPrint(netadr_t from, const char* s) {
+    if (Q_stricmpn(s, "Invalid password", 16) || (clc.state != CA_CONNECTING && clc.state != CA_CHALLENGING) ||
+        !NET_CompareAdr(from, clc.serverAddress)) {
+        return qfalse;
+    }
+    clPasswordAsk = qtrue;
+    CL_QueueStop(NULL);
+    Com_Printf("%s", s);
+    Cbuf_ExecuteText(EXEC_INSERT, "disconnect\n");
+    return qtrue;
+}
+
+static void CL_PasswordMenu(void) {
+    if (clPasswordAsk && uivm && clc.state == CA_DISCONNECTED && (Key_GetCatcher() & KEYCATCH_UI)) {
+        clPasswordAsk = qfalse;
+        VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_PASSWORD);
+    }
+}
+
 static void CL_QueueInfo(netadr_t from, msg_t* msg) {
     int readcount = msg->readcount;
     int bit = msg->bit;
@@ -3356,7 +3377,7 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
     if (!Q_stricmp(c, "print")) {
         if (NET_CompareAdr(from, clc.serverAddress) || NET_CompareAdr(from, cls.rconAddress)) {
             s = MSG_ReadString(msg);
-            if (CL_QueuePrint(from, s)) {
+            if (CL_QueuePrint(from, s) || CL_PasswordPrint(from, s)) {
                 return;
             }
 
@@ -3608,6 +3629,7 @@ void CL_Frame(int msec) {
         S_StopAllSounds();
         VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_MAIN);
     }
+    CL_PasswordMenu();
 
     if (cl_avidemoLatch->integer &&
         (!cl_avidemoMinTime->integer || cl.serverTime > cl_avidemoMinTime->integer)) {

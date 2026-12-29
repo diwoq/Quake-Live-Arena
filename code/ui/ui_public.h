@@ -212,7 +212,8 @@ typedef enum {
     UIMENU_POSTGAME,
     UIMENU_HOME,
     UIMENU_SETTINGS_HUD,
-    UIMENU_BROWSER
+    UIMENU_BROWSER,
+    UIMENU_PASSWORD
 } uiMenuCommand_t;
 
 #define SORT_HOST 0

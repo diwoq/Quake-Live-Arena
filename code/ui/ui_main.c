@@ -5166,6 +5166,11 @@ void _UI_SetActiveMenu(uiMenuCommand_t menu) {
                 Menus_CloseAll();
                 Menus_ActivateByName("browser");
                 return;
+            case UIMENU_PASSWORD:
+                trap_Key_SetCatcher(KEYCATCH_UI);
+                trap_Cvar_VariableStringBuffer("cl_currentServerAddress", buf, sizeof(buf));
+                UI_Browser_AskPassword(buf);
+                return;
             case UIMENU_TEAM:
                 trap_Key_SetCatcher(KEYCATCH_UI);
                 Menus_ActivateByName("joingame_menu");
