@@ -988,6 +988,7 @@ void CG_NewClientInfo(int clientNum) {
     }
 
     newInfo.infoValid = qtrue;
+    newInfo.avatar = (ci->infoValid && ci->steamId == newInfo.steamId) ? ci->avatar : 0;
     *ci = newInfo;
 
     if (clientNum == cg.clientNum) {
@@ -1040,12 +1041,13 @@ qhandle_t CG_PlayerAvatar(const clientInfo_t* ci) {
     return (cg_drawProfileImages.integer && ci->steamId) ? ci->avatar : 0;
 }
 
-qhandle_t CG_ClubFlag(const clientInfo_t* ci) {
-    return (cg_drawProfileImages.integer && ci->steamId) ? trap_ClubFlag(ci->steamId) : 0;
+qhandle_t CG_ClubFlag(uint64_t steamId) {
+    return (cg_drawProfileImages.integer && steamId) ? trap_ClubFlag(steamId) : 0;
 }
 
 void CG_LoadAvatars(void) {
     static int next;
+    qhandle_t avatar;
     int i;
     clientInfo_t* ci;
 
@@ -1054,8 +1056,12 @@ void CG_LoadAvatars(void) {
     }
     next = cg.time + 1000;
     for (i = 0, ci = cgs.clientinfo; i < cgs.maxclients; i++, ci++) {
-        if (ci->infoValid && !ci->avatar && ci->steamId) {
-            ci->avatar = trap_SteamAvatar(ci->steamId);
+        if (ci->infoValid && ci->steamId) {
+            avatar = trap_SteamAvatar(ci->steamId);
+            ci->avatar = avatar ? avatar : ci->avatar;
+        }
+        if (ci->infoValid) {
+            CG_ClubFlag(ci->steamId);
         }
     }
 }

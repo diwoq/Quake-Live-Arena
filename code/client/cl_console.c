@@ -619,7 +619,7 @@ static void Con_DrawRowAvatar(int row, float rowTop, float cellH, float x0, floa
     if (!shader && con.avatars[i].icon[0]) {
         shader = re.RegisterShaderNoMip(con.avatars[i].icon);
     }
-    flag = con.avatars[i].flag ? CL_ClubFlag(con.avatars[i].steamId) : 0;
+    flag = con.avatars[i].flag ? CL_ClubKnownFlag(con.avatars[i].steamId) : 0;
     size = cellH * 0.85f;
     x = x0 + con.avatars[i].col * adv;
     re.SetColor(NULL);

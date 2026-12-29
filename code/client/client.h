@@ -448,6 +448,7 @@ qboolean CL_ServerVerified(const netadr_t* adr);
 void CL_ServerDropped(const char* reason);
 qboolean CL_ClubActive(void);
 qhandle_t CL_ClubFlag(uint64_t steamId);
+qhandle_t CL_ClubKnownFlag(uint64_t steamId);
 void CL_ClubClearShaders(void);
 void CL_VoiceFrame(void);
 void CL_MatchReportFrame(void);

@@ -197,6 +197,7 @@ typedef struct {
     uint64_t(QDECL* SubscribeItem)(void* self, uint64_t item);
     uint64_t(QDECL* UnsubscribeItem)(void* self, uint64_t item);
     void*(QDECL* Utils)(void);
+    int(QDECL* GetMediumFriendAvatar)(void* self, uint64_t steamId);
     int(QDECL* GetLargeFriendAvatar)(void* self, uint64_t steamId);
     steamBool_t(QDECL* RequestUserInformation)(void* self, uint64_t steamId, steamBool_t nameOnly);
     steamBool_t(QDECL* GetImageSize)(void* self, int image, unsigned int* width, unsigned int* height);
@@ -384,6 +385,7 @@ static qboolean Steam_Bind(void) {
     STEAM_BIND_OPT(SubscribeItem, "SteamAPI_ISteamUGC_SubscribeItem");
     STEAM_BIND_OPT(UnsubscribeItem, "SteamAPI_ISteamUGC_UnsubscribeItem");
     STEAM_BIND_OPT(Utils, "SteamUtils");
+    STEAM_BIND_OPT(GetMediumFriendAvatar, "SteamAPI_ISteamFriends_GetMediumFriendAvatar");
     STEAM_BIND_OPT(GetLargeFriendAvatar, "SteamAPI_ISteamFriends_GetLargeFriendAvatar");
     STEAM_BIND_OPT(RequestUserInformation, "SteamAPI_ISteamFriends_RequestUserInformation");
     STEAM_BIND_OPT(GetImageSize, "SteamAPI_ISteamUtils_GetImageSize");
@@ -686,6 +688,7 @@ SD_RET(const char*, GetPersonaName, 0, (void* self), (self))
 SD_RET(int, GetFriendCount, 3, (void* self, int a), (self, a))
 SD_RET(int, GetFriendPersonaState, 6, (void* self, uint64_t a), (self, a))
 SD_RET(const char*, GetFriendPersonaName, 7, (void* self, uint64_t a), (self, a))
+SD_RET(int, GetMediumFriendAvatar, 35, (void* self, uint64_t a), (self, a))
 SD_RET(int, GetLargeFriendAvatar, 36, (void* self, uint64_t a), (self, a))
 SD_RET(steamBool_t, RequestUserInformation, 37, (void* self, uint64_t a, steamBool_t b), (self, a, b))
 
@@ -1049,6 +1052,7 @@ static void SD_Bind(void) {
     SD_SET(SubscribeItem);
     SD_SET(UnsubscribeItem);
     SD_SET(Utils);
+    SD_SET(GetMediumFriendAvatar);
     SD_SET(GetLargeFriendAvatar);
     SD_SET(RequestUserInformation);
     SD_SET(GetImageSize);
@@ -3798,27 +3802,45 @@ qboolean Steam_InviteToGame(uint64_t steamId, const char* connect) {
 }
 
 #define STEAM_MAX_AVATARS 128
+#define STEAM_AVATAR_RETRY 30000
 
-qboolean Steam_AvatarImage(uint64_t steamId, byte** rgba, int* width, int* height) {
-    static uint64_t asked[STEAM_MAX_AVATARS];
-    static int numAsked;
-    unsigned int w = 0, h = 0;
+int Steam_AvatarHandle(uint64_t steamId) {
+    static struct {
+        uint64_t steamId;
+        int time;
+    } asked[STEAM_MAX_AVATARS];
+    static int nextAsked;
     int image, i;
 
-    if (!steamId || !st.clientUp || !st.friends || !st.utils || !st.GetLargeFriendAvatar || !st.GetImageSize ||
-        !st.GetImageRGBA) {
-        return qfalse;
+    if (!steamId || !st.clientUp || !st.friends || !st.GetLargeFriendAvatar) {
+        return 0;
     }
     image = st.GetLargeFriendAvatar(st.friends, steamId);
     if (image == 0 && st.RequestUserInformation) {
-        for (i = 0; i < numAsked && asked[i] != steamId; i++) {
+        for (i = 0; i < STEAM_MAX_AVATARS && asked[i].steamId != steamId; i++) {
         }
-        if (i == numAsked && numAsked < STEAM_MAX_AVATARS) {
-            asked[numAsked++] = steamId;
+        if (i == STEAM_MAX_AVATARS) {
+            i = nextAsked;
+            nextAsked = (nextAsked + 1) % STEAM_MAX_AVATARS;
+            asked[i].steamId = 0;
+        }
+        if (!asked[i].steamId || Sys_Milliseconds() - asked[i].time > STEAM_AVATAR_RETRY) {
+            asked[i].steamId = steamId;
+            asked[i].time = Sys_Milliseconds();
             st.RequestUserInformation(st.friends, steamId, qfalse);
         }
     }
-    if (image <= 0 || !st.GetImageSize(st.utils, image, &w, &h) || !w || !h || w > 512 || h > 512) {
+    if (image <= 0 && st.GetMediumFriendAvatar) {
+        image = st.GetMediumFriendAvatar(st.friends, steamId);
+    }
+    return image > 0 ? image : 0;
+}
+
+qboolean Steam_AvatarImage(int image, byte** rgba, int* width, int* height) {
+    unsigned int w = 0, h = 0;
+
+    if (image <= 0 || !st.utils || !st.GetImageSize || !st.GetImageRGBA || !st.GetImageSize(st.utils, image, &w, &h) ||
+        !w || !h || w > 512 || h > 512) {
         return qfalse;
     }
     *rgba = (byte*)Z_Malloc(w * h * 4);

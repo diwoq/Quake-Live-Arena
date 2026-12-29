@@ -549,6 +549,7 @@ typedef struct {
     int fadeTime;
     int sender;
     uint64_t steamId;
+    qhandle_t avatar;
     qhandle_t icon;
     char text[CHAT_LINE_TEXT];
 } chatLine_t;
@@ -2149,7 +2150,7 @@ void CG_ResetPredictionCache(void);
 void CG_LoadDeferredPlayers(void);
 void CG_LoadAvatars(void);
 qhandle_t CG_PlayerAvatar(const clientInfo_t* ci);
-qhandle_t CG_ClubFlag(const clientInfo_t* ci);
+qhandle_t CG_ClubFlag(uint64_t steamId);
 void CG_ReloadOtherClients(void);
 void CG_SetEndScoreboardMenu(void);
 
