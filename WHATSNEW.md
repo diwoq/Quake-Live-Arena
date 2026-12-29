@@ -2,7 +2,7 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
-## Unreleased
+## 0.0.2-beta-2
 
 - Your weapon returns to its normal position after spectating another player in Quake III Arena
 - Pressing fire to follow a player in Freeze Tag no longer plays a stray shot sound
