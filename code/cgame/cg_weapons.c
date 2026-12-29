@@ -630,6 +630,13 @@ static void CG_NailTrail(centity_t* ent, const weaponInfo_t* wi) {
     }
 }
 
+qhandle_t CG_PlasmaBallShader(void) {
+    if (cg_plasmaStyle.integer == 4 && cgs.media.plasmaPreAlphaShader) {
+        return cgs.media.plasmaPreAlphaShader;
+    }
+    return cg_plasmaStyle.integer == 3 ? cgs.media.plasmaSquareShader : cgs.media.plasmaBallShader;
+}
+
 static void CG_PlasmaTrail(centity_t* cent, const weaponInfo_t* wi) {
     localEntity_t* le;
     refEntity_t* re;
@@ -983,6 +990,7 @@ static void CG_LoadWeapon(int weaponNum) {
             MAKERGB(weaponInfo->flashDlightColor, 0.6f, 0.6f, 1.0f);
             weaponInfo->flashSound[0] = trap_S_RegisterSound("sound/weapons/plasma/hyprbf1a.ogg", qfalse);
             cgs.media.plasmaExplosionShader = trap_R_RegisterShader("plasmaExplosion");
+            cgs.media.plasmaExplosionPreAlphaShader = trap_R_RegisterShader("qla/plasmaExplosionPreAlpha");
             cgs.media.railRingsShader = trap_R_RegisterShader("railDisc");
             break;
 
@@ -2377,7 +2385,9 @@ void CG_MissileHitWall(int weapon, int clientNum, vec3_t origin, vec3_t dir, imp
             break;
         case WP_PLASMAGUN:
             mod = cgs.media.ringFlashModel;
-            shader = cgs.media.plasmaExplosionShader;
+            shader = cg_plasmaStyle.integer == 4 && cgs.media.plasmaExplosionPreAlphaShader
+                         ? cgs.media.plasmaExplosionPreAlphaShader
+                         : cgs.media.plasmaExplosionShader;
             sfx = cgs.media.sfx_plasmaexp;
             mark = cgs.media.energyMarkShader;
             radius = 16;

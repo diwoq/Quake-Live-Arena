@@ -992,7 +992,7 @@ static void CG_Missile(centity_t* cent) {
         ent.reType = RT_SPRITE;
         ent.radius = 16;
         ent.rotation = 0;
-        ent.customShader = cg_plasmaStyle.integer == 3 ? cgs.media.plasmaSquareShader : cgs.media.plasmaBallShader;
+        ent.customShader = CG_PlasmaBallShader();
         trap_R_AddRefEntityToScene(&ent);
         return;
     }

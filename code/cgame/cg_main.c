@@ -960,7 +960,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_obituaryDirectHit, "cg_obituaryDirectHit", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "1"},
     {&cg_obituaryHighlight, "cg_obituaryHighlight", "0", CVAR_USERSAVE | CVAR_ARCHIVE, "0", "2"},
     {&cg_playerLean, "cg_playerLean", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "1"},
-    {&cg_plasmaStyle, "cg_plasmaStyle", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "3"},
+    {&cg_plasmaStyle, "cg_plasmaStyle", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "4"},
     {&cg_railStyle, "cg_railStyle", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "2"},
     {&ch_animateRewardIcons, "ch_animateRewardIcons", "1", CVAR_ARCHIVE},
     {&cg_animateChatBalloon, "cg_animateChatBalloon", "1", CVAR_ARCHIVE},
@@ -2142,6 +2142,7 @@ static void CG_RegisterGraphics(void) {
     cgs.media.waterBubbleShader = trap_R_RegisterShader("waterBubble");
     cgs.media.vignetteShader = trap_R_RegisterShader("gfx/misc/vignette");
 
+    cgs.media.plasmaPreAlphaShader = trap_R_RegisterShader("qla/plasmaPreAlpha");
     cgs.media.timerIcons[TIMER_ICON_ARMOR] = trap_R_RegisterShader("gfx/2d/timer/armor");
     cgs.media.timerIcons[TIMER_ICON_BS] = trap_R_RegisterShader("gfx/2d/timer/bs");
     cgs.media.timerIcons[TIMER_ICON_HASTE] = trap_R_RegisterShader("gfx/2d/timer/haste");

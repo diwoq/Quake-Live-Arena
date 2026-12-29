@@ -591,7 +591,7 @@ void CG_Q3AAddPredictedMissiles(void) {
         if (b->weapon == WP_PLASMAGUN) {
             ent.reType = RT_SPRITE;
             ent.radius = 16;
-            ent.customShader = cgs.media.plasmaBallShader;
+            ent.customShader = CG_PlasmaBallShader();
         } else {
             ent.reType = RT_MODEL;
             ent.hModel = wi->missileModel;

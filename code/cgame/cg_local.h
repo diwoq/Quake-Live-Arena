@@ -1064,6 +1064,7 @@ typedef struct {
     qhandle_t shotgunSmokePuffShader;
     qhandle_t plasmaBallShader;
     qhandle_t plasmaSquareShader;
+    qhandle_t plasmaPreAlphaShader;
     qhandle_t waterBubbleShader;
     qhandle_t bloodTrailShader;
     qhandle_t bloodSprayShaders[4];
@@ -1119,6 +1120,7 @@ typedef struct {
 
     qhandle_t railExplosionShader;
     qhandle_t plasmaExplosionShader;
+    qhandle_t plasmaExplosionPreAlphaShader;
     qhandle_t bulletExplosionShader;
     qhandle_t rocketExplosionShader;
     qhandle_t rocketSquareExplosionShader;
@@ -2377,6 +2379,7 @@ void CG_RegisterItemVisuals(int itemNum);
 void CG_SpawnPeekInit(void);
 void CG_SpawnPeekFrame(void);
 void CG_SpawnPeekAddEntities(void);
+qhandle_t CG_PlasmaBallShader(void);
 void CG_SpawnPeekDraw2D(void);
 void CG_SpawnPeekServerCommand(const char* cmd);
 
