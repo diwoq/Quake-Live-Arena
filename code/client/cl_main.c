@@ -1634,6 +1634,7 @@ void CL_Disconnect(qboolean showMainMenu) {
         clc.demofile = 0;
     }
     CL_DemoFreeBackups();
+    Cvar_Set("cl_demoLength", "0");
 
     if (uivm && showMainMenu) {
         VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_NONE);

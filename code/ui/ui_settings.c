@@ -3132,7 +3132,9 @@ void UI_Settings_Close(void) {
     Menus_CloseByName("settings");
     Menus_CloseByName("settings_ingame");
     st.fromIngame = qfalse;
-    if (fromIngame) {
+    if (fromIngame && trap_Cvar_VariableValue("cl_demoLength") > 0) {
+        _UI_SetActiveMenu(UIMENU_NONE);
+    } else if (fromIngame) {
         Menus_ActivateByName("ingame");
         Menus_ActivateByName("ingame_about");
     } else {

@@ -4230,6 +4230,7 @@ static void CG_DrawDemoKeys(void) {
 		{"F10", "Stops the video"},
 		{"DEL", "Hides the controls"},
 		{"F1", "This list"},
+		{"F2", "Open settings without leaving the demo"},
 		{"MOUSE", "Drags the playhead and works the buttons"},
 	};
 	const float x = 150.0f;
@@ -4339,11 +4340,12 @@ static void CG_DrawDemoHUD(void) {
 	row[n].label = "Hide", row[n].key = "[DEL]", row[n].cmd = "toggle cg_drawDemoHUD\n", row[n++].on = qfalse;
 	row[n].label = "Keys", row[n].key = "[F1]", row[n].cmd = "toggle cg_demoKeys\n",
 		row[n++].on = cg_demoKeys.integer ? qtrue : qfalse;
+	row[n].label = "Settings", row[n].key = "[F2]", row[n].cmd = "web_changeHash settings\n", row[n++].on = qfalse;
 
-	w = 34.0f * n + 8;
+	w = 44.0f * n + 8;
 	CG_FillRect(320 - w / 2, DEMOBAR_Y - 30, w, 26, demoBack);
 	for (i = 0; i < n; i++) {
-		CG_DrawDemoButton(320 - w / 2 + 4 + 17 + 34 * i, DEMOBAR_Y - 17, row[i].label, row[i].key,
+		CG_DrawDemoButton(320 - w / 2 + 4 + 22 + 44 * i, DEMOBAR_Y - 17, row[i].label, row[i].key,
 			row[i].on, row[i].cmd);
 	}
 

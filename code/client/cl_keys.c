@@ -1277,6 +1277,8 @@ static const char *CL_DemoKeyCommand(int key) {
         return "fragback\n";
     case K_F1:
         return "toggle cg_demoKeys\n";
+    case K_F2:
+        return "web_changeHash settings\n";
     case K_F9:
         return "video\n";
     case K_F10:
