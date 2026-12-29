@@ -634,7 +634,7 @@ static void CG_Item(centity_t* cent) {
     int msec;
     float frac;
     weaponInfo_t* wi;
-    qboolean brightOnMap;
+    qboolean brightOnMap = qfalse;
 
     es = &cent->currentState;
     if (es->modelindex >= bg_numItems) {
@@ -791,11 +791,14 @@ static void CG_Item(centity_t* cent) {
         ent.nonNormalizedAxes = qtrue;
     }
 
-    brightOnMap = item->giType == IT_WEAPON && CG_BrightWeapon(&ent, item->giTag, -1, BRIGHTWEAPON_ON_MAP);
-
-    trap_R_AddRefEntityToScene(&ent);
-    if (brightOnMap) {
-        CG_BrightWeaponOutline(&ent);
+    if (item->giType == IT_WEAPON) {
+        brightOnMap = CG_BrightWeapon(&ent, item->giTag, -1, BRIGHTWEAPON_ON_MAP);
+        trap_R_AddRefEntityToScene(&ent);
+        if (brightOnMap) {
+            CG_BrightOutline(&ent, qtrue);
+        }
+    } else {
+        CG_AddBrightItem(&ent, es->modelindex);
     }
 
     if (item->giType == IT_WEAPON && wi && wi->barrelModel) {
@@ -822,7 +825,7 @@ static void CG_Item(centity_t* cent) {
         CG_BrightWeapon(&barrel, item->giTag, -1, BRIGHTWEAPON_ON_MAP);
         trap_R_AddRefEntityToScene(&barrel);
         if (brightOnMap) {
-            CG_BrightWeaponOutline(&barrel);
+            CG_BrightOutline(&barrel, qtrue);
         }
     }
 
@@ -849,7 +852,7 @@ static void CG_Item(centity_t* cent) {
                     VectorScale(ent.axis[2], frac, ent.axis[2]);
                     ent.nonNormalizedAxes = qtrue;
                 }
-                trap_R_AddRefEntityToScene(&ent);
+                CG_AddBrightItem(&ent, es->modelindex);
             }
         }
     }
@@ -884,7 +887,7 @@ static qboolean CG_GrenadeForcedColor(int owner, int* packed) {
     return qfalse;
 }
 
-static void CG_GrenadeColor(const entityState_t* es, byte* color) {
+static int CG_GrenadeColor(const entityState_t* es, byte* color) {
     int owner, packed;
     qboolean forced;
     const clientInfo_t* ci;
@@ -904,7 +907,7 @@ static void CG_GrenadeColor(const entityState_t* es, byte* color) {
         color[1] = ci->c1RGBA[1];
         color[2] = ci->c1RGBA[2];
         color[3] = 0xff;
-        return;
+        return owner;
     }
     if (!forced) {
         packed = CG_GrenadeOwnColor();
@@ -914,6 +917,7 @@ static void CG_GrenadeColor(const entityState_t* es, byte* color) {
     color[1] = (packed >> 16) & 0xff;
     color[2] = (packed >> 8) & 0xff;
     color[3] = packed & 0xff;
+    return ci && ci->infoValid ? owner : -1;
 }
 
 #define CG_PROJECTILE_LEAD 28.0f
@@ -955,6 +959,7 @@ static void CG_Missile(centity_t* cent) {
     entityState_t* s1;
     const weaponInfo_t* weapon;
     vec3_t leadOffset;
+    qboolean brightGrenade = qfalse;
 
     s1 = &cent->currentState;
     if (s1->weapon >= WP_NUM_WEAPONS) {
@@ -1012,7 +1017,8 @@ static void CG_Missile(centity_t* cent) {
     }
 
     if (s1->weapon == WP_GRENADE_LAUNCHER) {
-        CG_GrenadeColor(s1, ent.shaderRGBA);
+        int owner = CG_GrenadeColor(s1, ent.shaderRGBA);
+        brightGrenade = cg_drawBrightGrenades.integer && CG_BrightWeaponOwner(owner, qtrue);
     }
 
     if (VectorNormalize2(s1->pos.trDelta, ent.axis[0]) == 0) {
@@ -1031,8 +1037,14 @@ static void CG_Missile(centity_t* cent) {
 
     if ((cgs.customSettings & 0x2000000) && s1->otherEntityNum != cg.clientNum) {
         ent.customShader = cgs.media.noPlayerClipShader;
+        brightGrenade = qfalse;
+    } else if (brightGrenade) {
+        CG_ApplyBrightWeaponStyle(&ent, WP_GRENADE_LAUNCHER);
     }
     trap_R_AddRefEntityToScene(&ent);
+    if (brightGrenade) {
+        CG_BrightOutline(&ent, qtrue);
+    }
 #ifdef CGAME_Q3A
     // OSP2-BE draws a second copy with powerups/quad when the missile carries PW_QUAD.
     if ((s1->weapon == WP_GRENADE_LAUNCHER || s1->weapon == WP_ROCKET_LAUNCHER ||
