@@ -2,6 +2,13 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.0.2-beta-1
+
+- Install QLA and Quake Zero in the same folder in either order and share Quake Live data
+- QLA now uses `baseqz/` and keeps the original Steam `baseq3/` folder intact
+- A new QLA profile starts with your Quake Zero settings and bindings, then saves changes separately
+- Use QLA Launcher 1.0.7 or later. If updates fail, close both apps and replace only the [launcher](https://github.com/diwoq/QLA-Launcher/releases/latest)
+
 ## 0.0.2
 
 - Choose solid or animated pickups, flags and weapons under **Settings → Video** and adjust item and weapon outlines separately

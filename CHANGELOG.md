@@ -2,6 +2,13 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.0.2-beta-1 (2026-12-29)
+
+- QLA and Quake Zero can now share a folder in either installation order. Both clients use the same SDL3 library and Quake Live data. QLA keeps its game modules and assets in `baseqz/qla/` and uses separate renderer and game libraries.
+- Outside Steam, QLA moves legacy `baseq3/` files into `baseqz/` and preserves conflicting files with a `.baseq3` suffix. The original Steam installation keeps its `baseq3/` folder. Quake III Arena packs stay in `q3a/`.
+- QLA saves settings and bindings in `baseqz/qlaconfig.cfg` and `baseqz/qlarepconfig.cfg` by default. On first launch without an existing QLA profile, it copies Quake Zero's `qzconfig.cfg` and `repconfig.cfg`. Later changes stay separate. QLA now writes console logs to `baseqz/qla-console.log`.
+- Use QLA Launcher 1.0.7 or later for the new folder layout. If an older launcher fails to check for updates, close the game and launcher, then replace only the launcher executable with the [latest version](https://github.com/diwoq/QLA-Launcher/releases/latest). Keep `launcher.json` and all game files.
+
 ## 0.0.2 (2026-12-29)
 
 - Under **Settings → Video**, set `cg_drawBrightItems 1` for solid colors on 3D pickups and flags or `2` for animated highlights. Use `cg_brightWeaponsShader 1` or `2` to choose the weapon style independently. Simple item icons stay unchanged.
