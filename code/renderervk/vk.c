@@ -7592,6 +7592,12 @@ void vk_bind_lighting( int stage, int bundle )
 	}
 }
 
+static void vk_reset_descriptor_cache( void )
+{
+	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
+	vk.cmd->descriptor_set.start = ~0U;
+}
+
 void vk_reset_descriptor( int index )
 {
 	vk.cmd->descriptor_set.current[ index ] = VK_NULL_HANDLE;
@@ -7997,8 +8003,7 @@ _retry:
 	vk.cmd->curr_index_offset = 0;
 	vk.cmd->num_indexes = 0;
 
-	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
-	vk.cmd->descriptor_set.start = ~0U;
+	vk_reset_descriptor_cache();
 
 	Com_Memset( &vk.cmd->scissor_rect, 0, sizeof( vk.cmd->scissor_rect ) );
 
@@ -8966,6 +8971,9 @@ qboolean vk_ql_bloom( void )
 		qvkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 	}
 
+	// Bloom binds incompatible descriptor sets outside the scene cache.
+	// The first HUD draw may reuse the last scene texture (e.g. white for outlines).
+	vk_reset_descriptor_cache();
 	vk.cmd->last_pipeline = VK_NULL_HANDLE;
 	backEnd.doneBloom = qtrue;
 
