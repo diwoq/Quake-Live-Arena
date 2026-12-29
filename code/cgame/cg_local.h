@@ -1851,6 +1851,8 @@ extern vmCvar_t cg_obituaryDirectHit;
 extern vmCvar_t cg_obituaryHighlight;
 extern vmCvar_t s_announcerVolume;
 extern vmCvar_t s_killBeepVolume;
+extern vmCvar_t s_hitBeepVolume;
+extern vmCvar_t s_damageSoundVolume;
 extern vmCvar_t s_playSoundVolume;
 
 extern vmCvar_t cg_chatbeep;

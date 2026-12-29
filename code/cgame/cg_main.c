@@ -477,6 +477,8 @@ vmCvar_t cg_announcerTiesVO;
 
 vmCvar_t s_announcerVolume;
 vmCvar_t s_killBeepVolume;
+vmCvar_t s_hitBeepVolume;
+vmCvar_t s_damageSoundVolume;
 vmCvar_t s_playSoundVolume;
 
 vmCvar_t cg_weaponConfig;
@@ -969,6 +971,8 @@ static cvarTable_t cvarTable[] = {
 
     {&s_announcerVolume, "s_announcerVolume", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&s_killBeepVolume, "s_killBeepVolume", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "4"},
+    {&s_hitBeepVolume, "s_hitBeepVolume", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "2"},
+    {&s_damageSoundVolume, "s_damageSoundVolume", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "2"},
     {&s_playSoundVolume, "s_playSoundVolume", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "2"},
 
     {&cg_weaponConfig, "cg_weaponConfig", "", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},

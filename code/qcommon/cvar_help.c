@@ -435,6 +435,8 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_allowTaunt", "plays and shows other players' taunts"},
     {"cg_footsteps", "footstep sounds"},
     {"s_killBeepVolume", "volume of " HC("cg_killBeep")},
+    {"s_hitBeepVolume", "Adjust the volume of " HC("cg_hitBeep") "."},
+    {"s_damageSoundVolume", "Adjust the volume of " HC("cg_damageSound") "."},
     {"s_announcerVolume", "volume of the announcer"},
     {"s_playSoundVolume", "volume of the sounds a server plays on its own, like a plugin's; 0 turns them off"},
     {"s_ambient", "the maps' ambient sounds"},
@@ -1952,6 +1954,8 @@ static const char* const cvarDecimal[] = {
     "cg_teammateCrosshairNamesOpacity",
     "cg_trueLightning",
     "s_announcerVolume",
+    "s_damageSoundVolume",
+    "s_hitBeepVolume",
     "s_playSoundVolume",
 };
 

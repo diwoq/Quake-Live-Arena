@@ -447,6 +447,8 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_SOUND, "Announcer Volume", "s_announcervolume", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Adjust the volume of the announcer voice overs.", 0},
     {ST_TAB_SOUND, "Voice Volume", "s_voicevolume", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Adjust the volume of the voice chat.", 0},
     {ST_TAB_SOUND, "Kill Beep Volume", "s_killbeepvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Volume of the kill beep.", 0},
+    {ST_TAB_SOUND, "Hit Beep Volume", "s_hitbeepvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Adjust the volume of the beep you hear when you hit someone.", 0},
+    {ST_TAB_SOUND, "Damage Sound Volume", "s_damagesoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Adjust the volume of the sound you hear when you take damage.", 0},
     {ST_TAB_SOUND, "Server Sounds Volume", "s_playsoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Volume of the sounds a server plays on its own, like a plugin's. 0 turns them off.", 0},
     {ST_TAB_SOUND, "Mute in Background", "s_mutebackground", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Silence the game while another window is in front or the game is minimized.", 0},
     {ST_TAB_SOUND, "Announcer Voice", "cg_announcer", ST_SELECT, 1.0f, 4.0f, 0.0f, stOpts_cg_announcer, 4, "The announcer's voice. Classic is the old Quake Live voice; lines it never had stay silent.", 1},

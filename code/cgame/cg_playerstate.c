@@ -413,9 +413,9 @@ static sfxHandle_t CG_HitBeepSound(int tier) {
 
 static void CG_PlayHitBeep(int tier) {
     if (cg_hitBeep.integer == 10) {
-        trap_S_StartLocalSound(cgs.media.ospHitSounds[2][0], CHAN_LOCAL_SOUND);
+        trap_S_StartLocalSoundVolume(cgs.media.ospHitSounds[2][0], CHAN_LOCAL_SOUND, s_hitBeepVolume.value);
     } else if (cg_hitBeep.integer >= 1 && cg_hitBeep.integer <= 3) {
-        trap_S_StartLocalSound(CG_HitBeepSound(tier), CHAN_LOCAL_SOUND);
+        trap_S_StartLocalSoundVolume(CG_HitBeepSound(tier), CHAN_LOCAL_SOUND, s_hitBeepVolume.value);
     }
 }
 
@@ -474,7 +474,7 @@ static void CG_CheckHitSounds(const playerState_t* ps, const playerState_t* ops)
             CG_PlayHitBeep(ps->generic1 >> 6);
         }
     } else if (hits < 0 && cg_hitBeep.integer) {
-        trap_S_StartLocalSound(cgs.media.hitTeamSound, CHAN_LOCAL_SOUND);
+        trap_S_StartLocalSoundVolume(cgs.media.hitTeamSound, CHAN_LOCAL_SOUND, s_hitBeepVolume.value);
     }
 }
 
@@ -514,7 +514,7 @@ void CG_OSP_HitBeepDamage(int damage) {
 
     sfx = cgs.media.ospHitSounds[set][bracket];
     if (sfx) {
-        trap_S_StartLocalSound(sfx, CHAN_LOCAL_SOUND);
+        trap_S_StartLocalSoundVolume(sfx, CHAN_LOCAL_SOUND, s_hitBeepVolume.value);
     }
 }
 
@@ -526,7 +526,7 @@ static void CG_OSP_DamageTakenSound(int damage) {
     }
     bracket = (damage <= 25) ? 0 : (damage <= 50) ? 1 : (damage <= 75) ? 2 : 3;
     if (cgs.media.gotDamageSounds[bracket]) {
-        trap_S_StartLocalSound(cgs.media.gotDamageSounds[bracket], CHAN_LOCAL_SOUND);
+        trap_S_StartLocalSoundVolume(cgs.media.gotDamageSounds[bracket], CHAN_LOCAL_SOUND, s_damageSoundVolume.value);
     }
 }
 
