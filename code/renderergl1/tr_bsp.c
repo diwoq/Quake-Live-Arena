@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include "../renderercommon/tr_worldlist.h"
 
 static	world_t		s_worldData;
 static	byte		*fileBase;
@@ -2106,6 +2107,7 @@ void RE_LoadWorldMap( const char *name ) {
 	R_LoadSurfaces( &header->lumps[LUMP_SURFACES], &header->lumps[LUMP_DRAWVERTS], &header->lumps[LUMP_DRAWINDEXES] );
 	R_LoadMarksurfaces( &header->lumps[LUMP_LEAFSURFACES] );
 	R_LoadNodesAndLeafs( &header->lumps[LUMP_NODES], &header->lumps[LUMP_LEAFS] );
+	R_BuildMarkBoxes( &s_worldData );
 	R_LoadSubmodels( &header->lumps[LUMP_MODELS] );
 	R_LoadVisibility( &header->lumps[LUMP_VISIBILITY] );
 	R_LoadEntities( &header->lumps[LUMP_ENTITIES] );
@@ -2113,7 +2115,11 @@ void RE_LoadWorldMap( const char *name ) {
 	R_LoadAdvertisements( &header->lumps[LUMP_ADVERTISEMENTS] );
 
 #ifdef USE_VBO
-	R_BuildWorldVBO( s_worldData.surfaces, s_worldData.numsurfaces );
+	VBO_MarkSurfaces( &s_worldData );
+#endif
+	s_worldData.list = World_BuildList( &s_worldData, SF_WORLD_RUN );
+#ifdef USE_VBO
+	R_BuildWorldVBO( &s_worldData );
 #endif
 
 	tr.mapLoading = qfalse;

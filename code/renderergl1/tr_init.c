@@ -66,6 +66,7 @@ cvar_t	*r_fastSkyColor;
 cvar_t	*r_prefetchTextures;
 cvar_t	*r_maxQueuedFrames;
 cvar_t	*r_lowLatency;
+cvar_t	*r_lateTurn;
 cvar_t	*r_drawSkyFloor;
 cvar_t	*r_neatsky;
 cvar_t	*r_drawSun;
@@ -205,6 +206,7 @@ static char gl_extensions[ 32768 ];
 	QGL_FBO_OPT_PROCS;
 	QGL_GLSL_PROCS;
 	QGL_ARB_SYNC_PROCS;
+	QGL_ARB_TIMER_PROCS;
 #undef GLE
 
 typedef struct {
@@ -221,6 +223,7 @@ static sym_t fbo_procs[] = { QGL_FBO_PROCS };
 static sym_t fbo_opt_procs[] = { QGL_FBO_OPT_PROCS };
 static sym_t glsl_procs[] = { QGL_GLSL_PROCS };
 static sym_t sync_procs[] = { QGL_ARB_SYNC_PROCS };
+static sym_t timer_procs[] = { QGL_ARB_TIMER_PROCS };
 #undef GLE
 
 static const char *R_ResolveSymbols( sym_t *syms, int count )
@@ -521,6 +524,13 @@ static void R_InitExtensions( void )
 			if ( R_ResolveSymbols( sync_procs, ARRAY_LEN( sync_procs ) ) )
 			{
 				qglFenceSync = NULL;
+			}
+		}
+		if ( R_HaveExtension( "GL_ARB_timer_query" ) || major > 3 || ( major == 3 && minor >= 3 ) )
+		{
+			if ( R_ResolveSymbols( timer_procs, ARRAY_LEN( timer_procs ) ) )
+			{
+				qglQueryCounter = NULL;
 			}
 		}
 	}
@@ -1300,6 +1310,10 @@ static void R_Register( void )
 
 	r_maxQueuedFrames = ri.Cvar_Get( "r_maxQueuedFrames", "0", CVAR_ARCHIVE );
 
+	r_lateTurn = ri.Cvar_Get( "r_lateTurn", "0", CVAR_ARCHIVE_ND );
+	RI_Cvar_CheckRange( r_lateTurn, "0", "1", CV_INTEGER );
+	ri.Cvar_SetDescription( r_lateTurn, "Reflex 2 (Windows only). Quake Zero applies the latest mouse input to the view just before submitting each frame to the GPU. Works on any GPU. Shooting and movement are unchanged." );
+
 	r_lowLatency = ri.Cvar_Get( "r_lowLatency", "1", CVAR_ARCHIVE_ND );
 	RI_Cvar_CheckRange( r_lowLatency, "0", "2", CV_INTEGER );
 	ri.Cvar_SetDescription( r_lowLatency, "Low latency mode:\n" \
@@ -1321,7 +1335,7 @@ static void R_Register( void )
 	ri.Cvar_Get( "r_noFastRestart", "0", CVAR_ARCHIVE );
 	r_showSmp = ri.Cvar_Get( "r_showSmp", "0", CVAR_CHEAT );
 	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE | CVAR_LATCH );
-	ri.Cvar_SetDescription( r_smp, "Multithreaded rendering: the previous frame is drawn on its own thread while the next one is prepared. Adds one frame of latency. Requires vid_restart." );
+	ri.Cvar_SetDescription( r_smp, "Render on a separate thread while the game prepares the next frame. The game times the start of each frame to minimize added latency. Requires vid_restart." );
 	ri.Cvar_Get( "r_verbose", "0", CVAR_CHEAT );
 
 	ri.Cmd_AddCommand( "imagelist", R_ImageList_f );
@@ -1930,6 +1944,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.BeginFrame = RE_BeginFrame;
 	re.EndFrame = RE_EndFrame;
 	re.LowLatencyWait = RE_LowLatencyWait;
+	re.FrameStats = RE_FrameStats;
 
 	re.MarkFragments = R_MarkFragments;
 	re.LerpTag = R_LerpTag;
