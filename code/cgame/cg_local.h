@@ -1885,6 +1885,7 @@ extern vmCvar_t cg_impactSparksVelocity;
 extern vmCvar_t cg_muzzleFlash;
 extern vmCvar_t cg_plasmaStyle;
 extern vmCvar_t cg_railStyle;
+extern vmCvar_t cg_railCenter;
 extern vmCvar_t cg_svFps;
 extern vmCvar_t cg_projectileNudge;
 extern vmCvar_t cg_autoProjectileNudge;
@@ -2198,6 +2199,7 @@ void CG_ShotgunFire(entityState_t* es);
 void CG_Bullet(vec3_t origin, int sourceEntityNum, vec3_t normal, qboolean flesh, int fleshEntityNum);
 
 void CG_RailTrail(clientInfo_t* ci, vec3_t start, vec3_t end);
+void CG_RailFromCenter(int clientNum, vec3_t start);
 typedef enum { BRIGHTWEAPON_ON_MAP, BRIGHTWEAPON_OWN_VIEW, BRIGHTWEAPON_CARRIED } brightWeapon_t;
 qboolean CG_BrightWeapon(refEntity_t* ent, int weaponNum, int owner, brightWeapon_t kind);
 void CG_BrightWeaponOutline(const refEntity_t* ent);

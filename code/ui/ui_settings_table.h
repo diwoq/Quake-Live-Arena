@@ -377,6 +377,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_WEAPONS, "Lightning Sway", "cg_truelightning", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Control the amount your lightninggun stream visually bends.", 0},
     {ST_TAB_WEAPONS, "Show Actual Shotgun Pattern", "cg_trueshotgun", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Choose to see a visually nice looking spread or the accurate pattern.", 0},
     {ST_TAB_WEAPONS, "Rail Style", "cg_railstyle", ST_SELECT, 1.0f, 2.0f, 0.0f, stOpts_cg_railstyle, 2, "Customize the railgun trail effect.", 0},
+    {ST_TAB_WEAPONS, "Center Rail Beam", "cg_railcenter", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Move the starting point of your Railgun beam from the right side of the screen to the center when your weapon is hidden.", 0},
     {ST_TAB_WEAPONS, "Rail Color", "color1", ST_PALETTE, 1.0f, 27.0f, 0.0f, NULL, 0, "Color of your rail beam. The last color in the palette is black.", 0},
     {ST_TAB_WEAPONS, "Rail Disc Color", "color2", ST_PALETTE, 1.0f, 27.0f, 0.0f, NULL, 0, "Color of your rail disc or spiral. The last color in the palette is black.", 0},
     {ST_TAB_WEAPONS, "Rail Trail Time", "cg_railtrailtime", ST_RANGE, 0.0f, 2000.0f, 100.0f, NULL, 0, "Length of time the rail trail lingers.", 0},

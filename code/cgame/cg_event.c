@@ -823,7 +823,7 @@ static qboolean CG_SoundRepeated(int* times, int clientNum) {
 void CG_EntityEvent(centity_t* cent, vec3_t position) {
     entityState_t* es;
     int event;
-    vec3_t dir;
+    vec3_t dir, railStart;
     const char* s;
     int clientNum;
     clientInfo_t* ci;
@@ -1282,7 +1282,9 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
                 break;
             }
 
-            CG_RailTrail(ci, es->origin2, es->pos.trBase);
+            VectorCopy(es->origin2, railStart);
+            CG_RailFromCenter(es->clientNum, railStart);
+            CG_RailTrail(ci, railStart, es->pos.trBase);
 
             if (es->eventParm != 255) {
                 ByteToDir(es->eventParm, dir);

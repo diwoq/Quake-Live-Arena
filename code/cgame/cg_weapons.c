@@ -331,6 +331,18 @@ static void CG_RailTrailCore(clientInfo_t* ci, vec3_t start, vec3_t end) {
     AxisClear(re->axis);
 }
 
+void CG_RailFromCenter(int clientNum, vec3_t start) {
+    vec3_t right, up;
+
+    if (!cg_railCenter.integer || cg_drawGun.integer || cg.renderingThirdPerson ||
+        clientNum != cg.predictedPlayerState.clientNum) {
+        return;
+    }
+    AngleVectors(cg.predictedPlayerState.viewangles, NULL, right, up);
+    VectorMA(start, -4.0f, right, start);
+    VectorMA(start, -7.0f, up, start);
+}
+
 void CG_RailTrail(clientInfo_t* ci, vec3_t start, vec3_t end) {
     vec3_t axis[36], move, move2, vec, temp;
     float len;

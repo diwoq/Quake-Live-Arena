@@ -643,6 +643,7 @@ static void CG_CheckAutoFire(void) {
     start[1] = muzzle[1] + right[1] * 4.0f - up[1];
     start[2] = muzzle[2] + right[2] * 4.0f - up[2];
 
+    CG_RailFromCenter(clientNum, start);
     CG_RailTrail(&cgs.clientinfo[clientNum], start, trace.endpos);
 
     if (!(trace.surfaceFlags & SURF_NOIMPACT)) {

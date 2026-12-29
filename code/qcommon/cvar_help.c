@@ -498,6 +498,9 @@ static const cvarHelp_t cvarHelp[] = {
                      HV("1") "Beam\n"
                      HV("2") "Spiral"},
     {"cg_railTrailTime", "milliseconds rail trails last"},
+    {"cg_railCenter", "With " HC("cg_drawGun") " 0, choose where your Railgun beam starts.\n"
+                      HV("0") "Right side\n"
+                      HV("1") "Center of the screen"},
     {"cg_railImpactScale", "size of the ripple and mark where a rail hits a wall, 0 to 2; 1 = normal, 0 = hidden (the sound stays)"},
     {"cg_rocketStyle", "rocket trail\n"
                        HV("1") "No plume\n"
