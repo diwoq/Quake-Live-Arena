@@ -1309,12 +1309,17 @@ void CL_KeyDownEvent(int key, unsigned time) {
         anykeydown++;
 
     if (keys[K_ALT].down && key == K_ENTER) {
+        static int fullscreenMode = 1;
+        const int mode = Cvar_VariableIntegerValue("r_fullscreen");
+
         if (keys[K_ENTER].repeats > 1) {
             return;
         }
 
-        Cvar_SetValue("r_fullscreen",
-                      !Cvar_VariableIntegerValue("r_fullscreen"));
+        if (mode) {
+            fullscreenMode = mode;
+        }
+        Cvar_SetValue("r_fullscreen", mode ? 0 : fullscreenMode);
         Cbuf_ExecuteText(EXEC_APPEND, "vid_restart fast\n");
         return;
     }
