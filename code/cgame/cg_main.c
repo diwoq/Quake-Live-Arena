@@ -3595,8 +3595,8 @@ static qhandle_t CG_ScorePowerupIcon(int clientNum) {
 #endif
     int i;
 
-    for (i = 1; i < 17; i++) {
-        if ((powerups & (1 << i)) && i != 9 && i != 15) {
+    for (i = 1; i < PW_NUM_POWERUPS; i++) {
+        if ((powerups & (1 << i)) && i != PW_INVULNERABILITY && i != PW_FREEZE) {
             const gitem_t* item = BG_FindItemForPowerup((powerup_t)i);
 
             if (item) {

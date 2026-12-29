@@ -664,7 +664,8 @@ gitem_t bg_itemlist[] =
             HI_KAMIKAZE,
              "",
              "sound/items/kamikazerespawn.wav"},
-
+#endif
+        // Q3A slots 37-46 retain the Team Arena order through the neutral flag.
         {
             "holdable_portal",
             "sound/items/holdable.wav",
@@ -796,6 +797,7 @@ gitem_t bg_itemlist[] =
              "",
              ""},
 
+#ifndef CGAME_Q3A
         {"item_redcube",
          "sound/misc/am_pkup.wav",
          {"models/powerups/orb/r_orb.md3",
@@ -963,11 +965,11 @@ gitem_t* BG_FindItemForPowerup(powerup_t pw) {
 
     if (pw >= PW_SCOUT && pw <= PW_AMMOREGEN) {
         for (i = 1; i < bg_numItems; i++) {
-            if (bg_itemlist[i].giType == IT_PERSISTANT_POWERUP && bg_itemlist[i].giTag == pw - PW_INVULNERABILITY) {
+            if (bg_itemlist[i].giType == IT_PERSISTANT_POWERUP && bg_itemlist[i].giTag == pw - PW_SCOUT + 1) {
                 return &bg_itemlist[i];
             }
         }
-        Com_Error(ERR_DROP, "BG_FindItemForPowerup: couldn't find TA rune %i", pw - PW_INVULNERABILITY);
+        Com_Error(ERR_DROP, "BG_FindItemForPowerup: couldn't find TA rune %i", pw - PW_SCOUT + 1);
         return NULL;
     }
 
