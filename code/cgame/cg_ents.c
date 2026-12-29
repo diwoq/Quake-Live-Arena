@@ -1313,6 +1313,62 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
     }
 }
 
+#define GUESS_EASE_MSEC 4.0f
+#define GUESS_EASE_LIMIT 40.0f
+
+static float CG_EaseLeft(const playerGuess_t* guess, int time, float fraction) {
+    const float passed = time - guess->easeTime + fraction - guess->easeFraction;
+
+    if (passed < -1.0f || passed >= GUESS_EASE_MSEC) {
+        return 0.0f;
+    }
+    return MIN(1.0f - passed / GUESS_EASE_MSEC, 1.0f);
+}
+
+static void CG_EaseGuess(centity_t* cent) {
+    playerGuess_t* guess = &cent->guess;
+    const int newest = cg.nextSnap ? cg.nextSnap->serverTime : cg.snap->serverTime;
+    const int ground = cent->currentState.groundEntityNum;
+    const qboolean known = guess->frame == cg.clientFrame - 1;
+    vec3_t raw, jump;
+    int i;
+
+    if (cent->currentState.number >= MAX_CLIENTS || cent->currentState.clientNum == cg.predictedPlayerState.clientNum) {
+        return;
+    }
+    VectorCopy(cent->lerpOrigin, raw);
+
+    if (!known || (ground != ENTITYNUM_NONE && ground != ENTITYNUM_WORLD)) {
+        VectorClear(guess->ease);
+    } else if (guess->ahead && guess->newest != newest) {
+        CG_EvaluateTrajectoryFrac(&guess->path, cg.time, jump);
+        VectorSubtract(jump, raw, jump);
+        if (VectorLength(jump) > GUESS_EASE_LIMIT) {
+            VectorClear(guess->ease);
+        } else {
+            VectorMA(jump, CG_EaseLeft(guess, guess->time, guess->fraction), guess->ease, guess->ease);
+            guess->easeTime = guess->time;
+            guess->easeFraction = guess->fraction;
+        }
+    }
+    VectorMA(raw, CG_EaseLeft(guess, cg.time, cg.timeFraction), guess->ease, cent->lerpOrigin);
+
+    guess->ahead = !cent->interpolate;
+    guess->frame = cg.clientFrame;
+    guess->newest = newest;
+    guess->time = cg.time;
+    guess->fraction = cg.timeFraction;
+    if (guess->ahead) {
+        guess->path = cent->currentState.pos;
+        CG_SteadyOrigin(cent, 0.0f, guess->path.trBase);
+        for (i = 0; i < 3; i++) {
+            if (cent->stuckAxes & (1 << i)) {
+                guess->path.trDelta[i] = 0.0f;
+            }
+        }
+    }
+}
+
 static void CG_TeamBase(centity_t* cent) {
     refEntity_t model;
     vec3_t angles;
@@ -1477,6 +1533,7 @@ static void CG_AddCEntity(centity_t* cent) {
 
             VectorCopy(cent->lerpOrigin, origin);
             CG_SteadyOrigin(cent, cg.frameInterpolation, cent->lerpOrigin);
+            CG_EaseGuess(cent);
             CG_SplitOwner(cent->currentState.number);
             CG_Player(cent);
             CG_SplitOwner(-1);

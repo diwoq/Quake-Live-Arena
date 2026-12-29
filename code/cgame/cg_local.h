@@ -131,6 +131,16 @@ typedef struct {
     qboolean barrelSpinning;
 } playerEntity_t;
 
+typedef struct {
+    trajectory_t path;
+    qboolean ahead;
+    int frame;
+    int newest;
+    int time, easeTime;
+    float fraction, easeFraction;
+    vec3_t ease;
+} playerGuess_t;
+
 typedef struct centity_s {
     entityState_t currentState;
     entityState_t nextState;
@@ -153,6 +163,7 @@ typedef struct centity_s {
     int stuckAxes;
     vec3_t steady;
     vec3_t nextSteady;
+    playerGuess_t guess;
 
     playerEntity_t pe;
 
