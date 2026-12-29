@@ -1265,6 +1265,7 @@ static void CG_WStatsUp_f(void) {
 #endif
 
 static void CG_AccDown_f(void) {
+#ifndef CGAME_Q3A
     if (cg.snap->ps.pm_type != PM_SPECTATOR || (cg.snap->ps.pm_flags & PMF_FOLLOW)) {
         if (cg.accRequestTime + 1000 < cg.time) {
             cg.accRequestTime = cg.time;
@@ -1272,6 +1273,7 @@ static void CG_AccDown_f(void) {
         }
         cg.accShowing = qtrue;
     }
+#endif
 }
 
 static void CG_AccUp_f(void) {
