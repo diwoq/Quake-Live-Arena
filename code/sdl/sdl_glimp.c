@@ -197,12 +197,13 @@ QGL_EXT_direct_state_access_PROCS;
 void GLimp_Shutdown(void) {
     ri.IN_Shutdown();
 
+    if (SDL_glContext != NULL) {
+        GLimp_ClearProcAddresses();
+        SDL_GL_DestroyContext(SDL_glContext);
+        SDL_glContext = NULL;
+    }
+
     if (SDL_window && ri.KeepWindow && ri.KeepWindow()) {
-        if (SDL_glContext != NULL) {
-            GLimp_ClearProcAddresses();
-            SDL_GL_DestroyContext(SDL_glContext);
-            SDL_glContext = NULL;
-        }
         SDL_window = NULL;
         return;
     }
