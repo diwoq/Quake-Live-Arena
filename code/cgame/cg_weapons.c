@@ -867,6 +867,8 @@ static void CG_LoadWeapon(int weaponNum) {
                     trap_R_RegisterShader(cg_ospLightningShaders[i]);
                 cgs.media.lightningFadedShader[NUM_LIGHTNING_STYLES + i] =
                     trap_R_RegisterShader(va("%sFaded", cg_ospLightningShaders[i]));
+                cgs.media.lightningTintedShader[NUM_LIGHTNING_STYLES + i] =
+                    trap_R_RegisterShader(va("%sTinted", cg_ospLightningShaders[i]));
                 if (!cgs.media.lightningShader[NUM_LIGHTNING_STYLES + i] &&
                     trap_Cvar_VariableValue("developer") > 0.0f) {
                     CG_Printf("OSP lightning shader %s not found, style %i will use the default beam\n",
@@ -1266,13 +1268,15 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     opacity = CG_LightningOpacity(cent->currentState.number);
     color = CG_LightningColor();
     if (color && cent->currentState.number == cg.predictedPlayerState.clientNum &&
-        style < NUM_LIGHTNING_STYLES && cgs.media.lightningTintedShader[style]) {
+        cgs.media.lightningTintedShader[style]) {
         float wave = 1.0f;
         int c, k;
 
-        if (style == 0 || style == 2) {
+        if (style == 0 || style == 2 || style == 8) {
             wave = 1.0f + 0.5f * sin(cg.time * 0.001f * 7.1f * 2.0f * M_PI);
-        } else if (style == 4) {
+        } else if (style == 5) {
+            wave = 1.0f + 0.5f * sin(cg.time * 0.001f * 1.1f * 2.0f * M_PI);
+        } else if (style == 4 || style >= 10) {
             wave = 1.0f + 0.1f * sin(cg.time * 0.001f * 3.0f * 2.0f * M_PI);
         }
         beam.customShader = cgs.media.lightningTintedShader[style];

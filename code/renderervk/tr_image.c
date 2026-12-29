@@ -1584,7 +1584,7 @@ image_t	*R_FindImageFile( const char *name, imgFlags_t flags )
 {
 	image_t	*image;
 	const char *localName;
-	const char *blur;
+	const char *blur, *grey;
 	char	strippedName[ MAX_QPATH ];
 	char	baseName[ MAX_QPATH ];
 	int		width, height;
@@ -1621,11 +1621,12 @@ image_t	*R_FindImageFile( const char *name, imgFlags_t flags )
 	}
 
 	blur = strstr( name, "@blur" );
+	grey = strstr( name, "@grey" );
 	{
 		int64_t start = ri.Microseconds();
 
-		if ( blur ) {
-			Q_strncpyz( baseName, name, MIN( (int)sizeof( baseName ), (int)( blur - name ) + 1 ) );
+		if ( blur || grey ) {
+			Q_strncpyz( baseName, name, MIN( (int)sizeof( baseName ), (int)( ( blur ? blur : grey ) - name ) + 1 ) );
 			localName = R_LoadImage( baseName, &pic, &width, &height );
 		} else if ( !R_PrefetchTake( name, &pic, &width, &height, &localName ) && !R_SideTake( name, &pic, &width, &height, &localName ) ) {
 			localName = R_LoadImage( name, &pic, &width, &height );
@@ -1637,6 +1638,10 @@ image_t	*R_FindImageFile( const char *name, imgFlags_t flags )
 	}
 	if ( blur ) {
 		R_BlurImage( pic, &width, &height );
+		r_lastImageName[0] = '\0';
+	}
+	if ( grey ) {
+		R_GreyImage( pic, width, height );
 		r_lastImageName[0] = '\0';
 	}
 	if ( !Q_stricmpn( name, "gfx/2d/crosshair11", 18 ) ) {

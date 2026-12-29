@@ -2295,7 +2295,7 @@ image_t* R_FindImageFile(const char* name, imgType_t type, imgFlags_t flags) {
     int picNumMips;
     long hash;
     imgFlags_t checkFlagsTrue, checkFlagsFalse;
-    const char* blur;
+    const char *blur, *grey;
     char baseName[MAX_QPATH];
 
     if (!name) {
@@ -2316,11 +2316,12 @@ image_t* R_FindImageFile(const char* name, imgType_t type, imgFlags_t flags) {
     }
 
     blur = strstr(name, "@blur");
+    grey = strstr(name, "@grey");
     {
         int64_t start = ri.Microseconds();
 
-        if (blur) {
-            Q_strncpyz(baseName, name, MIN((int)sizeof(baseName), (int)(blur - name) + 1));
+        if (blur || grey) {
+            Q_strncpyz(baseName, name, MIN((int)sizeof(baseName), (int)((blur ? blur : grey) - name) + 1));
             R_LoadImage(baseName, &pic, &width, &height, &picFormat, &picNumMips);
         } else if (R_PrefetchTake(name, &pic, &width, &height)) {
             picFormat = GL_RGBA8;
@@ -2335,6 +2336,11 @@ image_t* R_FindImageFile(const char* name, imgType_t type, imgFlags_t flags) {
     }
     if (blur && picFormat == GL_RGBA8) {
         R_BlurImage(pic, &width, &height);
+        picNumMips = 0;
+        r_lastImageName[0] = '\0';
+    }
+    if (grey && picFormat == GL_RGBA8) {
+        R_GreyImage(pic, width, height);
         picNumMips = 0;
         r_lastImageName[0] = '\0';
     }
