@@ -182,6 +182,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_GAME, "Switch on Empty", "cg_switchonempty", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Switch weapons automatically when you attempt to fire an empty weapon.", 0},
     {ST_TAB_GAME, "Switch to Empty", "cg_switchtoempty", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Allow you to switch to an empty weapon, or ignore the switch request.", 0},
     {ST_TAB_GAME, "Simple Items", "cg_simpleitems", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Use 2D icons for map items, such as weapons, armor, health and power-ups.", 0},
+    {ST_TAB_GAME, "Simple Items Brightness", "cg_simpleitemsbrightness", ST_RANGE, 0.25f, 2.0f, 0.05f, NULL, 0, "Adjust the brightness of 2D item icons. Set to 1 for the original brightness.", 0},
     {ST_TAB_GAME, "Flag Style", "cg_flagstyle", ST_SELECT, 1.0f, 2.0f, 0.0f, stOpts_cg_flagstyle, 2, "Alter the visual style used for the team flags in CTF based gametypes.", 0},
     {ST_TAB_GAME, "Impact Sparks", "cg_impactsparks", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Customize whether hit players create sparks, and how long they last.", 0},
     {ST_TAB_GAME, "Sparks Velocity", "cg_impactsparksvelocity", ST_RANGE, -128.0f, 128.0f, 8.0f, NULL, 0, "The direction and speed in which impact spark embers float.", 0},

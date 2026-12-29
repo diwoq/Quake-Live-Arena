@@ -560,6 +560,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_simpleItemsBob", "how simple items bob"},
     {"cg_simpleItemsHeightOffset", "height of simple items over the floor"},
     {"cg_simpleItemsRadius", "size of simple items"},
+    {"cg_simpleItemsBrightness", "Set the brightness of 2D item icons from 0.25 to 2. Use 1 for the original brightness."},
 
     {"cg_autoAction", "does at every match; add the values\n"
                       HV("1") "Records a demo\n"

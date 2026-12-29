@@ -524,6 +524,9 @@ typedef struct {
     qboolean registered;
     qhandle_t models[MAX_ITEM_MODELS];
     qhandle_t icon;
+    qboolean lit;
+    qhandle_t iconBright;
+    qhandle_t iconDim;
 } itemInfo_t;
 
 typedef struct {
@@ -1693,6 +1696,7 @@ extern vmCvar_t cg_skipItems;
 extern vmCvar_t cg_simpleItemsBob;
 extern vmCvar_t cg_simpleItemsHeightOffset;
 extern vmCvar_t cg_simpleItemsRadius;
+extern vmCvar_t cg_simpleItemsBrightness;
 extern vmCvar_t cg_fov;
 extern vmCvar_t cg_zoomFov;
 extern vmCvar_t cg_thirdPersonRange;

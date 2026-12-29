@@ -626,6 +626,27 @@ static void CG_FlagMarker(centity_t* cent, const gitem_t* item) {
     }
 }
 
+static void CG_SimpleItemLight(refEntity_t* ent, int itemNum) {
+    itemInfo_t* info = &cg_items[itemNum];
+    float light = cg_simpleItemsBrightness.value;
+    qhandle_t shader;
+
+    if (light == 1.0f) {
+        return;
+    }
+    if (!info->lit) {
+        info->lit = qtrue;
+        info->iconBright = trap_R_RegisterShader(va("%sBright", bg_itemlist[itemNum].icon));
+        info->iconDim = trap_R_RegisterShader(va("%sDim", bg_itemlist[itemNum].icon));
+    }
+    shader = light > 1.0f ? info->iconBright : info->iconDim;
+    if (!shader) {
+        return;
+    }
+    ent->customShader = shader;
+    ent->shaderRGBA[3] = (byte)(fabs(light - 1.0f) * 255.0f);
+}
+
 static void CG_Item(centity_t* cent) {
     refEntity_t ent;
     entityState_t* es;
@@ -698,6 +719,7 @@ static void CG_Item(centity_t* cent) {
         ent.shaderRGBA[1] = 255;
         ent.shaderRGBA[2] = 255;
         ent.shaderRGBA[3] = 255;
+        CG_SimpleItemLight(&ent, es->modelindex);
         trap_R_AddRefEntityToScene(&ent);
         return;
     }
