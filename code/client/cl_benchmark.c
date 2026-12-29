@@ -872,7 +872,7 @@ void CL_BenchmarkFrame(void) {
 static void CL_BenchmarkAddScene(const char* name, const char* title, qboolean fight, float seconds) {
     bmScene_t* scene;
 
-    if (bm.numScenes >= BM_MAX_SCENES) {
+    if (bm.numScenes >= BM_MAX_SCENES || strpbrk(name, "\";\r\n")) {
         return;
     }
     scene = &bm.scenes[bm.numScenes++];
