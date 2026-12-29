@@ -126,6 +126,8 @@ typedef enum {
     ST_HIT_RGBCANCEL,
     ST_HIT_CODECOPY,
     ST_HIT_CODEPASTE,
+    ST_HIT_OVERLAYOPEN,
+    ST_HIT_OVERLAYCOPY,
     ST_HIT_CROSSHAIRBACK,
     ST_HIT_MINE,
     ST_HIT_MINESAVE,
@@ -699,6 +701,7 @@ static float ST_ContentHeight(int widget) {
         case ST_PALETTE:
             return SM_Len(36.0f);
         case ST_CODE:
+        case ST_OVERLAYS:
             return SM_Len(36.0f) + SM_WEB_BUTTON_H;
         case ST_MODEL:
         case ST_MODELSKIN:
@@ -1051,6 +1054,41 @@ static void ST_DrawCode(int i, float x, float y, const smRect_t* clip) {
     bx += copyW + gap;
     SM_WebButton(bx, by, pasteW, "Paste", qfalse, SM_Over(ST_HIT_CODEPASTE, i), clip);
     SM_Hit(bx, by, pasteW, SM_WEB_BUTTON_H, ST_HIT_CODEPASTE, i, clip);
+}
+
+static const char* ST_OverlayState(void) {
+    char clients[16];
+
+    if (!(int)trap_Cvar_VariableValue("cl_streamerMode")) {
+        return "Off";
+    }
+    trap_Cvar_VariableStringBuffer("cl_streamerClients", clients, sizeof(clients));
+    return atoi(clients) < 0 ? "Port in use. Choose another port below." : atoi(clients) ? "Connected" : "Ready";
+}
+
+static const char* ST_OverlayLink(void) {
+    return va("http://127.0.0.1:%i/", (int)trap_Cvar_VariableValue("cl_streamerPort"));
+}
+
+static void ST_DrawOverlays(int i, float x, float y, const smRect_t* clip) {
+    static const char* const labels[2] = {"Open", "Copy Link"};
+    static const int hits[2] = {ST_HIT_OVERLAYOPEN, ST_HIT_OVERLAYCOPY};
+    float base = y + SM_Len(9.0f) + SM_Ascent(FONT_SANS, 15);
+    float by = y + SM_Len(36.0f);
+    float bx = x + SM_Len(8.0f);
+    const char* state = ST_OverlayState();
+    int k;
+
+    if (SM_TextInside(base, 15, clip)) {
+        SM_Text(MIN(bx, x + ST_ControlW(i) - SM_Advance(FONT_SANS, 15, state, -1)), base, FONT_SANS, 15, smText, state, -1, qfalse);
+    }
+    for (k = 0; k < 2; k++) {
+        float w = SM_WebButtonWidth(labels[k]);
+
+        SM_WebButton(bx, by, w, labels[k], qfalse, SM_Over(hits[k], i), clip);
+        SM_Hit(bx, by, w, SM_WEB_BUTTON_H, hits[k], i, clip);
+        bx += w + SM_Len(8.0f);
+    }
 }
 
 static void ST_DrawRange(int i, float x, float y, const smRect_t* clip) {
@@ -2382,7 +2420,7 @@ static void ST_DrawRow(int i, float y, const smRect_t* clip) {
         float tw = cx - x - STR_ROW_PAD - 10;
 
         SM_Text(x + STR_ROW_PAD, base, FONT_SANS, 15, smText, cv->title, SM_Fit(FONT_SANS, 15, cv->title, tw), qfalse);
-        if (hovered && cv->widget != ST_CODE) {
+        if (hovered && cv->widget != ST_CODE && cv->widget != ST_OVERLAYS) {
             float after = x + STR_ROW_PAD + SM_Advance(FONT_SANS, 15, va("%s ", cv->title), -1);
 
             SM_Text(after, base, FONT_SANS, 15, SM_Over(ST_HIT_RESET, i) ? strLinkHover : strLink, "(Reset)", -1,
@@ -2421,6 +2459,9 @@ static void ST_DrawRow(int i, float y, const smRect_t* clip) {
             break;
         case ST_CODE:
             ST_DrawCode(i, cx, y + STR_ROW_PAD, clip);
+            break;
+        case ST_OVERLAYS:
+            ST_DrawOverlays(i, cx, y + STR_ROW_PAD, clip);
             break;
         default:
             break;
@@ -2952,6 +2993,14 @@ static void ST_Click(void) {
         case ST_HIT_CODEPASTE:
             trap_Cmd_ExecuteText(EXEC_APPEND, "crosshair_apply\n");
             ST_ForgetMine();
+            break;
+        case ST_HIT_OVERLAYOPEN:
+            trap_Cvar_Set("cl_streamerMode", "1");
+            ST_ReadAll();
+            trap_Sys_OpenURL(ST_OverlayLink());
+            break;
+        case ST_HIT_OVERLAYCOPY:
+            trap_SetClipboardData(ST_OverlayLink());
             break;
         case ST_HIT_MINE:
             ST_PickMine(index);

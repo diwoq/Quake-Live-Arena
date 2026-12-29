@@ -472,6 +472,7 @@ void FS_FCloseFile(fileHandle_t f);
 
 long FS_ReadFileDir(const char* qpath, void* searchPath, qboolean unpure, void** buffer);
 long FS_ReadFile(const char* qpath, void** buffer);
+long FS_ReadOfficialFile(const char* qpath, void** buffer);
 long FS_ReadScriptFile(const char* qpath, void** buffer);
 
 void FS_ForceFlush(fileHandle_t f);

@@ -55,6 +55,7 @@ typedef enum {
     ST_CROSSHAIRS,
     ST_BIND,
     ST_CODE,
+    ST_OVERLAYS,
     ST_AUDIODEVICE
 } stWidget_t;
 

@@ -1742,6 +1742,21 @@ long FS_ReadScriptFile(const char* qpath, void** buffer) {
 	return -1;
 }
 
+long FS_ReadOfficialFile(const char* qpath, void** buffer) {
+	searchpath_t* search;
+
+	if (!fs_searchpaths)
+		Com_Error(ERR_FATAL, "Filesystem call made without initialization");
+
+	for (search = fs_searchpaths; search; search = search->next) {
+		if (!search->forced && FS_IsOfficialSource(search) &&
+		    FS_FOpenFileReadDir(qpath, search, NULL, qfalse, qfalse) > 0)
+			return FS_ReadFileDir(qpath, search, qfalse, buffer);
+	}
+	*buffer = NULL;
+	return -1;
+}
+
 void FS_FreeFile(void* buffer) {
 	if (!fs_searchpaths) {
 		Com_Error(ERR_FATAL, "Filesystem call made without initialization");

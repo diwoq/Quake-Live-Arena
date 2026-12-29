@@ -102,7 +102,8 @@ static const cmdHelp_t cmdHelp[] = {
     {"ListInputDevices", "prints the game controllers SDL can see"},
     {"inputrate", "measures the real mouse rate and what servicing it costs, to see whether a 4000 or 8000 Hz mouse is costing this machine frames\n"
                   "usage: inputrate [frames]"},
-    {"replay", "saves the last " S_COLOR_CVAR "cl_replaySeconds" S_COLOR_HELP " of play as a video, while connected to a server with " S_COLOR_CVAR "cl_streamerMode" S_COLOR_HELP " on"},
+    {"replay", "saves the last " S_COLOR_CVAR "cl_replaySeconds" S_COLOR_HELP " of play as a video, while connected to a server with " S_COLOR_CVAR "cl_streamerMode" S_COLOR_HELP " on\n"
+               "It also plays on your stream if the Instant Replay overlay is in OBS"},
     {"split", "splits the screen to watch a second player on the right, while spectating or watching a demo\n"
               "usage: split [client number]; without a number it picks one, and again turns it off"},
     {"splitnext", "moves the right side of the split screen to the next player, turning it on if it is off"},
