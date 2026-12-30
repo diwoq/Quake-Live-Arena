@@ -1094,6 +1094,7 @@ typedef struct {
     qhandle_t sparkParticleShader;
     qhandle_t timerIcons[TIMER_NUM_ICONS];
     qhandle_t timerSlices[4][2];
+    qhandle_t damageBorderShader;
     qhandle_t vignetteShader;
 
     qhandle_t nailPuffShader;
@@ -2155,6 +2156,11 @@ extern vmCvar_t cg_weaponColor_grenade;
 extern vmCvar_t cg_grenadeOwnerColor;
 extern vmCvar_t cg_playerTeam;
 extern vmCvar_t cg_trueShotgun;
+extern vmCvar_t cg_damageBorder;
+extern vmCvar_t cg_damageBorderWidth;
+extern vmCvar_t cg_damageBorderAlpha;
+extern vmCvar_t cg_damageBorderTime;
+extern vmCvar_t cg_damageBorderScale;
 extern vmCvar_t cg_vignette;
 extern vmCvar_t cg_zoomOutOnDeath;
 extern vmCvar_t cg_zoomScaling;

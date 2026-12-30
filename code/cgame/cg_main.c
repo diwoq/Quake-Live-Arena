@@ -470,6 +470,11 @@ vmCvar_t cg_teamLowerColor;
 vmCvar_t cg_teamUpperColor;
 vmCvar_t cg_thirdPersonPitch;
 vmCvar_t cg_trueShotgun;
+vmCvar_t cg_damageBorder;
+vmCvar_t cg_damageBorderWidth;
+vmCvar_t cg_damageBorderAlpha;
+vmCvar_t cg_damageBorderTime;
+vmCvar_t cg_damageBorderScale;
 vmCvar_t cg_vignette;
 vmCvar_t cg_waterWarp;
 vmCvar_t cg_weaponBar;
@@ -1047,6 +1052,11 @@ static cvarTable_t cvarTable[] = {
     {&cg_teamUpperColor, "cg_teamUpperColor", "0x808080FF", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_thirdPersonPitch, "cg_thirdPersonPitch", "-1", CVAR_CHEAT},
     {&cg_trueShotgun, "cg_trueShotgun", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_damageBorder, "cg_damageBorder", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
+    {&cg_damageBorderWidth, "cg_damageBorderWidth", "2", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "128"},
+    {&cg_damageBorderAlpha, "cg_damageBorderAlpha", "0.65", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_damageBorderTime, "cg_damageBorderTime", "500", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "5000"},
+    {&cg_damageBorderScale, "cg_damageBorderScale", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
     {&cg_vignette, "cg_vignette", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_waterWarp, "cg_waterWarp", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_weaponBar, "cg_weaponBar", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "4"},
@@ -2211,6 +2221,7 @@ static void CG_RegisterGraphics(void) {
     cgs.media.netShader = trap_R_RegisterShaderNoMip("gfx/2d/net.jpg");
 
     cgs.media.waterBubbleShader = trap_R_RegisterShader("waterBubble");
+    cgs.media.damageBorderShader = trap_R_RegisterShaderNoMip("gfx/damageBorder");
     cgs.media.vignetteShader = trap_R_RegisterShader("gfx/misc/vignette");
 
     cgs.media.timerIcons[TIMER_ICON_ARMOR] = trap_R_RegisterShader("gfx/2d/timer/armor");

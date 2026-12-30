@@ -5037,6 +5037,67 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 	CG_HudEdit_Draw();
 }
 
+static void CG_DrawDamageBorder(void) {
+	// OSP2-BE vignette UVs split the texture into four corners and four edges.
+	static const float u[] = {0, 0.21f, 0.79f, 1};
+	static const float v[] = {0, 0.30f, 0.70f, 1};
+	vec4_t color = {1, 0, 0, 1};
+	float x[4], y[4], size, dx = 0, dy = 0;
+	float elapsed = cg.time - cg.damageTime;
+	float duration = cg_damageBorderTime.value;
+	qhandle_t shader;
+	int row, col;
+
+	if (!cg_damageBorder.integer || cg.renderingThirdPerson || !cg.damageValue ||
+		cg.snap->ps.pm_type != PM_NORMAL || elapsed < 0 || elapsed >= duration ||
+		cg_damageBorderAlpha.value <= 0) {
+		return;
+	}
+
+	if (cg_damageBorder.integer == 2) {
+		float intensity = Com_Clamp(0.2f, 1.0f, (cg.damageValue - 5) / 5.0f);
+		size = cg.refdef.height * 0.25f * intensity * cg_damageBorderScale.value;
+		dx = cg.damageX;
+		dy = cg.damageY;
+		shader = cgs.media.damageBorderShader;
+	} else {
+		size = floorf(cg_damageBorderWidth.value * cg.refdef.height / 480.0f + 0.5f);
+		if (size < 1) {
+			size = 1;
+		}
+		shader = cgs.media.whiteShader;
+	}
+
+	// Opposite sides always occupy twice the base width together.
+	size = Com_Clamp(0, 0.5f * MIN(cg.refdef.width, cg.refdef.height), size);
+	if (size <= 0) {
+		return;
+	}
+	x[0] = cg.refdef.x;
+	x[3] = x[0] + cg.refdef.width;
+	x[1] = x[0] + size * (1 - dx);
+	x[2] = x[3] - size * (1 + dx);
+	y[0] = cg.refdef.y;
+	y[3] = y[0] + cg.refdef.height;
+	y[1] = y[0] + size * (1 + dy);
+	y[2] = y[3] - size * (1 - dy);
+
+	color[3] = cg_damageBorderAlpha.value * (1 - elapsed / duration);
+	trap_R_SetColor(color);
+	for (row = 0; row < 3; row++) {
+		for (col = 0; col < 3; col++) {
+			float w = x[col + 1] - x[col];
+			float h = y[row + 1] - y[row];
+			if ((row == 1 && col == 1) || w <= 0 || h <= 0) {
+				continue;
+			}
+			trap_R_DrawStretchPic(x[col], y[row], w, h,
+				u[col], v[row], u[col + 1], v[row + 1], shader);
+		}
+	}
+	trap_R_SetColor(NULL);
+}
+
 static void CG_DrawFullScreenColor(void) {
 	if (cg_vignette.integer) {
 		CG_DrawPic(0, 0, 640, 480, cgs.media.vignetteShader);
@@ -5087,6 +5148,7 @@ void CG_DrawActive(stereoFrame_t stereoView) {
 	trap_R_ApplyBloom();
 
 	if (!cg.benchmarkView) {
+		CG_DrawDamageBorder();
 		CG_Draw2D(stereoView);
 	}
 	CG_DrawBenchmarkLabel();
