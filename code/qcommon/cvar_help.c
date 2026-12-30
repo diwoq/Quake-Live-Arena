@@ -943,11 +943,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"m_filter", "frames of view angles averaged to smooth the mouse; 0 is off, up to 31"},
     {"m_cpi", "counts per inch of the mouse; with it the speed is in cm/s and " HC("m_yaw")
               " and " HC("m_pitch") " are degrees per cm"},
-    {"in_lateInput", "0 normal polling, 1 poll again before client events, 2 also read pending motion before usercmd"},
     {"in_mouse", "how the mouse is read\n"
-#ifdef _WIN32
-                 HV("3") "Native Windows Raw Input motion (SDL buttons and wheel)\n"
-#endif
                  HV("2") "Raw input (default)\n"
                  HV("1") "Raw input, the same as 2. Not DirectInput: this client has no DirectInput\n"
                  HV("-1") "Raw input with the " H_POINTER_OWNER " pointer speed and acceleration applied\n"

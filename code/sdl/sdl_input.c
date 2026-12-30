@@ -41,13 +41,10 @@ static SDL_Joystick* stick = NULL;
 static qboolean mouseAvailable = qfalse;
 
 static int64_t in_rateUsTotal, in_rateUsMax, in_rateStartUs;
-static int64_t in_rateFrameUs;
-static int in_rateFrameStart;
 static int in_rateWanted, in_rateFrames, in_rateEvents, in_rateMouse, in_rateMaxFrame;
 
 static qboolean mouseActive = qfalse;
 
-static cvar_t* in_lateInput;
 static cvar_t* in_mouse = NULL;
 static cvar_t* in_mouseMode = NULL;
 static cvar_t* in_nograb;
@@ -422,69 +419,12 @@ static void IN_GobbleMotionEvents(void) {
         Com_Printf("IN_GobbleMotionEvents failed: %s\n", SDL_GetError());
 }
 
-#ifdef _WIN32
-static HWND in_hwnd;
-static qboolean in_nativeMouse;
-static qboolean in_nativeFailed;
-#define IN_RAW_ID ((SDL_MouseID)0xfffffffdU)
-
-static void IN_StopNative(void) {
-    RAWINPUTDEVICE device = { 1, 2, RIDEV_REMOVE, NULL };
-    if (in_nativeMouse) {
-        if (!RegisterRawInputDevices(&device, 1, sizeof(device)))
-            Com_Printf("Raw mouse unregister failed (%lu)\n", GetLastError());
-        in_nativeMouse = qfalse;
-        SDL_ShowCursor();
-    }
-}
-
-static void IN_NativeMotion(HWND hwnd, WPARAM code, LPARAM handle) {
-    RAWINPUT raw;
-    UINT size = sizeof(raw);
-    SDL_Event event;
-
-    if (!mouseActive || GET_RAWINPUT_CODE_WPARAM(code) != RIM_INPUT || GetFocus() != hwnd)
-        return;
-    if (GetRawInputData((HRAWINPUT)handle, RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1 ||
-        raw.header.dwType != RIM_TYPEMOUSE || (raw.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE) ||
-        (!raw.data.mouse.lLastX && !raw.data.mouse.lLastY))
-        return;
-
-    // Keep motion ordered with SDL buttons, focus changes and keyboard input.
-    SDL_zero(event);
-    event.type = SDL_EVENT_MOUSE_MOTION;
-    event.motion.windowID = SDL_GetWindowID(SDL_window);
-    event.motion.which = IN_RAW_ID;
-    event.motion.xrel = (float)raw.data.mouse.lLastX;
-    event.motion.yrel = (float)raw.data.mouse.lLastY;
-    SDL_PushEvent(&event);
-}
-#endif
-
 static void IN_GrabMouse(void) {
-#ifdef _WIN32
-    if (in_mouse->integer == 3 && !in_nativeFailed) {
-        RAWINPUTDEVICE device = { 1, 2, 0, in_hwnd };
-        // SDL relative mode would register the same mouse on its own thread.
-        if (in_nativeMouse || (in_hwnd && RegisterRawInputDevices(&device, 1, sizeof(device)))) {
-            in_nativeMouse = qtrue;
-            SDL_HideCursor();
-            SDL_SetWindowMouseGrab(SDL_window, true);
-            return;
-        }
-        in_nativeFailed = qtrue;
-        Com_Printf("Native mouse unavailable, falling back to SDL Raw Input\n");
-        Cvar_Set("in_mouseMode", "win32(Raw)");
-    }
-#endif
     SDL_SetWindowRelativeMouseMode(SDL_window, true);
     SDL_SetWindowMouseGrab(SDL_window, true);
 }
 
 static void IN_ReleaseMouse(void) {
-#ifdef _WIN32
-    IN_StopNative();
-#endif
     SDL_SetWindowRelativeMouseMode(SDL_window, false);
     SDL_SetWindowMouseGrab(SDL_window, false);
 }
@@ -1035,7 +975,6 @@ static void IN_InputRate_f(void) {
     }
     in_rateWanted = wanted;
     in_rateFrames = 0;
-    in_rateFrameStart = -1;
     in_rateEvents = 0;
     in_rateMouse = 0;
     in_rateMaxFrame = 0;
@@ -1080,7 +1019,7 @@ static qboolean IN_HeldConsoleKey(SDL_Scancode scancode, const keyNum_t* down) {
 }
 
 static struct {
-    int wanted, frames, moves, late, direct, samples, commands;
+    int wanted, frames, moves, samples, commands;
     Uint64 event, read, cmd;
     int age[INPUT_STATS_MAX], usercmd[INPUT_STATS_MAX], screen[INPUT_STATS_MAX], prepare[INPUT_STATS_MAX];
 } latency;
@@ -1094,72 +1033,7 @@ static void IN_InputLatency_f(void) {
         Cbuf_AddText(va("vk_inputTiming %d\n", latency.wanted));
 }
 
-static qboolean IN_AcceptMotion(const SDL_MouseMotionEvent* m) {
-#ifdef _WIN32
-    return (m->which == IN_RAW_ID) == !!in_nativeMouse;
-#else
-    return qtrue;
-#endif
-}
-
-static void IN_Motion(const SDL_MouseMotionEvent* m, qboolean late, qboolean direct) {
-    static float restX, restY;
-    float x, y;
-    int dx, dy;
-
-    if (!mouseActive || !IN_AcceptMotion(m))
-        return;
-    in_motionUsed = m->timestamp;
-    x = m->xrel + restX;
-    y = m->yrel + restY;
-    dx = (int)x;
-    dy = (int)y;
-    restX = x - dx;
-    restY = y - dy;
-    if (!dx && !dy)
-        return;
-
-    if (latency.wanted && clc.state == CA_ACTIVE && !Key_GetCatcher()) {
-        latency.moves++;
-        latency.late += late;
-        latency.direct += direct;
-        latency.read = SDL_GetTicksNS();
-        latency.event = m->timestamp && m->timestamp <= latency.read ? m->timestamp : latency.read;
-    }
-    if (direct)
-        CL_MouseEvent(dx, dy, in_eventTime);
-    else
-        Com_QueueEvent(in_eventTime, SE_MOUSE, dx, dy, 0, NULL);
-}
-
-static qboolean IN_CanPollLate(void) {
-    return in_lateInput && in_lateInput->integer && SDL_window && clc.state == CA_ACTIVE &&
-           !Key_GetCatcher() && (SDL_GetWindowFlags(SDL_window) & SDL_WINDOW_INPUT_FOCUS);
-}
-
 void IN_BeforeUsercmd(void) {
-    if (IN_CanPollLate() && in_lateInput->integer >= 2 && mouseActive) {
-        int64_t startUs = in_rateWanted ? Sys_Microseconds() : 0;
-        SDL_Event events[64];
-        int i, n;
-        SDL_PumpEvents();
-        // Consume only the leading motion run. Never jump over a key, click or focus event.
-        n = SDL_PeepEvents(events, ARRAY_LEN(events), SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST);
-        for (i = 0; i < n && events[i].type == SDL_EVENT_MOUSE_MOTION; i++) {}
-        if (i) {
-            n = SDL_PeepEvents(events, i, SDL_GETEVENT, SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION);
-            for (i = 0; i < n; i++) {
-                if (in_rateWanted && in_rateFrameStart >= 0) {
-                    in_rateEvents++;
-                    if (IN_AcceptMotion(&events[i].motion))
-                        in_rateMouse++;
-                }
-                IN_Motion(&events[i].motion, qtrue, qtrue);
-            }
-        }
-        if (in_rateWanted)
-            in_rateFrameUs += Sys_Microseconds() - startUs;
-    }
     if (latency.wanted)
         latency.cmd = SDL_GetTicksNS();
 }
@@ -1185,9 +1059,8 @@ void IN_BeforeScreen(void) {
     latency.wanted = 0;
     if (Cmd_Exists("vk_inputTiming"))
         Cbuf_AddText("vk_inputTiming 0\n");
-    Com_Printf("inputlatency: %d frames, %s, lateInput %d, moves %d (late %d, pre-cmd %d)\n",
-               latency.frames, in_mouseMode->string, in_lateInput->integer, latency.moves, latency.late, latency.direct);
-    Com_Printf("  Latest motion per frame, from SDL event timestamp (native: WM_INPUT dispatch)\n");
+    Com_Printf("inputlatency: %d frames, %s, moves %d\n", latency.frames, in_mouseMode->string, latency.moves);
+    Com_Printf("  Latest motion per frame, from SDL event timestamp\n");
     InputStatsPrint("motion -> read", latency.age, latency.samples);
     InputStatsPrint("motion -> usercmd", latency.usercmd, latency.samples);
     InputStatsPrint("motion -> screen start", latency.screen, latency.samples);
@@ -1196,7 +1069,7 @@ void IN_BeforeScreen(void) {
         Com_Printf("  No gameplay motion samples\n");
 }
 
-static void IN_ProcessEvents(qboolean late) {
+static void IN_ProcessEvents(void) {
     SDL_Event e;
     keyNum_t key = 0;
     static keyNum_t lastKeyDown = 0;
@@ -1206,9 +1079,9 @@ static void IN_ProcessEvents(qboolean late) {
         return;
 
     while (SDL_PollEvent(&e)) {
-        if (in_rateWanted && in_rateFrameStart >= 0) {
+        if (in_rateWanted) {
             in_rateEvents++;
-            if (e.type == SDL_EVENT_MOUSE_MOTION && IN_AcceptMotion(&e.motion)) {
+            if (e.type == SDL_EVENT_MOUSE_MOTION) {
                 in_rateMouse++;
             }
         }
@@ -1308,7 +1181,26 @@ static void IN_ProcessEvents(qboolean late) {
                 break;
 
             case SDL_EVENT_MOUSE_MOTION:
-                IN_Motion(&e.motion, late, qfalse);
+                in_motionUsed = e.motion.timestamp;
+                if (mouseActive) {
+                    static float restX, restY;
+                    float x = e.motion.xrel + restX;
+                    float y = e.motion.yrel + restY;
+                    int dx = (int)x;
+                    int dy = (int)y;
+
+                    restX = x - dx;
+                    restY = y - dy;
+
+                    if (!dx && !dy)
+                        break;
+                    if (latency.wanted && clc.state == CA_ACTIVE && !Key_GetCatcher()) {
+                        latency.moves++;
+                        latency.read = SDL_GetTicksNS();
+                        latency.event = e.motion.timestamp && e.motion.timestamp <= latency.read ? e.motion.timestamp : latency.read;
+                    }
+                    Com_QueueEvent(in_eventTime, SE_MOUSE, dx, dy, 0, NULL);
+                }
                 break;
 
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -1448,15 +1340,6 @@ static void IN_ProcessEvents(qboolean late) {
     }
 }
 
-void IN_LateFrame(void) {
-    if (IN_CanPollLate()) {
-        int64_t startUs = in_rateWanted ? Sys_Microseconds() : 0;
-        IN_ProcessEvents(qtrue);
-        if (in_rateWanted)
-            in_rateFrameUs += Sys_Microseconds() - startUs;
-    }
-}
-
 static void IN_SyncFocus(void) {
     SDL_WindowFlags flags;
     int unfocused, minimized;
@@ -1551,25 +1434,27 @@ void IN_Frame(void) {
     } else
         IN_ActivateMouse(cls.glconfig.isFullscreen);
 
-    // Finish the previous frame here so both optional polls contribute to its cost.
-    if (in_rateWanted && in_rateFrameStart >= 0) {
-        in_rateUsTotal += in_rateFrameUs;
-        if (in_rateFrameUs > in_rateUsMax)
-            in_rateUsMax = in_rateFrameUs;
-        if (in_rateEvents - in_rateFrameStart > in_rateMaxFrame)
-            in_rateMaxFrame = in_rateEvents - in_rateFrameStart;
+    if (in_rateWanted) {
+        int64_t startUs = Sys_Microseconds();
+        int before = in_rateEvents;
+        int64_t costUs;
+
+        IN_ProcessEvents();
+
+        costUs = Sys_Microseconds() - startUs;
+        in_rateUsTotal += costUs;
+        if (costUs > in_rateUsMax) {
+            in_rateUsMax = costUs;
+        }
+        if (in_rateEvents - before > in_rateMaxFrame) {
+            in_rateMaxFrame = in_rateEvents - before;
+        }
         if (++in_rateFrames >= in_rateWanted) {
             IN_InputRateReport();
             in_rateWanted = 0;
         }
-    }
-    if (in_rateWanted) {
-        int64_t startUs = Sys_Microseconds();
-        in_rateFrameStart = in_rateEvents;
-        IN_ProcessEvents(qfalse);
-        in_rateFrameUs = Sys_Microseconds() - startUs;
     } else {
-        IN_ProcessEvents(qfalse);
+        IN_ProcessEvents();
     }
 
     in_eventTime = Sys_Milliseconds();
@@ -1581,6 +1466,7 @@ void IN_Frame(void) {
 }
 
 #ifdef _WIN32
+static HWND in_hwnd;
 static WNDPROC in_sdlWndProc;
 
 #define IN_MINIMIZE_ID 0x514c
@@ -1706,8 +1592,6 @@ static int IN_Clamp(int lo, int hi, int v) {
 }
 
 static LRESULT CALLBACK IN_SizingWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (msg == WM_INPUT && in_nativeMouse)
-        IN_NativeMotion(hwnd, wParam, lParam);
     if (msg == WM_HOTKEY && wParam == IN_MINIMIZE_ID && minimizeRegistered) {
         int i;
         for (i = 0; i < ARRAY_LEN(minimizeMods); i++) {
@@ -1930,8 +1814,7 @@ void IN_FlashWindow(qboolean on) {
 static bool SDLCALL IN_EventWatch(void* userdata, SDL_Event* e) {
     (void)userdata;
     if (e->type == SDL_EVENT_MOUSE_MOTION) {
-        if (IN_AcceptMotion(&e->motion))
-            IN_RecordMotion(&e->motion);
+        IN_RecordMotion(&e->motion);
     } else if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST || e->type == SDL_EVENT_WINDOW_MINIMIZED) {
         S_WindowFocusLost();
     }
@@ -1956,7 +1839,6 @@ void IN_Init(void* windowData) {
     Key_ClearStates();
 
 
-    in_lateInput = Cvar_GetRange("in_lateInput", "0", "0", "2", CVAR_ARCHIVE | CVAR_USERSAVE);
     in_mouse = Cvar_Get("in_mouse", "2", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     Cvar_Get("vid_xpos", "0", CVAR_ARCHIVE);
     Cvar_Get("vid_ypos", "0", CVAR_ARCHIVE);
@@ -1994,9 +1876,6 @@ void IN_Init(void* windowData) {
     SDL_AddEventWatch(IN_EventWatch, NULL);
 #ifdef _WIN32
     IN_HookWindow(qtrue);
-    in_nativeFailed = qfalse;
-    if (in_mouse->integer == 3)
-        Cvar_Set("in_mouseMode", "Win32 WM_INPUT");
     in_minimize = Cvar_Get("in_minimize", "", CVAR_ARCHIVE | CVAR_PROTECTED);
     IN_UpdateMinimizeHotkey();
 #endif
@@ -2023,9 +1902,6 @@ void IN_ListInputDevices(void) {
 
     Com_Printf("Raw Input Mouse Devices: \n");
     Com_Printf("  Mouse Id: 0, Mode: %s, Relative: %s\n", in_mouseMode->string,
-#ifdef _WIN32
-               in_nativeMouse ||
-#endif
                SDL_GetWindowRelativeMouseMode(SDL_window) ? "yes" : "no");
 }
 
@@ -2041,7 +1917,6 @@ void IN_Shutdown(void) {
         minimizeRegistered = qfalse;
     }
     in_minimize = NULL;
-    IN_StopNative();
     IN_HookWindow(qfalse);
     IN_WinKeyStop();
     IN_ShortcutKeys(qfalse);
@@ -2060,7 +1935,6 @@ void IN_Shutdown(void) {
 void IN_Restart(void) {
     latency.wanted = 0;
     Cmd_RemoveCommand("inputlatency");
-    IN_DeactivateMouse(qfalse);
     Cmd_RemoveCommand("inputrate");
     SDL_RemoveEventWatch(IN_EventWatch, NULL);
 

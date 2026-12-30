@@ -3027,7 +3027,6 @@ void Com_Frame(void) {
     }
 
     Com_FrameTimePart(COM_FT_SERVER);
-    IN_LateFrame();
     if (com_speeds->integer) {
         timeBeforeEvents = Sys_Milliseconds();
     }
