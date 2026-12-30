@@ -889,6 +889,7 @@ void CL_CreateNewCommands(void) {
     }
     old_com_frameTime = com_frameTime;
 
+    IN_BeforeUsercmd();
     cmd = CL_CreateCmd();
     if (cl.cgameReleaseMoveUp) {
         cl_pendingButtons &= ~BUTTON_JUMP;

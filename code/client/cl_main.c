@@ -4703,6 +4703,7 @@ void CL_Frame(int msec) {
     CL_RedirectFrame();
     CL_QueueFrame();
 
+    IN_BeforeScreen();
     SCR_UpdateScreen();
 
     S_Update();
