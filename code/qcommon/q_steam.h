@@ -147,5 +147,6 @@ int Steam_FriendCount(void);
 qboolean Steam_FriendGet(int index, steamFriend_t* out);
 const char* Steam_FriendStateName(int state);
 qboolean Steam_SetRichPresence(const char* key, const char* value);
+void Steam_AdvertiseServer(const byte* ip, unsigned short port);
 
 #endif

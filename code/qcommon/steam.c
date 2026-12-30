@@ -15,6 +15,7 @@
 #define STEAM_MOD_DIR BASEGAME_DIR_RETAIL
 #define STEAM_QUERY_PORT_SHARED 0xffff
 #define STEAM_APP_ID "282440"
+#define STEAM_ID_NON_STEAM_GS 2
 
 typedef unsigned char steamBool_t;
 
@@ -238,6 +239,7 @@ typedef struct {
     uint64_t(QDECL* GetUserSteamID)(void* self);
 
     unsigned int(QDECL* GetAuthSessionTicket)(void* self, void* ticket, int maxTicket, unsigned int* written);
+    void(QDECL* AdvertiseGame)(void* self, uint64_t server, unsigned int ip, unsigned short port);
     void(QDECL* CancelAuthTicket)(void* self, unsigned int ticket);
     int(QDECL* BeginAuthSession)(void* self, const void* ticket, int len, uint64_t steamId);
     void(QDECL* EndAuthSession)(void* self, uint64_t steamId);
@@ -422,6 +424,7 @@ static qboolean Steam_Bind(void) {
     STEAM_BIND_OPT(GetPlayerNickname, "SteamAPI_ISteamFriends_GetPlayerNickname");
     STEAM_BIND_OPT(GetFriendRichPresence, "SteamAPI_ISteamFriends_GetFriendRichPresence");
     STEAM_BIND_OPT(GetAuthSessionTicket, "SteamAPI_ISteamUser_GetAuthSessionTicket");
+    STEAM_BIND_OPT(AdvertiseGame, "SteamAPI_ISteamUser_AdvertiseGame");
     STEAM_BIND_OPT(CancelAuthTicket, "SteamAPI_ISteamUser_CancelAuthTicket");
     STEAM_BIND_OPT(BeginAuthSession, "SteamAPI_ISteamGameServer_BeginAuthSession");
     STEAM_BIND_OPT(EndAuthSession, "SteamAPI_ISteamGameServer_EndAuthSession");
@@ -685,6 +688,7 @@ SD_RET(int, DecompressVoice, 11,
        (void* self, const void* a, unsigned int b, void* c, unsigned int d, unsigned int* e, unsigned int f),
        (self, a, b, c, d, e, f))
 SD_RET(unsigned int, GetAuthSessionTicket, 13, (void* self, void* a, int b, unsigned int* c), (self, a, b, c))
+SD_VOID(AdvertiseGame, 19, (void* self, uint64_t a, unsigned int b, unsigned short c), (self, a, b, c))
 SD_VOID(CancelAuthTicket, 16, (void* self, unsigned int a), (self, a))
 
 SD_RET(const char*, GetPersonaName, 0, (void* self), (self))
@@ -1081,6 +1085,7 @@ static void SD_Bind(void) {
     SD_SET(DecompressVoice);
     SD_SET(GetUserSteamID);
     SD_SET(GetAuthSessionTicket);
+    SD_SET(AdvertiseGame);
     SD_SET(CancelAuthTicket);
     SD_SET(BeginAuthSession);
     SD_SET(EndAuthSession);
@@ -4103,4 +4108,17 @@ qboolean Steam_SetRichPresence(const char* key, const char* value) {
     }
     st.SetRichPresence(st.friends, key, value);
     return qtrue;
+}
+
+void Steam_AdvertiseServer(const byte* ip, unsigned short port) {
+    if (!st.clientUp || !st.user || !st.AdvertiseGame) {
+        return;
+    }
+    if (ip && port) {
+        st.AdvertiseGame(st.user, STEAM_ID_NON_STEAM_GS,
+                         ((unsigned int)ip[0] << 24) | ((unsigned int)ip[1] << 16) | ((unsigned int)ip[2] << 8) | ip[3],
+                         port);
+    } else {
+        st.AdvertiseGame(st.user, 0, 0, 0);
+    }
 }
