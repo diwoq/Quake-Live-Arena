@@ -499,6 +499,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_forceTeamWeaponColor", "teammates' weapons take the teammate model's colours"},
     {"cg_deadBodyDarken", "darkens dead bodies to " HC("cg_deadBodyColor")},
     {"cg_deadBodyFilter", "hides dead bodies and their entity effects"},
+    {"cg_deadBodyInvisible", "applies the invisibility shader to dead bodies"},
     {"cg_deadBodyColor", "colour of dead bodies, as 0xRRGGBBAA"},
     {"cg_playerLean", "players lean into their strafes"},
     {"cg_shadows", "players' shadows"},

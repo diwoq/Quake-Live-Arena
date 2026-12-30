@@ -2063,6 +2063,7 @@ extern vmCvar_t cg_useSound;
 extern vmCvar_t cg_deadBodyColor;
 extern vmCvar_t cg_deadBodyDarken;
 extern vmCvar_t cg_deadBodyFilter;
+extern vmCvar_t cg_deadBodyInvisible;
 extern vmCvar_t g_training;
 extern vmCvar_t cg_enemyFrozenColor;
 extern vmCvar_t cg_enemyHeadColor;

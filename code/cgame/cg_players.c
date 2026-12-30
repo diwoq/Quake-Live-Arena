@@ -2764,6 +2764,20 @@ static void CG_AddSantaHat(const refEntity_t* head, const clientInfo_t* ci, cons
     trap_R_AddRefEntityToScene(&hat);
 }
 
+static qboolean CG_ArmedIntermissionPose(const entityState_t* state) {
+    if (!cg.intermissionStarted && cg.snap->ps.pm_type != PM_INTERMISSION
+#ifdef CGAME_Q3A
+        && cg.snap->ps.pm_type != PM_TUTORIAL // PM_SPINTERMISSION on Q3A
+#endif
+    ) {
+        return qfalse;
+    }
+
+    return state->weapon != WP_NONE ||
+           (state->clientNum == cg.clientNum &&
+            (cg.snap->ps.weapon != WP_NONE || cg.predictedPlayerState.weapon != WP_NONE));
+}
+
 void CG_Player(centity_t* cent) {
     clientInfo_t* ci;
     refEntity_t legs;
@@ -2813,6 +2827,10 @@ void CG_Player(centity_t* cent) {
     memset(&head, 0, sizeof(head));
 
     enemy = CG_PlayerTeamSkins(cent, &legs, &torso, &head);
+    if (cg_deadBodyInvisible.integer && (cent->currentState.eFlags & EF_DEAD) &&
+        !CG_ArmedIntermissionPose(&cent->currentState)) {
+        legs.customShader = torso.customShader = head.customShader = cgs.media.invisShader;
+    }
     outline = enemy ? &enemyOutline : &teamOutline;
     if (!outline->pixels || cent->currentState.number == cg.snap->ps.clientNum ||
         CG_IsDeadOrFrozen(&cent->currentState) || (cent->currentState.powerups & (1 << PW_INVIS))) {
