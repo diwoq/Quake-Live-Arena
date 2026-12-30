@@ -20,6 +20,7 @@
 #define CL_UPDATE_API "https://api.github.com/repos/foressssst/quakezero/releases/latest"
 #define CL_UPDATE_BETA_API "https://api.github.com/repos/foressssst/quakezero/releases?per_page=1"
 #define CL_UPDATE_RECHECK_MS 3600000
+#define CL_LAUNCHER_FILE_MAX 0x40000
 #define CL_UPDATE_RELEASE_TAG "https://github.com/foressssst/quakezero/releases/tag/"
 #define CL_UPDATE_DOWNLOAD "https://github.com/foressssst/quakezero/releases/download/"
 #define CL_UPDATE_TIMEOUT_MS 5000
@@ -1100,6 +1101,31 @@ static void CL_UpdateRecheckThread(void* unused) {
     CL_UpdateSet(&clUpdateState, CL_UpdateFromGitHub() ? CLU_DONE : CLU_FAILED);
 }
 
+char* CL_LauncherFile(const char* name) {
+    static const char* const roots[] = {"fs_homepath", "fs_basepath"};
+    int i;
+
+    for (i = 0; i < (int)ARRAY_LEN(roots); i++) {
+        FILE* file = Sys_FOpen(FS_BuildOSPath(Cvar_VariableString(roots[i]), com_basegame->string, name), "rb");
+        char* text;
+        size_t length;
+
+        if (!file) {
+            continue;
+        }
+        text = (char*)malloc(CL_LAUNCHER_FILE_MAX + 1);
+        if (!text) {
+            fclose(file);
+            return NULL;
+        }
+        length = fread(text, 1, CL_LAUNCHER_FILE_MAX, file);
+        text[length] = '\0';
+        fclose(file);
+        return text;
+    }
+    return NULL;
+}
+
 static qboolean CL_UpdateBetaChannel(void) {
     static const char* const names[] = {"launcher.toml", "launcher.cfg"};
     char* text;
@@ -1108,7 +1134,8 @@ static qboolean CL_UpdateBetaChannel(void) {
     int i;
 
     for (i = 0; i < (int)ARRAY_LEN(names); i++) {
-        if (FS_ReadFile(names[i], (void**)&text) <= 0 || !text) {
+        text = CL_LauncherFile(names[i]);
+        if (!text) {
             continue;
         }
         for (line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
@@ -1124,7 +1151,7 @@ static qboolean CL_UpdateBetaChannel(void) {
                 beta = strstr(buf, "beta") != NULL;
             }
         }
-        FS_FreeFile(text);
+        free(text);
         return beta;
     }
     return qfalse;

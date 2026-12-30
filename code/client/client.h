@@ -363,6 +363,7 @@ void CL_Discord_Init(void);
 void CL_Discord_Shutdown(void);
 void CL_Discord_Frame(void);
 int CL_WarmupTime(void);
+char* CL_LauncherFile(const char* name);
 void CL_MusicInit(void);
 void CL_MusicFrame(void);
 void CL_MusicShutdown(void);

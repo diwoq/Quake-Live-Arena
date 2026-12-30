@@ -96,10 +96,10 @@ static qboolean CL_FavoriteAddress(const char* text, netadr_t* adr) {
 }
 
 static void CL_FavoritesFromLauncher(favorite_t* list, int* count) {
-    char* text;
+    char* text = CL_LauncherFile("launcher.toml");
     const char* line;
 
-    if (FS_ReadFile("launcher.toml", (void**)&text) <= 0 || !text) {
+    if (!text) {
         return;
     }
     for (line = text; line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
@@ -116,7 +116,7 @@ static void CL_FavoritesFromLauncher(favorite_t* list, int* count) {
         }
         break;
     }
-    FS_FreeFile(text);
+    free(text);
 }
 
 static void CL_FavoritesLoad(void) {
