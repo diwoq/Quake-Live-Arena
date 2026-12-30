@@ -340,15 +340,19 @@ static void CG_RailTrailCore(clientInfo_t* ci, vec3_t start, vec3_t end) {
 }
 
 void CG_RailFromCenter(int clientNum, vec3_t start) {
-    vec3_t right, up;
+    vec3_t right, up, delta;
+    float side;
 
     if (!cg_railCenter.integer || cg_drawGun.integer || cg.renderingThirdPerson ||
         clientNum != cg.predictedPlayerState.clientNum) {
         return;
     }
     AngleVectors(cg.predictedPlayerState.viewangles, NULL, right, up);
-    VectorMA(start, -4.0f, right, start);
+    VectorSubtract(cg.predictedPlayerState.origin, start, delta);
+    side = DotProduct(delta, right);
+    VectorMA(start, fabs(side) < 128.0f ? side : -4.0f, right, start);
     VectorMA(start, -7.0f, up, start);
+    VectorMA(start, cg_gun_y.value * -0.75f, cg.refdef.viewaxis[1], start);
 }
 
 void CG_RailTrail(clientInfo_t* ci, vec3_t start, vec3_t end) {
