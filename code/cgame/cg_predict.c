@@ -38,6 +38,12 @@ typedef struct {
 
 static moverSpot_t cg_moverSpots[MAX_GENTITIES];
 
+static struct {
+    const snapshot_t* snap;
+    int time;
+    vec3_t bounds[MAX_ENTITIES_IN_SNAPSHOT][2];
+} cg_moverBoxes;
+
 static int cg_numSkipEntities;
 static int cg_skipEntities[4];
 
@@ -65,6 +71,7 @@ void CG_BuildSolidList(void) {
 
     cg_numSolidEntities = 0;
     cg_numMovers = 0;
+    cg_moverBoxes.snap = NULL;
     cg_numTriggerEntities = 0;
     cg_numSkipEntities = 0;
 
@@ -134,6 +141,37 @@ static qboolean CG_MoverInReach(int model, const vec3_t origin, const vec3_t ang
     return qtrue;
 }
 
+static void CG_BoxMovers(void) {
+    int i, j;
+
+    if (cg_moverBoxes.snap == cg.snap && cg_moverBoxes.time == cg.physicsTime) {
+        return;
+    }
+    cg_moverBoxes.snap = cg.snap;
+    cg_moverBoxes.time = cg.physicsTime;
+    for (i = 0; i < cg_numMovers; i++) {
+        const entityState_t* ent = &cg_movers[i]->currentState;
+        const int model = ent->modelindex;
+        const float* origin = CG_MoverOrigin(ent);
+        vec3_t* bounds = cg_moverBoxes.bounds[i];
+
+        if (model < 1 || model >= cgs.numInlineModels) {
+            VectorSet(bounds[0], -INFINITY, -INFINITY, -INFINITY);
+            VectorSet(bounds[1], INFINITY, INFINITY, INFINITY);
+            continue;
+        }
+        for (j = 0; j < 3; j++) {
+            bounds[0][j] = origin[j] + MIN(cgs.inlineModelReach[model][0][j], -cgs.inlineModelRadius[model]);
+            bounds[1][j] = origin[j] + MAX(cgs.inlineModelReach[model][1][j], cgs.inlineModelRadius[model]);
+        }
+    }
+}
+
+static qboolean CG_BoxesApart(const vec3_t* bounds, const vec3_t low, const vec3_t high) {
+    return bounds[1][0] < low[0] || bounds[0][0] > high[0] || bounds[1][1] < low[1] || bounds[0][1] > high[1] ||
+           bounds[1][2] < low[2] || bounds[0][2] > high[2] ? qtrue : qfalse;
+}
+
 static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int skipNumber, int mask, trace_t* tr, qboolean capsule) {
     int i, x, zd, zu;
     trace_t trace;
@@ -148,8 +186,14 @@ static void CG_ClipMoveToEntities(const vec3_t start, const vec3_t mins, const v
     vec3_t low, high;
 
     CG_SweepBounds(start, mins, maxs, end, low, high);
+    if (!hitsPlayers) {
+        CG_BoxMovers();
+    }
 
     for (i = 0; i < count; i++) {
+        if (!hitsPlayers && CG_BoxesApart((const vec3_t*)cg_moverBoxes.bounds[i], low, high)) {
+            continue;
+        }
         cent = list[i];
         ent = &cent->currentState;
 
