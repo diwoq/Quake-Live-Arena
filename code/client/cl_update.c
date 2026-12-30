@@ -294,10 +294,13 @@ static qboolean CL_UpdateHttpGet(const char* address, clUpdateSink_t* sink, int 
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                             &status, &statusLen, WINHTTP_NO_HEADER_INDEX) &&
         status == 200) {
-        ok = qtrue;
-        while (WinHttpReadData(request, chunk, sizeof(chunk), &got) && got > 0) {
+        int total = 0;
+
+        while ((ok = WinHttpReadData(request, chunk, sizeof(chunk), &got) ? qtrue : qfalse) && got > 0) {
             CL_UpdateSinkWrite(sink, chunk, (int)got);
+            total += (int)got;
         }
+        ok = ok && Sys_HttpComplete(request, total) ? qtrue : qfalse;
     }
     if (request) {
         WinHttpCloseHandle(request);

@@ -849,6 +849,9 @@ int Sys_Milliseconds(void);
 int64_t Sys_Microseconds(void);
 qboolean Sys_SleepMicroseconds(int64_t usec);
 
+#ifdef _WIN32
+qboolean Sys_HttpComplete(void* request, int total);
+#endif
 qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize);
 
 void* Sys_ThreadCreate(void (*function)(void*), void* argument);

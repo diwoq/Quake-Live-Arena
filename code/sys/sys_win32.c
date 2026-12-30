@@ -442,6 +442,16 @@ static DWORD WINAPI Sys_ThreadEntry(LPVOID parameter) {
     return 0;
 }
 
+qboolean Sys_HttpComplete(void* request, int total) {
+    DWORD length = 0, size = sizeof(length);
+
+    if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+                             &length, &size, WINHTTP_NO_HEADER_INDEX)) {
+        return qtrue;
+    }
+    return length == (DWORD)total ? qtrue : qfalse;
+}
+
 qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize) {
     wchar_t wideUrl[2048];
     wchar_t host[256];
@@ -556,7 +566,7 @@ qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes, char* m
         }
     }
 
-    ok = total > 0 ? qtrue : qfalse;
+    ok = total > 0 && Sys_HttpComplete(request, total) ? qtrue : qfalse;
 
 done:
     if (out) {
