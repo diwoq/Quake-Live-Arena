@@ -442,7 +442,7 @@ static DWORD WINAPI Sys_ThreadEntry(LPVOID parameter) {
     return 0;
 }
 
-qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes) {
+qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize) {
     wchar_t wideUrl[2048];
     wchar_t host[256];
     wchar_t path[1536];
@@ -512,8 +512,17 @@ qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes) {
     }
 
     if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX) ||
-        status != 200) {
+                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX)) {
+        goto done;
+    }
+    if (status != 200) {
+        statusSize = sizeof(wideUrl);
+        if (status >= 300 && status < 400 &&
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, wideUrl, &statusSize,
+                                WINHTTP_NO_HEADER_INDEX) &&
+            !WideCharToMultiByte(CP_UTF8, 0, wideUrl, -1, moved, movedSize, NULL, NULL)) {
+            moved[0] = '\0';
+        }
         goto done;
     }
 

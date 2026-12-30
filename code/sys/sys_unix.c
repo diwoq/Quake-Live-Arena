@@ -394,7 +394,7 @@ static void* Sys_ThreadEntry(void* parameter) {
     return NULL;
 }
 
-qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes) {
+qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize) {
     return qfalse;
 }
 

@@ -42,6 +42,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define WEB_FETCH_PER_WINDOW 6
 #define WEB_FETCH_TRIES 3
 #define WEB_RETRY_MS 5000
+#define WEB_PAGE_HOPS 3
+#define WEB_PAGE_BYTES (1024 * 1024)
+#define WEB_PAGE_HEAD 65536
 
 typedef enum {
     WK_NONE,
@@ -130,6 +133,47 @@ static const char* CL_WebImage_Extension(const char* url) {
     return NULL;
 }
 
+static qboolean CL_WebImage_IsPage(const char* url) {
+    static const char* const pages[] = {"imgur.com/a/", "imgur.com/gallery/", "ibb.co/", "postimg.cc/", "gyazo.com/", "prnt.sc/"};
+    int i, n;
+
+    if (Q_stricmpn(url, "https://", 8)) {
+        return qfalse;
+    }
+    url += 8;
+    if (!Q_stricmpn(url, "tenor.com/", 10)) {
+        return strstr(url, "/view/") || CL_WebImage_Extension(url) ? qtrue : qfalse;
+    }
+    for (i = 0; i < (int)ARRAY_LEN(pages); i++) {
+        const int len = (int)strlen(pages[i]);
+
+        if (Q_stricmpn(url, pages[i], len)) {
+            continue;
+        }
+        url += len;
+        for (n = 0; isalnum((unsigned char)url[n]) || url[n] == '-' || url[n] == '_'; n++) {
+        }
+        return n >= 5 && (!url[n] || url[n] == '/' || url[n] == '?' || url[n] == '#') ? qtrue : qfalse;
+    }
+    return qfalse;
+}
+
+static qboolean CL_WebImage_Unsigned(const char* url) {
+    const char* p;
+    int n;
+
+    if (Q_stricmpn(url, "https://cdn.discordapp.com/", 27) && Q_stricmpn(url, "https://media.discordapp.net/", 29)) {
+        return qfalse;
+    }
+    if (!strstr(url, "attachments/")) {
+        return qfalse;
+    }
+    p = strstr(url, "hm=");
+    for (n = 0; p && isxdigit((unsigned char)p[3 + n]); n++) {
+    }
+    return n < 64 ? qtrue : qfalse;
+}
+
 static qboolean CL_WebImage_Id(const char* p, int len, int least, int most) {
     int i;
 
@@ -185,11 +229,13 @@ static void CL_WebImage_Source(const char* link, char* url, int size) {
         } else {
             Com_sprintf(url, size, "https://i.imgur.com/%.*s.png", n, id);
         }
-    } else if (!Q_stricmpn(rest, "gyazo.com/", 10) && CL_WebImage_Id(id, n, 32, 32) && !p[n]) {
-        Com_sprintf(url, size, "https://i.gyazo.com/%.*s.png", n, id);
-    } else if (!Q_stricmpn(rest, "giphy.com/gifs/", 15)) {
+    } else if (!Q_stricmpn(rest, "pbs.twimg.com/media/", 20) && (strstr(rest, "format=jpg") || strstr(rest, "format=png"))) {
+        for (id = rest + 20, n = 0; isalnum((unsigned char)id[n]) || id[n] == '-' || id[n] == '_'; n++) {
+        }
+        Com_sprintf(url, size, "https://pbs.twimg.com/media/%.*s.%s", n, id, strstr(rest, "format=png") ? "png" : "jpg");
+    } else if (!Q_stricmpn(rest, "giphy.com/gifs/", 15) || !Q_stricmpn(rest, "giphy.com/stickers/", 19)) {
         id = strrchr(rest, '-');
-        id = id ? id + 1 : rest + 15;
+        id = id ? id + 1 : strchr(rest + 10, '/') + 1;
         for (n = 0; isalnum((unsigned char)id[n]); n++) {
         }
         if (CL_WebImage_Id(id, n, 8, 32)) {
@@ -227,13 +273,17 @@ static qboolean CL_WebImage_UrlOk(const char* url) {
         }
     }
 
-    return CL_WebImage_Extension(url) != NULL;
+    if (CL_WebImage_Unsigned(url)) {
+        return qfalse;
+    }
+
+    return CL_WebImage_IsPage(url) || CL_WebImage_Extension(url) ? qtrue : qfalse;
 }
 
 static qboolean CL_WebImage_HostAllowed(const char* url) {
     static const char* const hosts[] = {
         "imgur.com", "giphy.com", "tenor.com", "discordapp.com", "discordapp.net", "discord.com",
-        "ibb.co", "imgbb.com", "postimg.cc", "postimg.org", "gyazo.com", "prntscr.com", "redd.it",
+        "ibb.co", "imgbb.com", "postimg.cc", "postimg.org", "gyazo.com", "prntscr.com", "prnt.sc", "lightshot.app", "redd.it",
         "twimg.com", "catbox.moe", "githubusercontent.com", "steamuserimages-a.akamaihd.net",
         "steamusercontent.com", "wikimedia.org", "imgchest.com", "pixhost.to", "cdninstagram.com"};
     char host[128];
@@ -596,8 +646,10 @@ static size_t CL_WebImage_CurlWrite(void* buffer, size_t size, size_t nmemb, voi
     return fwrite(buffer, 1, n, sink->f);
 }
 
-static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBytes) {
+static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize) {
     CURL* easy;
+    char* where = NULL;
+    long status = 0;
     FILE* out;
     CURLcode res;
     webSink_t sink;
@@ -631,9 +683,13 @@ static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBy
 
     res = qcurl_easy_perform(easy);
     fclose(out);
+    qcurl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &status);
+    if (status >= 300 && status < 400 && qcurl_easy_getinfo(easy, CURLINFO_REDIRECT_URL, &where) == CURLE_OK && where) {
+        Q_strncpyz(moved, where, movedSize);
+    }
     qcurl_easy_cleanup(easy);
 
-    if (res != CURLE_OK) {
+    if (res != CURLE_OK || status != 200) {
         remove(ospath);
         return qfalse;
     }
@@ -641,20 +697,94 @@ static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBy
     return qtrue;
 }
 #elif defined(_WIN32)
-static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBytes) {
-    return Sys_WebFetch(url, ospath, maxBytes);
+static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize) {
+    return Sys_WebFetch(url, ospath, maxBytes, moved, movedSize);
 }
 #else
-static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBytes) {
+static qboolean CL_WebImage_Fetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize) {
     return qfalse;
 }
 #endif
+
+static qboolean CL_WebImage_PagePicture(const char* ospath, char* url, int size) {
+    char* text = (char*)malloc(WEB_PAGE_HEAD + 1);
+    FILE* f = Sys_FOpen(ospath, "rb");
+    char* p;
+    char* end;
+    size_t length;
+    int n;
+
+    url[0] = '\0';
+    if (!text || !f) {
+        free(text);
+        if (f) {
+            fclose(f);
+        }
+        return qfalse;
+    }
+    length = fread(text, 1, WEB_PAGE_HEAD, f);
+    fclose(f);
+    text[length] = '\0';
+
+    for (p = text; !url[0] && (p = strstr(p, "<meta")) != NULL && (end = strchr(p, '>')) != NULL; p = end + 1) {
+        const char* from;
+        char quote;
+
+        *end = '\0';
+        from = strstr(p, "content=");
+        if (!from || (!strstr(p, "\"og:image\"") && !strstr(p, "'og:image'"))) {
+            continue;
+        }
+        from += 8;
+        quote = *from;
+        if (quote != '"' && quote != '\'') {
+            continue;
+        }
+        for (from++, n = 0; *from && *from != quote && n < size - 1; from++) {
+            url[n++] = *from;
+            if (!Q_stricmpn(from, "&amp;", 5)) {
+                from += 4;
+            }
+        }
+        url[*from == quote ? n : 0] = '\0';
+    }
+    free(text);
+
+    return url[0] ? qtrue : qfalse;
+}
+
+static qboolean CL_WebImage_Download(webImage_t* img) {
+    char url[MAX_OSPATH];
+    char next[MAX_OSPATH];
+    int hop;
+
+    Q_strncpyz(url, img->url, sizeof(url));
+    for (hop = 0; hop <= WEB_PAGE_HOPS; hop++) {
+        const qboolean page = CL_WebImage_IsPage(url);
+        qboolean ok;
+
+        next[0] = '\0';
+        ok = CL_WebImage_Fetch(url, img->tmppath, page ? WEB_PAGE_BYTES : img->maxBytes, next, sizeof(next));
+        if (!page) {
+            return ok;
+        }
+        if (ok) {
+            ok = CL_WebImage_PagePicture(img->tmppath, next, sizeof(next));
+            remove(img->tmppath);
+        }
+        if ((!ok && !next[0]) || !CL_WebImage_UrlOk(next) || !CL_WebImage_HostAllowed(next)) {
+            return qfalse;
+        }
+        Q_strncpyz(url, next, sizeof(url));
+    }
+    return qfalse;
+}
 
 static void CL_WebImage_Thread(void* argument) {
     webImage_t* img = (webImage_t*)argument;
     webImageKind_t kind;
 
-    kind = CL_WebImage_Fetch(img->url, img->tmppath, img->maxBytes) ? CL_WebImage_Kind(img) : WK_NONE;
+    kind = CL_WebImage_Download(img) ? CL_WebImage_Kind(img) : WK_NONE;
     if (kind == WK_NONE) {
         remove(img->tmppath);
         CL_WebImage_SetResult(img, -1);
