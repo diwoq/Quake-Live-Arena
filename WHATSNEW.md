@@ -2,6 +2,17 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## Unreleased
+
+- On Q3A servers, try `cl_q3aCmdMode 1` to send movement changes sooner while keeping the same physics
+- Try `in_lateInput 2` to read mouse movement just before each movement command
+- On Windows, set `in_mouse 3` and run `in_restart` to try native Raw Input
+- Run `inputlatency 3000` and move the mouse in game to check input timing in the console
+- Hide bodies with `cg_deadBodyFilter 1` or give them the invisibility effect with `cg_deadBodyInvisible 1`
+- Choose a solid damage frame with `cg_damageBorder 1` or see where hits came from with `cg_damageBorder 2`
+- Quake Zero 4.1.0 brings a Vulkan and OpenGL benchmark, named crosshair presets and five OBS overlays
+- Show the score gap in FFA and Duel with `cg_drawScoreGap 1` and open settings during demos with F2
+
 ## 0.0.2-beta-2
 
 - Your weapon returns to its normal position after spectating another player in Quake III Arena

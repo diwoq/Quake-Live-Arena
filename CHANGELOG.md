@@ -2,6 +2,19 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## Unreleased
+
+- On Quake III Arena servers, set `cl_q3aCmdMode 1` to send a packet as soon as a movement command starts, stops or changes direction on either horizontal axis. The default (`0`) keeps the regular packet schedule. Both modes keep the 4 ms movement step above 250 FPS or with no FPS limit.
+- Set `in_lateInput 1` to poll input again before the client processes events. Use `2` to also read pending mouse movement just before the client builds a movement command. The default (`0`) keeps the original polling schedule.
+- On Windows, set `in_mouse 3` and run `in_restart` to read mouse movement directly through Windows Raw Input. SDL still handles buttons and the wheel. To switch back, set `in_mouse 2` and run `in_restart` again.
+- Run `inputlatency 3000` and move the mouse in game to measure input processing over 3,000 frames. The console reports the time from mouse events to input reads, movement commands and the start of drawing. Vulkan also reports CPU time spent waiting for fences and acquiring images. These measurements exclude display latency.
+- Set `cg_deadBodyFilter 1` to hide bodies and their effects. To give bodies the invisibility shader, leave the filter off and set `cg_deadBodyInvisible 1`. Armed players on the end-of-match screen keep their normal appearance. Both options default to off.
+- Set `cg_damageBorder 1` for a solid red frame when taking damage or `2` for a vignette that shows the direction of the hit. Adjust the frame width with `cg_damageBorderWidth`, the vignette size with `cg_damageBorderScale`, and the opacity and fade time in milliseconds with `cg_damageBorderAlpha` and `cg_damageBorderTime`. The default (`0`) hides the border.
+- Updated the Quake Zero base to `4.1.0` through `0e260cd`. The update adds a seven-scenario Vulkan and OpenGL benchmark, five OBS overlays in Streamer Mode and named crosshair presets. Press F2 during demo playback to open settings.
+- Use `cg_smoothPlayers` to smooth other players' movement, `cg_drawScoreGap` to show the score difference in FFA and Duel, and `cg_railCenter 1` to center the Railgun beam with `cg_drawGun 0`. The main client can predict Lightning Gun and Railgun hit sounds with `cg_predictHitBeep 1`. Quake III Arena keeps its separate `cg_predictHitscan` setting.
+- Adjust 2D item brightness with `cg_simpleItemsBrightness` and distant texture sharpness with `r_textureSharpness`. Set `r_hdIcons 1` and run `vid_restart` for higher-resolution icons. Fixed HUD colors after Vulkan bloom and applied `cg_lightningColor` to all Lightning Gun styles.
+- Windows builds now enable `r_smp` by default. Audio mixing and Steam voice capture run off the main thread. Map loading uses libdeflate and allocates memory as needed. The default and maximum `rate` increased from 25,000 to 50,000 bytes per second.
+
 ## 0.0.2-beta-2 (2026-12-30)
 
 - In Quake III Arena, returning from spectator mode now resets torso frames when the previous player used a different animation table. This prevents the weapon from staying lowered until the next weapon switch.
