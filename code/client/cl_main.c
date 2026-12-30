@@ -5084,6 +5084,7 @@ void CL_GlobalServers_f(void) {
 
 #define CL_VOICE_MAX_COMPRESSED 0x4000
 #define CL_VOICE_MAX_PCM 0x8000
+#define CL_VOICE_MAX_PACKETS 32
 
 #define CL_MAX_IGNORED 64
 
@@ -5473,6 +5474,7 @@ void CL_VoiceFrame(void) {
     uint64_t server = 0;
     uint64_t from;
     int bytes;
+    int packets;
 
     if (cl_voiceVolumesChanged && cls.realtime - cl_voiceVolumesChanged > 1000) {
         CL_VoiceVolumesSave();
@@ -5486,9 +5488,12 @@ void CL_VoiceFrame(void) {
         server = CL_ServerSteamID();
     }
 
-    if (Steam_VoiceRecording()) {
+    for (packets = 0; packets < CL_VOICE_MAX_PACKETS; packets++) {
         bytes = Steam_VoiceCapture(compressed, sizeof(compressed));
-        if (bytes > 0 && server) {
+        if (bytes <= 0) {
+            break;
+        }
+        if (server) {
             Steam_P2PSend(server, compressed, bytes, qfalse);
         }
     }
