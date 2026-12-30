@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/crosshair.h"
 
 #define ST_NUM_CVARS ((int)ARRAY_LEN(stCvars))
+#define ST_READ_MSEC 50
 
 #define ST_MAX_AUDIO_DEVICES 32
 static stOption_t stAudioOptions[ST_MAX_AUDIO_DEVICES + 1];
@@ -201,6 +202,7 @@ static struct {
     int mineCount;
     int minePick;
     int mineWait;
+    int readTime;
 } st;
 
 static const vec4_t strBlack80 = {0.0f, 0.0f, 0.0f, 0.8f};
@@ -247,26 +249,35 @@ static const vec4_t strMenuThumb = SM_RGB(17, 17, 17);
 #define ST_MINE_TILE SM_Len(88.0f)
 #define ST_MINE_NAME SM_Len(22.0f)
 
-static void ST_ReadBind(int i) {
-    const char* command = stCvars[i].cvar;
-    int count = 0;
-    int k;
+static void ST_ReadBinds(int only) {
+    int i, k;
 
-    st.values[i][0] = '\0';
+    for (i = 0; i < ST_NUM_CVARS; i++) {
+        if (stCvars[i].widget == ST_BIND && stCvars[i].cvar && (only < 0 || i == only)) {
+            st.values[i][0] = '\0';
+        }
+    }
     for (k = 0; k < K_LAST_KEY; k++) {
         char buf[MAX_STRING_CHARS];
         char name[32];
 
         trap_Key_GetBindingBuf(k, buf, sizeof(buf));
-        if (!buf[0] || Q_stricmp(buf, command)) {
+        if (!buf[0]) {
             continue;
         }
-        trap_Key_KeynumToStringBuf(k, name, sizeof(name));
-        if (count) {
-            Q_strcat(st.values[i], sizeof(st.values[i]), "\n");
+        name[0] = '\0';
+        for (i = 0; i < ST_NUM_CVARS; i++) {
+            if (stCvars[i].widget != ST_BIND || !stCvars[i].cvar || (only >= 0 && i != only) || Q_stricmp(buf, stCvars[i].cvar)) {
+                continue;
+            }
+            if (!name[0]) {
+                trap_Key_KeynumToStringBuf(k, name, sizeof(name));
+            }
+            if (st.values[i][0]) {
+                Q_strcat(st.values[i], sizeof(st.values[i]), "\n");
+            }
+            Q_strcat(st.values[i], sizeof(st.values[i]), name);
         }
-        Q_strcat(st.values[i], sizeof(st.values[i]), name);
-        count++;
     }
 }
 
@@ -275,7 +286,7 @@ static void ST_Read(int i) {
         return;
     }
     if (stCvars[i].widget == ST_BIND) {
-        ST_ReadBind(i);
+        ST_ReadBinds(i);
         return;
     }
     trap_Cvar_LatchedVariableStringBuffer(stCvars[i].cvar, st.values[i], sizeof(st.values[i]));
@@ -292,8 +303,12 @@ static void ST_ReadAll(void) {
     int i;
 
     for (i = 0; i < ST_NUM_CVARS; i++) {
-        ST_Read(i);
+        if (stCvars[i].widget != ST_BIND) {
+            ST_Read(i);
+        }
     }
+    ST_ReadBinds(-1);
+    st.readTime = trap_Milliseconds();
 }
 
 typedef struct {
@@ -381,6 +396,7 @@ static void ST_ApplyCrosshairPreset(int index) {
 }
 
 static void ST_Set(int i, const char* value) {
+    st.readTime -= ST_READ_MSEC;
     if (stCvars[i].cvar) {
         trap_Cvar_Set(stCvars[i].cvar, value);
     }
@@ -3406,7 +3422,7 @@ void UI_Settings_Paint(void) {
             st.scrollGrab = smMY;
         }
     }
-    if (st.edit < 0 && st.binding < 0 && st.drag < 0 && st.rgbDrag < 0) {
+    if (st.edit < 0 && st.binding < 0 && st.drag < 0 && st.rgbDrag < 0 && trap_Milliseconds() - st.readTime >= ST_READ_MSEC) {
         ST_ReadAll();
     }
 

@@ -28,9 +28,10 @@ C89.
 #define FONS_VERTEX_COUNT 1024
 #define FONS_MAX_STATES 20
 #define FONS_MAX_FALLBACKS 64
-#define FONS_RUN_COUNT 512
-#define FONS_RUN_TEXT 96
-#define FONS_RUN_QUADS 48
+#define FONS_RUN_COUNT 1024
+#define FONS_RUN_TEXT 256
+#define FONS_RUN_QUADS 256
+#define FONS_RUN_POOL 65536
 #define FONS_TINTED 0x01000000u
 
 static unsigned int fons__hashint(unsigned int a) {
@@ -117,7 +118,8 @@ typedef struct FONSrun {
     float advance;
     float reach;
     int nquads;
-    FONSrunQuad quads[FONS_RUN_QUADS];
+    unsigned int first;
+    unsigned int used;
 } FONSrun;
 
 typedef struct FONSmeasure {
@@ -146,6 +148,9 @@ struct FONScontext {
     void (*handleError)(void *uptr, int error, int val);
     void *errorUptr;
     FONSrun runs[FONS_RUN_COUNT];
+    FONSrunQuad runQuads[FONS_RUN_POOL];
+    unsigned int runHead;
+    unsigned int runClock;
     FONSmeasure measures[FONS_RUN_COUNT];
 };
 
@@ -1246,15 +1251,38 @@ static int fons__sameKey(const FONSrunKey *a, const FONSrunKey *b) {
            a->flags == b->flags && !memcmp(a->text, b->text, a->length);
 }
 
+static FONSrun *fons__findRun(FONScontext *stash, const FONSrunKey *key, int slot, int *found) {
+    FONSrun *a = &stash->runs[slot], *b = &stash->runs[slot ^ 1], *run;
+
+    stash->runClock++;
+    run = fons__sameKey(&a->key, key) ? a : fons__sameKey(&b->key, key) ? b : NULL;
+    if (run && stash->runHead - run->first <= FONS_RUN_POOL - 2 * FONS_RUN_QUADS) {
+        run->used = stash->runClock;
+        *found = 1;
+        return run;
+    }
+    *found = 0;
+    if (!run)
+        run = a->key.generation != fons__generation ? a : b->key.generation != fons__generation ? b : stash->runClock - a->used > stash->runClock - b->used ? a : b;
+    run->key.generation = 0;
+    run->reach = 0.0f;
+    run->nquads = 0;
+    run->first = stash->runHead;
+    if (run->first % FONS_RUN_POOL + FONS_RUN_QUADS > FONS_RUN_POOL)
+        run->first += FONS_RUN_POOL - run->first % FONS_RUN_POOL;
+    return run;
+}
+
 static void fons__drawRun(FONScontext *stash, const FONSrun *run, float x, float y, unsigned int color) {
+    const FONSrunQuad *quads = &stash->runQuads[run->first % FONS_RUN_POOL];
     int i;
 
     if (stash->params.renderRun) {
-        stash->params.renderRun(stash->params.userPtr, run->quads, run->nquads, x, y, color);
+        stash->params.renderRun(stash->params.userPtr, quads, run->nquads, x, y, color);
         return;
     }
     for (i = 0; i < run->nquads; i++) {
-        const FONSrunQuad *q = &run->quads[i];
+        const FONSrunQuad *q = &quads[i];
         unsigned int c = q->tint ? (q->tint & 0x00ffffffu) | (color & 0xff000000u) : color;
 
         fons__vertex(stash, x + q->x0, y + q->y0, q->s0, q->t0, c);
@@ -1268,12 +1296,12 @@ static void fons__drawRun(FONScontext *stash, const FONSrun *run, float x, float
     fons__flush(stash);
 }
 
-static FONSrun *fons__recordQuad(FONSrun *run, const FONSquad *q, float x, float y, float pen, unsigned int tint) {
+static FONSrun *fons__recordQuad(FONScontext *stash, FONSrun *run, const FONSquad *q, float x, float y, float pen, unsigned int tint) {
     FONSrunQuad *quad;
 
     if (run->nquads == FONS_RUN_QUADS)
         return NULL;
-    quad = &run->quads[run->nquads++];
+    quad = &stash->runQuads[run->first % FONS_RUN_POOL + run->nquads++];
     quad->x0 = q->x0 - x;
     quad->y0 = q->y0 - y;
     quad->s0 = q->s0;
@@ -1308,7 +1336,7 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
     const float startX = x;
     FONSrunKey key;
     FONSrun *run;
-    int slot;
+    int slot, found = 0;
 
     if (stash == NULL)
         return x;
@@ -1323,18 +1351,13 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
     end = fons__textEnd(str, end);
 
     slot = fons__runKey(&key, state, isize, x, y, str, end, flags);
-    run = slot >= 0 ? &stash->runs[slot] : NULL;
-    if (run && fons__sameKey(&run->key, &key)) {
+    run = slot >= 0 ? fons__findRun(stash, &key, slot, &found) : NULL;
+    if (run && found) {
         if (!maxX || x + run->reach <= *maxX) {
             fons__drawRun(stash, run, x, y, state->color);
             return x + run->advance;
         }
         run = NULL;
-    }
-    if (run) {
-        run->key.generation = 0;
-        run->reach = 0.0f;
-        run->nquads = 0;
     }
 
     color = state->color;
@@ -1407,7 +1430,7 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
             }
 
             if (run)
-                run = fons__recordQuad(run, &q, startX, y, x, tint);
+                run = fons__recordQuad(stash, run, &q, startX, y, x, tint);
 
             if (stash->nverts + 6 > FONS_VERTEX_COUNT)
                 fons__flush(stash);
@@ -1429,6 +1452,8 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
     if (run && key.generation == fons__generation) {
         run->key = key;
         run->advance = x - startX;
+        run->used = stash->runClock;
+        stash->runHead = run->first + run->nquads;
     }
     return x;
 }
