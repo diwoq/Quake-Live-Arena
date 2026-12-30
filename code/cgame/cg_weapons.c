@@ -225,7 +225,15 @@ static qboolean CG_WeaponColorForced(const clientInfo_t* ci, int* packedColor) {
     if (ci->color1Index != 27 && ci->color2Index != 27) {
         return qfalse;
     }
-    return CG_WeaponColorForcedFor(cg.clientNum, ci, packedColor);
+    if (CG_WeaponColorForcedFor(cg.clientNum, ci, packedColor)) {
+        return qtrue;
+    }
+    if (cg_forceEnemyWeaponColor.integer != 1 || ci == &cgs.clientinfo[cg.clientNum] ||
+        (cgs.gametype >= GT_TEAM && ci->team == cgs.clientinfo[cg.clientNum].team)) {
+        return qfalse;
+    }
+    *packedColor = cg_enemyUpperColor.integer;
+    return qtrue;
 }
 
 static qboolean CG_GetRailColorFloat(clientInfo_t* ci, float* coreColor, byte* ringColor) {
@@ -1575,7 +1583,7 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
 
         VectorCopy(ci->color1, glow);
         if (ci->color1Index == 27 && cent->currentState.clientNum != cg.clientNum &&
-            CG_WeaponColorForcedFor(cg.clientNum, ci, &forced)) {
+            CG_WeaponColorForced(ci, &forced)) {
             glow[0] = ((forced >> 24) & 0xff) / 255.0f;
             glow[1] = ((forced >> 16) & 0xff) / 255.0f;
             glow[2] = ((forced >> 8) & 0xff) / 255.0f;
