@@ -694,7 +694,7 @@ static qboolean vk_dxgi_wanted( void )
 	if ( !vk.dxgi.nvidia && !vk.dxgi.intel ) {
 		return qfalse;
 	}
-	return DXGI_ScreenOnOtherGPU( GLimp_WindowHandle(), vk.dxgi.luid ) ? vk.dxgi.nvidia : vk.dxgi.intel;
+	return Screen_OnOtherGPU( GLimp_WindowHandle(), vk.dxgi.luid ) ? vk.dxgi.nvidia : vk.dxgi.intel;
 }
 
 static VkResult vk_dxgi_import_fence( void *handle, VkSemaphore *semaphore )
@@ -1158,6 +1158,11 @@ static void vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice devi
 		*swapchain = VK_NULL_HANDLE;
 		ri.Error( ERR_FATAL, "Vulkan: vkCreateSwapchainKHR returned %s", vk_result_string( result ) );
 	}
+#ifdef _WIN32
+	if ( vk.dxgi.adapterKnown ) {
+		Screen_KeepAwake( GLimp_WindowHandle(), vk.dxgi.luid );
+	}
+#endif
 
 	VK_CHECK( qvkGetSwapchainImagesKHR( vk.device, vk.swapchain, &vk.swapchain_image_count, NULL ) );
 	vk.swapchain_image_count = MIN( vk.swapchain_image_count, MAX_SWAPCHAIN_IMAGES );
@@ -2617,8 +2622,9 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		}
 
 #ifdef _WIN32
+		vk.dxgi.adapterKnown = vk_dxgi_find_adapter( physical_device );
 		vk.dxgi.supported = ( r_dxgiPresent->integer && externalMemory && externalSemaphore && timelineSemaphore &&
-			vk_dxgi_find_adapter( physical_device ) ) ? qtrue : qfalse;
+			vk.dxgi.adapterKnown ) ? qtrue : qfalse;
 		if ( vk.dxgi.supported ) {
 			device_extension_list[ device_extension_count++ ] = VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME;
 			device_extension_list[ device_extension_count++ ] = VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME;

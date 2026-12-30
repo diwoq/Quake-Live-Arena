@@ -3,6 +3,7 @@
 #include "../renderercommon/vulkan/vulkan.h"
 #include "tr_common.h"
 #include "../renderercommon/tr_dxgi.h"
+#include "../renderercommon/tr_screen.h"
 
 void		VKimp_Init( glconfig_t *config );
 void		VKimp_Shutdown( qboolean unloadDLL );
@@ -381,6 +382,7 @@ typedef struct {
 	VkSwapchainKHR swapchain;
 #ifdef _WIN32
 	struct {
+		qboolean adapterKnown;
 		qboolean supported;
 		qboolean nvidia;
 		qboolean intel;

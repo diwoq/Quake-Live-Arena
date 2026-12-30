@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "../renderercommon/tr_common.h"
 #include "../renderercommon/tr_dxgi.h"
+#include "../renderercommon/tr_screen.h"
 #include "../renderercommon/tr_vkcontext.h"
 #include "../sys/sys_local.h"
 #include "sdl_icon.h"
@@ -196,6 +197,10 @@ QGL_EXT_direct_state_access_PROCS;
 
 void GLimp_Shutdown(void) {
     ri.IN_Shutdown();
+
+#ifdef _WIN32
+    Screen_LetSleep();
+#endif
 
     if (SDL_glContext != NULL) {
         GLimp_ClearProcAddresses();
@@ -1438,6 +1443,24 @@ qboolean GLimp_ApplyVideoMode(int* width, int* height) {
     return qtrue;
 }
 
+#ifdef _WIN32
+static void GLimp_KeepScreenAwake(void) {
+    void(APIENTRY * getUnsignedBytev)(GLenum name, GLubyte * data);
+    GLubyte luid[GL_LUID_SIZE_EXT] = {0};
+
+    if (!SDL_GL_ExtensionSupported("GL_EXT_memory_object_win32")) {
+        return;
+    }
+    getUnsignedBytev = (void(APIENTRY*)(GLenum, GLubyte*))SDL_GL_GetProcAddress("glGetUnsignedBytevEXT");
+    if (getUnsignedBytev) {
+        getUnsignedBytev(GL_DEVICE_LUID_EXT, luid);
+        if (qglGetError() == GL_NO_ERROR) {
+            Screen_KeepAwake(GLimp_WindowHandle(), luid);
+        }
+    }
+}
+#endif
+
 void GLimp_Init(qboolean fixedFunction) {
     int mode;
 
@@ -1513,6 +1536,10 @@ success:
 
 #ifndef GLIMP_EXTERNAL_QGL
     GLimp_InitExtensions(fixedFunction);
+#endif
+
+#ifdef _WIN32
+    GLimp_KeepScreenAwake();
 #endif
 
     ri.Cvar_Get("r_availableModes", "", CVAR_ROM);

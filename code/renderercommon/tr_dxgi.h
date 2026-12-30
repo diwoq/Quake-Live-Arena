@@ -46,7 +46,6 @@ typedef struct {
 	qboolean direct;
 } dxgiSetup_t;
 
-qboolean DXGI_ScreenOnOtherGPU( void *window, const byte *luid );
 qboolean DXGI_Open( const dxgiSetup_t *setup );
 qboolean DXGI_Attach( const dxgiSetup_t *setup );
 const char *DXGI_Error( void );

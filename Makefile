@@ -1489,6 +1489,7 @@ Q3R2OBJ = \
   $(B)/renderergl2/tr_world.o \
   \
   $(B)/renderergl2/sdl_gamma.o \
+  $(B)/renderergl2/tr_screen.o \
   $(B)/renderergl2/sdl_glimp.o
 
 Q3R2STRINGOBJ = \
@@ -1567,6 +1568,7 @@ Q3R1OBJ = \
   $(B)/renderergl1/tr_noise.o \
   \
   $(B)/renderergl1/sdl_gamma.o \
+  $(B)/renderergl1/tr_screen.o \
   $(B)/renderergl1/sdl_glimp.o
 
 ifneq ($(USE_RENDERER_DLOPEN), 0)
@@ -1618,6 +1620,7 @@ Q3RVKOBJ = \
   $(B)/renderervk/tr_dxgi.o \
   \
   $(B)/renderervk/sdl_gamma.o \
+  $(B)/renderervk/tr_screen.o \
   $(B)/renderervk/sdl_glimp.o
 
 ifneq ($(USE_RENDERER_DLOPEN), 0)
