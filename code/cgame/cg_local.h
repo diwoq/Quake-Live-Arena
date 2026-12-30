@@ -165,6 +165,9 @@ typedef struct centity_s {
     int stuckAxes;
     vec3_t steady;
     vec3_t nextSteady;
+    vec2_t steadyBend;
+    vec3_t steadyDrift;
+    float steadyLead;
     playerGuess_t guess;
 
     playerEntity_t pe;
@@ -429,7 +432,7 @@ typedef struct {
     char clanTag[MAX_QPATH];
     char clanName[MAX_QPATH];
     char country[MAX_QPATH];
-    qboolean ioql;
+    int qzChannel;
     team_t team;
     uint64_t steamId;
     qhandle_t avatar;
@@ -1453,7 +1456,9 @@ typedef struct {
     qhandle_t cmdLeftShader;
     qhandle_t voiceWindowShader;
     qhandle_t scoreMutedShader;
-    qhandle_t ioqlBadgeShader;
+    qhandle_t qzBadgeShader;
+    qhandle_t qzBadgePreviewShader;
+    qhandle_t qzBadgeBetaShader;
     qhandle_t scoreSpeakingShader;
 
     qhandle_t iceShardModel;
@@ -2400,6 +2405,7 @@ void CG_ResetPredictionCache(void);
 void CG_LoadDeferredPlayers(void);
 void CG_LoadAvatars(void);
 qhandle_t CG_PlayerAvatar(const clientInfo_t* ci);
+qhandle_t CG_QzBadge(const clientInfo_t* ci);
 qhandle_t CG_ClubFlag(uint64_t steamId);
 void CG_ReloadOtherClients(void);
 void CG_SetEndScoreboardMenu(void);

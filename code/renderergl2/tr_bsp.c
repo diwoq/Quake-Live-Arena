@@ -2014,7 +2014,6 @@ static void R_LoadFogs(lump_t* l, lump_t* brushesLump, lump_t* sidesLump) {
 
 void R_LoadLightGrid(lump_t* l) {
     int i;
-    vec3_t maxs;
     int numGridPoints;
     world_t* w;
     float *wMins, *wMaxs;
@@ -2029,9 +2028,17 @@ void R_LoadLightGrid(lump_t* l) {
     wMaxs = w->bmodels[0].bounds[1];
 
     for (i = 0; i < 3; i++) {
-        w->lightGridOrigin[i] = w->lightGridSize[i] * ceil(wMins[i] / w->lightGridSize[i]);
-        maxs[i] = w->lightGridSize[i] * floor(wMaxs[i] / w->lightGridSize[i]);
-        w->lightGridBounds[i] = (maxs[i] - w->lightGridOrigin[i]) / w->lightGridSize[i] + 1;
+        const double size = w->lightGridSize[i];
+        const double first = ceil(wMins[i] / size);
+        const double count = floor(wMaxs[i] / size) - first + 1.0;
+
+        if (!(count >= 1.0 && count <= INT_MAX)) {
+            ri.Printf(PRINT_WARNING, "WARNING: bad light grid bounds\n");
+            w->lightGridData = NULL;
+            return;
+        }
+        w->lightGridOrigin[i] = first * size;
+        w->lightGridBounds[i] = (int)count;
     }
 
     if (w->lightGridBounds[0] <= 0 || w->lightGridBounds[1] <= 0 || w->lightGridBounds[2] <= 0 ||

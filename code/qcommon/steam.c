@@ -15,6 +15,7 @@
 #define STEAM_MOD_DIR BASEGAME_DIR_RETAIL
 #define STEAM_QUERY_PORT_SHARED 0xffff
 #define STEAM_APP_ID "282440"
+#define STEAM_ID_NON_STEAM_GS 2
 
 typedef unsigned char steamBool_t;
 
@@ -192,6 +193,10 @@ typedef struct {
     steamBool_t(QDECL* RemoveFavoriteGame)(void* self, unsigned int appId, unsigned int ip,
                                            unsigned short connPort, unsigned short queryPort,
                                            unsigned int flags);
+    int(QDECL* GetFavoriteGameCount)(void* self);
+    steamBool_t(QDECL* GetFavoriteGame)(void* self, int game, unsigned int* appId, unsigned int* ip,
+                                        unsigned short* connPort, unsigned short* queryPort, unsigned int* flags,
+                                        unsigned int* lastPlayed);
 
     void*(QDECL* UGC)(void);
     void*(QDECL* GameServerUGC)(void);
@@ -234,6 +239,7 @@ typedef struct {
     uint64_t(QDECL* GetUserSteamID)(void* self);
 
     unsigned int(QDECL* GetAuthSessionTicket)(void* self, void* ticket, int maxTicket, unsigned int* written);
+    void(QDECL* AdvertiseGame)(void* self, uint64_t server, unsigned int ip, unsigned short port);
     void(QDECL* CancelAuthTicket)(void* self, unsigned int ticket);
     int(QDECL* BeginAuthSession)(void* self, const void* ticket, int len, uint64_t steamId);
     void(QDECL* EndAuthSession)(void* self, uint64_t steamId);
@@ -418,6 +424,7 @@ static qboolean Steam_Bind(void) {
     STEAM_BIND_OPT(GetPlayerNickname, "SteamAPI_ISteamFriends_GetPlayerNickname");
     STEAM_BIND_OPT(GetFriendRichPresence, "SteamAPI_ISteamFriends_GetFriendRichPresence");
     STEAM_BIND_OPT(GetAuthSessionTicket, "SteamAPI_ISteamUser_GetAuthSessionTicket");
+    STEAM_BIND_OPT(AdvertiseGame, "SteamAPI_ISteamUser_AdvertiseGame");
     STEAM_BIND_OPT(CancelAuthTicket, "SteamAPI_ISteamUser_CancelAuthTicket");
     STEAM_BIND_OPT(BeginAuthSession, "SteamAPI_ISteamGameServer_BeginAuthSession");
     STEAM_BIND_OPT(EndAuthSession, "SteamAPI_ISteamGameServer_EndAuthSession");
@@ -448,6 +455,8 @@ static qboolean Steam_Bind(void) {
     STEAM_BIND_OPT(Lobbies, "SteamMatchmaking");
     STEAM_BIND_OPT(AddFavoriteGame, "SteamAPI_ISteamMatchmaking_AddFavoriteGame");
     STEAM_BIND_OPT(RemoveFavoriteGame, "SteamAPI_ISteamMatchmaking_RemoveFavoriteGame");
+    STEAM_BIND_OPT(GetFavoriteGameCount, "SteamAPI_ISteamMatchmaking_GetFavoriteGameCount");
+    STEAM_BIND_OPT(GetFavoriteGame, "SteamAPI_ISteamMatchmaking_GetFavoriteGame");
     STEAM_BIND_OPT(GameServerStats, "SteamGameServerStats");
     STEAM_BIND_OPT(UserStats, "SteamUserStats");
     STEAM_BIND_OPT(RequestUserStats, "SteamAPI_ISteamGameServerStats_RequestUserStats");
@@ -679,6 +688,7 @@ SD_RET(int, DecompressVoice, 11,
        (void* self, const void* a, unsigned int b, void* c, unsigned int d, unsigned int* e, unsigned int f),
        (self, a, b, c, d, e, f))
 SD_RET(unsigned int, GetAuthSessionTicket, 13, (void* self, void* a, int b, unsigned int* c), (self, a, b, c))
+SD_VOID(AdvertiseGame, 19, (void* self, uint64_t a, unsigned int b, unsigned short c), (self, a, b, c))
 SD_VOID(CancelAuthTicket, 16, (void* self, unsigned int a), (self, a))
 
 SD_RET(const char*, GetPersonaName, 0, (void* self), (self))
@@ -1075,6 +1085,7 @@ static void SD_Bind(void) {
     SD_SET(DecompressVoice);
     SD_SET(GetUserSteamID);
     SD_SET(GetAuthSessionTicket);
+    SD_SET(AdvertiseGame);
     SD_SET(CancelAuthTicket);
     SD_SET(BeginAuthSession);
     SD_SET(EndAuthSession);
@@ -2176,6 +2187,28 @@ qboolean Steam_SetFavorite(unsigned int ip, unsigned short port, qboolean favori
     return qtrue;
 }
 
+int Steam_FavoriteServers(unsigned int* ips, unsigned short* ports, int max) {
+    unsigned int appId = (unsigned int)atoi(STEAM_APP_ID);
+    int total, count = 0, i;
+
+    if (!st.clientUp || !st.lobbies || !st.GetFavoriteGameCount || !st.GetFavoriteGame) {
+        return 0;
+    }
+    total = st.GetFavoriteGameCount(st.lobbies);
+    for (i = 0; i < total && count < max; i++) {
+        unsigned int game = 0, ip = 0, flags = 0, lastPlayed = 0;
+        unsigned short connPort = 0, queryPort = 0;
+
+        if (!st.GetFavoriteGame(st.lobbies, i, &game, &ip, &connPort, &queryPort, &flags, &lastPlayed) || game != appId ||
+            !(flags & 1) || !ip || !(connPort || queryPort)) {
+            continue;
+        }
+        ips[count] = ip;
+        ports[count++] = connPort ? connPort : queryPort;
+    }
+    return count;
+}
+
 int Steam_ServerListCount(void) {
     return st.numServers;
 }
@@ -2301,6 +2334,8 @@ static struct {
     char folders[STEAM_WORKSHOP_FOLDERS][MAX_OSPATH];
     uint64_t folderItems[STEAM_WORKSHOP_FOLDERS];
     qboolean folderUnused[STEAM_WORKSHOP_FOLDERS];
+    uint64_t announcer;
+    qboolean announcerFailed;
 } ws;
 
 qboolean Steam_WorkshopUGC(void) {
@@ -2493,6 +2528,44 @@ qboolean Steam_WorkshopRoot(char* buf, int size) {
     return qtrue;
 }
 
+static qboolean Steam_WorkshopIsAnnouncer(uint64_t item) {
+    return (qboolean)(item && item == ws.announcer && !(ws.active && ws.current == item));
+}
+
+int Steam_WorkshopAnnouncer(uint64_t item) {
+    char root[MAX_OSPATH];
+    char folder[MAX_OSPATH];
+
+    if (Steam_WorkshopPath(item, folder, sizeof(folder)) && FS_MountAnnouncer(folder)) {
+        return 1;
+    }
+    if (Steam_WorkshopRoot(root, sizeof(root))) {
+        Com_sprintf(folder, sizeof(folder), "%s%c%llu", root, PATH_SEP, (unsigned long long)item);
+        if (FS_MountAnnouncer(folder)) {
+            return 1;
+        }
+    }
+    if (!Steam_WorkshopUGC()) {
+        return -1;
+    }
+    if (ws.active) {
+        return 0;
+    }
+    if (ws.announcer != item) {
+        ws.announcer = item;
+        ws.announcerFailed = qfalse;
+        Com_Printf("Workshop item %llu: requesting the announcer.\n", (unsigned long long)item);
+        if (!st.DownloadItem(st.ugc, item, 1)) {
+            ws.announcerFailed = qtrue;
+        }
+    }
+    if (ws.announcerFailed) {
+        ws.announcer = 0;
+        return -1;
+    }
+    return 0;
+}
+
 void Steam_WorkshopServerItems(const char* list) {
     char copy[BIG_INFO_STRING];
     char* token;
@@ -2523,7 +2596,8 @@ static void STEAM_CB Steam_CB_ItemInstalled(STEAM_CB_SELF, void* param) {
         Com_DPrintf("OnDownloadItemResult skip, invalid app id %d\n", (int)p->appId);
         return;
     }
-    if (!Steam_WorkshopUGC() || (Steam_ItemState(p->item) & STEAM_ITEM_SUBSCRIBED)) {
+    if (!Steam_WorkshopUGC() || Steam_WorkshopIsAnnouncer(p->item) ||
+        (Steam_ItemState(p->item) & STEAM_ITEM_SUBSCRIBED)) {
         return;
     }
     Steam_WorkshopMount(p->item, qfalse);
@@ -2534,6 +2608,13 @@ static void STEAM_CB Steam_CB_DownloadResult(STEAM_CB_SELF, void* param) {
 
     if (p->appId != Steam_OwnAppID()) {
         Com_Printf("OnDownloadItemResult skip, invalid app id %d\n", (int)p->appId);
+        return;
+    }
+    if (Steam_WorkshopIsAnnouncer(p->item)) {
+        if (p->result != 1) {
+            Com_Printf("Download item %llu failed with EResult code %i\n", (unsigned long long)p->item, p->result);
+            ws.announcerFailed = qtrue;
+        }
         return;
     }
     if (ws.active && p->item != ws.current) {
@@ -4171,4 +4252,17 @@ qboolean Steam_SetRichPresence(const char* key, const char* value) {
     }
     st.SetRichPresence(st.friends, key, value);
     return qtrue;
+}
+
+void Steam_AdvertiseServer(const byte* ip, unsigned short port) {
+    if (!st.clientUp || !st.user || !st.AdvertiseGame) {
+        return;
+    }
+    if (ip && port) {
+        st.AdvertiseGame(st.user, STEAM_ID_NON_STEAM_GS,
+                         ((unsigned int)ip[0] << 24) | ((unsigned int)ip[1] << 16) | ((unsigned int)ip[2] << 8) | ip[3],
+                         port);
+    } else {
+        st.AdvertiseGame(st.user, 0, 0, 0);
+    }
 }

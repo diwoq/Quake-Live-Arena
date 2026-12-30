@@ -847,6 +847,7 @@ static qboolean G_ValidCrosshairCode(const char* code) {
 void ClientUserinfoChanged(int clientNum) {
     gentity_t* ent;
     int teamTask, teamLeader, health;
+    int qzChannel;
     char* s;
     char model[MAX_QPATH];
     char headModel[MAX_QPATH];
@@ -872,6 +873,7 @@ void ClientUserinfoChanged(int clientNum) {
 
     client->pers.ioqlClient = (qboolean)(Info_ValueForKey(userinfo, "qla")[0] != '\0');
     g_ioqlVersion[clientNum] = BG_IoqlVersion(Info_ValueForKey(userinfo, "qla"));
+    qzChannel = BG_QzChannel(Info_ValueForKey(userinfo, "qla"));
     g_drawSpectators[clientNum] = (qboolean)(atoi(Info_ValueForKey(userinfo, "ch_drawSpectators")) != 0);
 
     client->pers.autoaction = atoi(Info_ValueForKey(userinfo, "cg_autoAction")) | g_autoAction.integer;
@@ -972,7 +974,7 @@ void ClientUserinfoChanged(int clientNum) {
                client->pers.ready ? 1 : 0, client->sess.privileges, client->sess.specOnly,
                client->sess.playQueue, (unsigned long long)client->pers.steamId, client->pers.country);
         if (client->pers.ioqlClient) {
-            s = va("%s\\io\\1", s);
+            s = va("%s\\qz\\%i\\io\\1", s, qzChannel);
         }
         if (G_ValidCrosshairCode(Info_ValueForKey(userinfo, "xh"))) {
             s = va("%s\\xh\\%s", s, Info_ValueForKey(userinfo, "xh"));

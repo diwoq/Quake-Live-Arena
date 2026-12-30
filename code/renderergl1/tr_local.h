@@ -1804,7 +1804,7 @@ extern	backEndData_t	*backEndDatas[SMP_FRAMES];
 
 void RB_ExecuteRenderCommands( const backEndData_t *data );
 void R_InitCommandBuffers( void );
-void R_ShutdownCommandBuffers( void );
+void R_ShutdownCommandBuffers( qboolean keepThread );
 void R_SyncRenderThread( void );
 void R_WaitRenderThread( void );
 void R_SmpInputWait( void );

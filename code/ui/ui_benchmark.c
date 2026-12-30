@@ -139,6 +139,8 @@ static const struct {
     {"GPU", BN_GPU, "%.2f ms"},
     {"Input latency", BN_DELAY, "%.2f ms"},
 };
+#define BN_FACT_ROWS (ARRAY_LEN(bnFacts) + 1)
+#define BN_BUSY 0.85f
 
 static const char* BN_Api(const bnPass_t* pass) {
     return !Q_stricmp(pass->renderer, "vulkan") ? "Vulkan" : "OpenGL";
@@ -320,6 +322,23 @@ static const char* BN_Number(int scene, int pass, int value, char* format) {
     const float* v = BN_Values(scene, pass);
 
     return v && v[value] > 0 ? va(format, v[value]) : "-";
+}
+
+static const char* BN_LimitedBy(int scene, int pass) {
+    const float* v = BN_Values(scene, pass);
+    float busy;
+
+    if (!v || v[BN_FPS] <= 0) {
+        return "-";
+    }
+    busy = BN_BUSY * 1000.0f / v[BN_FPS];
+    if (v[BN_GPU] >= busy && v[BN_GPU] >= v[BN_CPU]) {
+        return "GPU";
+    }
+    if (v[BN_CPU] >= busy) {
+        return "CPU";
+    }
+    return v[BN_GPU] > 0 ? "Display" : "-";
 }
 
 static void BN_DrawTop(float x, float y, float w) {
@@ -580,6 +599,11 @@ static void BN_DrawFacts(float x, float y, float w) {
         y += BN_ROW;
         SM_Fill(x, y - SM_LenBorder(1.0f), w, SM_LenBorder(1.0f), bnGrid, NULL);
     }
+    BN_Label(x, y, BN_ROW, "Limited by", bnGrey);
+    for (k = 0; k < bn.numPasses; k++) {
+        BN_LabelRight(x + w - (bn.numPasses - 1 - k) * column, y, BN_ROW, BN_LimitedBy(bn.scene, k), smText);
+    }
+    SM_Fill(x, y + BN_ROW - SM_LenBorder(1.0f), w, SM_LenBorder(1.0f), bnGrid, NULL);
 }
 
 static void BN_DrawFoot(float x, float y, float w) {
@@ -609,7 +633,7 @@ static void BN_DrawResults(float x, float y, float w, float bottom) {
     float list = bn.numScenes > 1 ? SM_Percent(w, BN_LIST_W) + BN_GAP : 0;
     float rx = x + list;
     float rw = w - list;
-    float result = MIN(MAX(BN_ResultHeight(), 2 * BN_PAD + SM_Len(30.0f) + ARRAY_LEN(bnFacts) * BN_ROW), h);
+    float result = MIN(MAX(BN_ResultHeight(), 2 * BN_PAD + SM_Len(30.0f) + BN_FACT_ROWS * BN_ROW), h);
     float facts = SM_Percent(rw, 34.0f);
 
     if (bn.numScenes > 1) {

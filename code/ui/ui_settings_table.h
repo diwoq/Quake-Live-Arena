@@ -56,7 +56,7 @@ static const stOption_t stOpts_r_texturemode[] = {{"Nearest", "GL_NEAREST_MIPMAP
 static const stOption_t stOpts_r_picmip[] = {{"Low", "8"}, {"Medium", "2"}, {"High", "0"}};
 static const stOption_t stOpts_r_enablebloom[] = {{"Off", "0"}, {"On (One Pass)", "1"}, {"On (Two Passes)", "2"}};
 static const stOption_t stOpts_r_colorblind[] = {{"Off", "0"}, {"Protanopia", "1"}, {"Deuteranopia", "2"}, {"Tritanopia", "3"}};
-static const stOption_t stOpts_cg_announcer[] = {{"Default", "1"}, {"Vadrigar", "2"}, {"Daemia", "3"}, {"Classic", "4"}};
+static const stOption_t stOpts_cg_announcer[] = {{"Default", "1"}, {"Vadrigar", "2"}, {"Daemia", "3"}, {"Classic", "4"}, {"Quake 3", "5"}};
 static const stOption_t stOpts_cg_hitbeep[] = {{"None", "0"}, {"Single Pitch", "1"}, {"Ascending", "2"}, {"Descending", "3"},
                                                   {"OSP (Pitch Down)", "4"}, {"OSP (Pitch Up)", "5"}, {"QC (Pitch Down)", "6"}, {"QC (Pitch Up)", "7"},
                                                   {"QC-2 (Pitch Down)", "8"}, {"QC-2 (Pitch Up)", "9"}, {"QC-2 (Single Pitch)", "10"}};
@@ -136,6 +136,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_INPUT, "Ready Up", "readyup", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, ST_ONLY_QL},
     {ST_TAB_INPUT, "Ready", "ready", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, ST_ONLY_Q3A},
     {ST_TAB_INPUT, "Unready", "unready", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0, ST_ONLY_Q3A},
+    {ST_TAB_INPUT, "Join Favorite Server", "joinfavorite", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, "Connect to the server shown in the alert.", 1},
     {ST_TAB_INPUT, "Take Screenshot", "screenshotjpeg", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 0},
     {ST_TAB_INPUT, "Talk", "messagemode", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 1},
     {ST_TAB_INPUT, "Team Talk", "messagemode2", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, 1},
@@ -214,6 +215,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_GAME, "Teammate POIs", "cg_teammatepois", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Show markers above teammates in view when Teammate Indicators is None.", 1},
     {ST_TAB_GAME, "HUD Markers", "cg_drawhudmarkers", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Point toward off-screen teammates at the edges of the HUD.", 1},
     {ST_TAB_GAME, "Auto Stats", "ch_autostats", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Save the console with the final scores to a file under stats/ when a match ends.", 1},
+    {ST_TAB_GAME, "Favorite Server Notice", "cl_favoriteAlert", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Get an alert when someone joins an empty server on your favorites list. Press your Join Favorite Server key to connect. Alerts only appear in the menu, during warmup, or while spectating.", 0},
     {ST_TAB_GAME, "Ask to Open Steam", "com_steamprompt", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "At startup, offer to open Steam when it is not running.", 1},
     {ST_TAB_GAME, "Damage Numbers", NULL, ST_HEADING, 0.0f, 0.0f, 0.0f, NULL, 0, NULL, -1},
     {ST_TAB_GAME, "Show For", "cg_damageplum", ST_SELECT, 0.0f, 0.0f, 0.0f, stOpts_cg_damageplum, 3, "Which weapons show a number for the damage you deal. Splash and Spread is the classic choice: the weapons whose damage varies from hit to hit.", 0},
@@ -445,7 +447,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_VIDEO, "Scene Intensity", "r_bloomsceneintensity", ST_RANGE, 0.0f, 10.0f, 0.1f, NULL, 0, "The higher the scene intensity, the brighter the non-bloomed world is.", 1},
     {ST_TAB_VIDEO, "Low Latency", "r_lowlatency", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_r_lowlatency, 3, "Lowers input lag. On uses NVIDIA Reflex or AMD Anti-Lag 2 when the driver has them, otherwise the game waits for the card before reading input. Boost also asks the card for its highest clocks.", 1},
 #ifdef _WIN32
-    {ST_TAB_VIDEO, "Reflex 2", "r_lateturn", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Quake Zero updates your view with the latest mouse input just before sending each frame to the GPU. This works on any GPU and leaves shooting and movement unchanged.", 1},
+    {ST_TAB_VIDEO, "Reflex 2", "r_lateturn", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "QLA updates your view with the latest mouse input just before sending each frame to the GPU. This works on any GPU and leaves shooting and movement unchanged. The name refers to the QLA feature. It still uses Reflex 1.", 1},
 #endif
     {ST_TAB_VIDEO, "Latency Stats (Vulkan)", "r_latencystats", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Display the latency measured by the NVIDIA driver at the top of the screen.", 1},
     {ST_TAB_VIDEO, "Max Queued Frames", "r_maxqueuedframes", ST_SELECT, 0.0f, 2.0f, 0.0f, stOpts_r_maxqueuedframes, 3, "Frames the graphics card may have queued. Fewer frames lower the input lag and can cost FPS.", 1},
@@ -480,7 +482,8 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_SOUND, "Damage Sound Volume", "s_damagesoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Adjust the volume of the sound when you take damage.", 0},
     {ST_TAB_SOUND, "Server Sounds Volume", "s_playsoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Volume of the sounds a server plays on its own, like a plugin's. 0 turns them off.", 0},
     {ST_TAB_SOUND, "Mute in Background", "s_mutebackground", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Silence the game while another window is in front or the game is minimized.", 0},
-    {ST_TAB_SOUND, "Announcer Voice", "cg_announcer", ST_SELECT, 1.0f, 4.0f, 0.0f, stOpts_cg_announcer, 4, "The announcer's voice. Classic is the old Quake Live voice; lines it never had stay silent.", 1},
+    {ST_TAB_SOUND, "Pause Music While Playing", "cl_pauseMusic", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Pause Spotify, YouTube, and other media players when a match starts. Playback resumes when the match ends, you start spectating, or you disconnect. In Clan Arena, it also resumes when you die. Windows and Linux only.", 0},
+    {ST_TAB_SOUND, "Announcer Voice", "cg_announcer", ST_SELECT, 1.0f, 5.0f, 0.0f, stOpts_cg_announcer, 5, "Classic uses the original Quake Live voice and skips missing lines. The game downloads the Quake 3 voice pack from the Steam Workshop on first use. Missing lines play in the default voice.", 1},
     {ST_TAB_SOUND, "Ambient Sound", "s_ambient", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play ambient map sounds.", 1},
     {ST_TAB_SOUND, "Hit Beep Style", "cg_hitbeep", ST_SELECT, 0.0f, 10.0f, 0.0f, stOpts_cg_hitbeep, 11, "Sound played when obtaining a hit on an enemy player. Ascending and Descending use the three Quake Live hit beeps; the OSP and QC styles follow the damage of your hits.", 1},
     {ST_TAB_SOUND, "Instant Hit Beep", "cg_predicthitbeep", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play the hit beep as soon as the client predicts a Lightning Gun or Railgun hit, before the server confirms it.", 0},

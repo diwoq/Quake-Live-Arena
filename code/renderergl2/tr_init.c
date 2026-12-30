@@ -1214,7 +1214,7 @@ void R_Register(void) {
     r_ignoreDstAlpha = ri.Cvar_Get("r_ignoreDstAlpha", "1", CVAR_ARCHIVE | CVAR_LATCH);
 
     r_displayRefresh = ri.Cvar_Get("r_displayRefresh", "0", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
-    ri.Cvar_CheckRange(r_displayRefresh, 0, 200, qtrue);
+    ri.Cvar_CheckRange(r_displayRefresh, 0, 500, qtrue);
     r_fullbright = ri.Cvar_Get("r_fullbright", "0", CVAR_ARCHIVE | CVAR_LATCH | CVAR_REPLICATE | CVAR_USERSAVE);
     r_mapOverBrightBits = ri.Cvar_Get("r_mapOverBrightBits", "2", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_mapOverBrightCap = ri.Cvar_GetRange("r_mapOverBrightCap", "255", "0", "255", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
@@ -1442,6 +1442,8 @@ void R_Init(void) {
 
 void RE_Shutdown(qboolean destroyWindow) {
     ri.Printf(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow);
+
+    R_PrefetchDrop();
 
     ri.Cmd_RemoveCommand("imagelist");
     ri.Cmd_RemoveCommand("fontlist");

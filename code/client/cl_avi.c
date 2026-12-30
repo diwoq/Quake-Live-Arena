@@ -289,12 +289,12 @@ static void CL_VideoAudioFormat(void) {
     afd.a.rate = dma.speed;
     afd.a.format = WAV_FORMAT_PCM;
     afd.a.channels = dma.channels;
-    afd.a.bits = dma.samplebits;
+    afd.a.bits = 16;
     afd.a.sampleSize = (afd.a.bits / 8) * afd.a.channels;
 
     if (!Cvar_VariableIntegerValue("s_initsound")) {
         afd.audio = qfalse;
-    } else if (afd.a.bits != 16 || afd.a.channels != 2) {
+    } else if (afd.a.channels != 2) {
         Com_Printf(S_COLOR_YELLOW "WARNING: Audio format of %d bit/%d channels not supported",
                    afd.a.bits, afd.a.channels);
         afd.audio = qfalse;

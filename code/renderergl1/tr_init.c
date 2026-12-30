@@ -1688,7 +1688,7 @@ void R_Init( void ) {
 
 	ri.Printf( PRINT_ALL, "----- R_Init -----\n" );
 
-	R_ShutdownCommandBuffers();
+	R_ShutdownCommandBuffers( qtrue );
 
 	Com_Memset( &tr, 0, sizeof( tr ) );
 	Com_Memset( &backEnd, 0, sizeof( backEnd ) );
@@ -1869,9 +1869,10 @@ static void RE_Shutdown( qboolean destroyWindow ) {
 
 	ri.Printf( PRINT_ALL, "RE_Shutdown( %i )\n", code );
 
+	R_PrefetchDrop();
 	R_SideClear();
 
-	R_ShutdownCommandBuffers();
+	R_ShutdownCommandBuffers( code == REF_KEEP_CONTEXT );
 
 	ri.Cmd_RemoveCommand( "modellist" );
 	ri.Cmd_RemoveCommand( "modelist" );

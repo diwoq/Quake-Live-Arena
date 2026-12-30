@@ -225,7 +225,15 @@ static qboolean CG_WeaponColorForced(const clientInfo_t* ci, int* packedColor) {
     if (ci->color1Index != 27 && ci->color2Index != 27) {
         return qfalse;
     }
-    return CG_WeaponColorForcedFor(cg.clientNum, ci, packedColor);
+    if (CG_WeaponColorForcedFor(cg.clientNum, ci, packedColor)) {
+        return qtrue;
+    }
+    if (cg_forceEnemyWeaponColor.integer != 1 || ci == &cgs.clientinfo[cg.clientNum] ||
+        (cgs.gametype >= GT_TEAM && ci->team == cgs.clientinfo[cg.clientNum].team)) {
+        return qfalse;
+    }
+    *packedColor = cg_enemyUpperColor.integer;
+    return qtrue;
 }
 
 static qboolean CG_GetRailColorFloat(clientInfo_t* ci, float* coreColor, byte* ringColor) {
@@ -332,15 +340,19 @@ static void CG_RailTrailCore(clientInfo_t* ci, vec3_t start, vec3_t end) {
 }
 
 void CG_RailFromCenter(int clientNum, vec3_t start) {
-    vec3_t right, up;
+    vec3_t right, up, delta;
+    float side;
 
     if (!cg_railCenter.integer || cg_drawGun.integer || cg.renderingThirdPerson ||
         clientNum != cg.predictedPlayerState.clientNum) {
         return;
     }
     AngleVectors(cg.predictedPlayerState.viewangles, NULL, right, up);
-    VectorMA(start, -4.0f, right, start);
+    VectorSubtract(cg.predictedPlayerState.origin, start, delta);
+    side = DotProduct(delta, right);
+    VectorMA(start, fabs(side) < 128.0f ? side : -4.0f, right, start);
     VectorMA(start, -7.0f, up, start);
+    VectorMA(start, cg_gun_y.value * -0.75f, cg.refdef.viewaxis[1], start);
 }
 
 void CG_RailTrail(clientInfo_t* ci, vec3_t start, vec3_t end) {
@@ -1175,7 +1187,9 @@ static unsigned int CG_LightningColor(void) {
 }
 
 static qboolean CG_OwnCanFire(const playerState_t* ps, int weapon) {
-    return ps->weapon == weapon && ps->stats[STAT_HEALTH] > 0 && ps->pm_type == PM_NORMAL &&
+    qboolean following = ps->pm_type == PM_SPECTATOR && (ps->pm_flags & PMF_FOLLOW);
+
+    return ps->weapon == weapon && ps->stats[STAT_HEALTH] > 0 && (ps->pm_type == PM_NORMAL || following) &&
            ps->ammo[weapon] != 0 && (ps->eFlags & EF_FIRING);
 }
 
@@ -1593,7 +1607,7 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
 
         VectorCopy(ci->color1, glow);
         if (ci->color1Index == 27 && cent->currentState.clientNum != cg.clientNum &&
-            CG_WeaponColorForcedFor(cg.clientNum, ci, &forced)) {
+            CG_WeaponColorForced(ci, &forced)) {
             glow[0] = ((forced >> 24) & 0xff) / 255.0f;
             glow[1] = ((forced >> 16) & 0xff) / 255.0f;
             glow[2] = ((forced >> 8) & 0xff) / 255.0f;
