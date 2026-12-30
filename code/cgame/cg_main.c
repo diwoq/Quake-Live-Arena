@@ -2306,6 +2306,8 @@ static void CG_RegisterGraphics(void) {
     cgs.media.voiceWindowShader = trap_R_RegisterShader("ui/assets/voiceWindow");
     cgs.media.scoreMutedShader = trap_R_RegisterShader("ui/assets/score/muted");
     cgs.media.qzBadgeShader = trap_R_RegisterShaderNoMip("gfx/2d/qz_verified");
+    cgs.media.qzBadgePreviewShader = trap_R_RegisterShaderNoMip("gfx/2d/qz_verified_preview");
+    cgs.media.qzBadgeBetaShader = trap_R_RegisterShaderNoMip("gfx/2d/qz_verified_beta");
     cgs.media.scoreSpeakingShader = trap_R_RegisterShader("ui/assets/score/speaking");
 
     cgs.media.bloodExplosionShader = cgs.media.bloodSprayShaders[0];
@@ -3442,7 +3444,7 @@ static qhandle_t CG_FeederItemBadge(float feederID, int index, int column) {
         team = TEAM_BLUE;
     }
     info = CG_InfoFromScoreIndex(index, team, &scoreIndex);
-    return (info && info->infoValid && info->qz) ? cgs.media.qzBadgeShader : 0;
+    return (info && info->infoValid) ? CG_QzBadge(info) : 0;
 }
 
 static void CG_FeederSelection(float feederID, int index) {

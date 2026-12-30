@@ -825,7 +825,10 @@ static qboolean CG_BuildClientInfo(int clientNum, const char* configstring, clie
 
     Q_strncpyz(newInfo.clanName, Info_ValueForKey(configstring, "xcn"), sizeof(newInfo.clanName));
     Q_strncpyz(newInfo.country, Info_ValueForKey(configstring, "c"), sizeof(newInfo.country));
-    newInfo.qz = atoi(Info_ValueForKey(configstring, "qz")) != 0 || atoi(Info_ValueForKey(configstring, "io")) != 0;
+    newInfo.qzChannel = atoi(Info_ValueForKey(configstring, "qz"));
+    if (!newInfo.qzChannel && atoi(Info_ValueForKey(configstring, "io"))) {
+        newInfo.qzChannel = QZ_CHANNEL_STABLE;
+    }
 
     CG_ColorFromString(Info_ValueForKey(configstring, "c1"), newInfo.color1);
     CG_ColorFromString(Info_ValueForKey(configstring, "c2"), newInfo.color2);
@@ -1039,6 +1042,19 @@ void CG_LoadDeferredPlayers(void) {
 
 qhandle_t CG_PlayerAvatar(const clientInfo_t* ci) {
     return (cg_drawProfileImages.integer && ci->steamId) ? ci->avatar : 0;
+}
+
+qhandle_t CG_QzBadge(const clientInfo_t* ci) {
+    if (!ci->qzChannel) {
+        return 0;
+    }
+    if (ci->qzChannel == QZ_CHANNEL_PREVIEW) {
+        return cgs.media.qzBadgePreviewShader;
+    }
+    if (ci->qzChannel == QZ_CHANNEL_BETA && BG_QzChannel(PRODUCT_VERSION) == QZ_CHANNEL_BETA) {
+        return cgs.media.qzBadgeBetaShader;
+    }
+    return cgs.media.qzBadgeShader;
 }
 
 qhandle_t CG_ClubFlag(uint64_t steamId) {

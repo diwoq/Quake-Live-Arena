@@ -843,7 +843,12 @@ void BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, qboolean s
 #define QZ_CADMG_VERSION 20106
 #define QZ_MOVECREDIT_VERSION 40001
 
+#define QZ_CHANNEL_STABLE 1
+#define QZ_CHANNEL_PREVIEW 2
+#define QZ_CHANNEL_BETA 3
+
 int BG_QzVersion(const char* s);
+int BG_QzChannel(const char* s);
 
 qboolean BG_PlayerTouchesItem(playerState_t* ps, entityState_t* item, int atTime, int itemHeight);
 

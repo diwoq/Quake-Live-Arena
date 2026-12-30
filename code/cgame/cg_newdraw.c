@@ -2598,6 +2598,7 @@ static void CG_DrawDuelPlayerAvatar(rectDef_t *rect, int ownerDraw) {
     int idx = CG_DuelPlayerIndex(ownerDraw);
     duelScore_t *ds = &cg.duelScores[idx];
     int clientNum;
+    qhandle_t badge;
     if (!cg.duelScoresValid) return;
     clientNum = ds->clientNum;
     if (clientNum < 0 || clientNum >= MAX_CLIENTS || !cgs.clientinfo[clientNum].infoValid) return;
@@ -2606,8 +2607,9 @@ static void CG_DrawDuelPlayerAvatar(rectDef_t *rect, int ownerDraw) {
     } else if (cgs.clientinfo[clientNum].modelIcon) {
         CG_DrawPic(rect->x, rect->y, rect->w, rect->h, cgs.clientinfo[clientNum].modelIcon);
     }
-    if (cgs.clientinfo[clientNum].qz) {
-        CG_DrawPic(rect->x + rect->w * 0.6f, rect->y + rect->h * 0.6f, rect->w * 0.4f, rect->h * 0.4f, cgs.media.qzBadgeShader);
+    badge = CG_QzBadge(&cgs.clientinfo[clientNum]);
+    if (badge) {
+        CG_DrawPic(rect->x + rect->w * 0.6f, rect->y + rect->h * 0.6f, rect->w * 0.4f, rect->h * 0.4f, badge);
     }
 }
 
