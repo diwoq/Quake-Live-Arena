@@ -1613,7 +1613,8 @@ static void CG_TeamBase(centity_t* cent) {
 }
 
 static void CG_AddCEntity(centity_t* cent) {
-    if (cent->currentState.eType >= ET_EVENTS) {
+    if (cent->currentState.eType >= ET_EVENTS ||
+        (cg_deadBodyFilter.integer && (cent->currentState.eFlags & EF_DEAD))) {
         return;
     }
 
@@ -1849,7 +1850,8 @@ void CG_AddPacketEntities(void) {
     CG_PreparePlayerRendering();
     ps = &cg.predictedPlayerState;
     BG_PlayerStateToEntityState(ps, &cg.predictedPlayerEntity.currentState, qfalse);
-    if ((ps->pm_flags & PMF_FOLLOW) && ps->stats[STAT_HEALTH] > GIB_HEALTH) {
+    if ((ps->pm_flags & PMF_FOLLOW) && ps->stats[STAT_HEALTH] > GIB_HEALTH &&
+        !(cg_deadBodyFilter.integer && (cg.predictedPlayerEntity.currentState.eFlags & EF_DEAD))) {
         CG_CalcEntityLerpPositions(&cg.predictedPlayerEntity);
         CG_EntityEffects(&cg.predictedPlayerEntity);
         CG_Player(&cg.predictedPlayerEntity);
