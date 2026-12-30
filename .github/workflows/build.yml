@@ -515,9 +515,10 @@ jobs:
       run: ./code/tools/Build-FFmpeg.ps1 -Platform ${{ matrix.platform }} -Msys "$env:MSYS2_DIR"
 
     - name: Build Solution
+      shell: pwsh
       env:
         NASM: C:\Program Files\NASM\nasm.exe
-      run: msbuild misc/msvc/quakezero.sln /p:Configuration=Release /p:Platform=${{ matrix.platform }} /p:PlatformToolset=v145 /m
+      run: ./code/tools/Build-Windows.ps1 -Platform ${{ matrix.platform }}
 
     - name: Stage build outputs
       shell: pwsh

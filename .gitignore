@@ -51,6 +51,7 @@ profile
 !/code/tools/Make-Pak01Pk3.ps1
 !/code/tools/Build-SDL3.ps1
 !/code/tools/Build-FFmpeg.ps1
+!/code/tools/Build-Windows.ps1
 !/code/tools/build-ffmpeg.sh
 !/code/tools/make_deterministic_pk3.py
 !/code/tools/build_release_zips.py
