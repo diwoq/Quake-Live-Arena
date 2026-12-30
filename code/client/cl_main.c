@@ -3150,16 +3150,13 @@ int CL_WarmupTime(void) {
 }
 
 static qboolean CL_QueueRemoteCanLeave(void) {
-    const char* warmup;
-
     if (!cl.snap.valid) {
         return qfalse;
     }
     if (cl.snap.ps.persistant[PERS_TEAM] == TEAM_SPECTATOR) {
         return qtrue;
     }
-    warmup = cl.gameState.stringData + cl.gameState.stringOffsets[CS_WARMUP];
-    return atoi(warmup) != 0 ? qtrue : qfalse;
+    return CL_WarmupTime() != 0 ? qtrue : qfalse;
 }
 
 static void CL_QueueFrame(void) {
