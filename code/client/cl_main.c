@@ -3779,11 +3779,20 @@ static __attribute__((format(printf, 2, 3))) void QDECL CL_RefPrintf(int print_l
     }
 }
 
+static Q_ATOMIC int cl_refJobs;
+
+static void CL_RefJobsSubmit(void (*function)(void*), void* data) {
+    Com_JobsSubmitCounted(function, data, &cl_refJobs);
+}
+
 void CL_ShutdownRef(void) {
     CL_IntroShutdown();
 
     if (re.Shutdown) {
         re.Shutdown(qtrue);
+    }
+    while (cl_refJobs) {
+        Sys_ThreadYield();
     }
 
     Com_Memset(&re, 0, sizeof(re));
@@ -3960,7 +3969,7 @@ void CL_InitRef(void) {
     ri.LateTurnMark = CL_LateTurnMark;
     ri.LateTurnRead = CL_LateTurnRead;
     ri.Inflate = CL_RefInflate;
-    ri.JobsSubmit = Com_JobsSubmit;
+    ri.JobsSubmit = CL_RefJobsSubmit;
     ri.JobWorkers = Com_JobWorkers;
     ri.Sleep = Sys_Sleep;
     ri.ThreadYield = Sys_ThreadYield;

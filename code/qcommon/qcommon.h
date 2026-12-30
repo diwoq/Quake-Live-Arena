@@ -890,6 +890,7 @@ int Sys_ProcessorCount(void);
 
 void Com_JobsInit(void);
 void Com_JobsSubmit(void (*function)(void*), void* data);
+void Com_JobsSubmitCounted(void (*function)(void*), void* data, Q_ATOMIC int* pending);
 int Com_JobWorkers(void);
 
 qboolean Sys_RandomBytes(byte* string, int len);

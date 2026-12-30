@@ -109,6 +109,7 @@ void R_ImageLoadStatsReport( void );
 extern cvar_t *r_prefetchTextures;
 void R_PrefetchStart( const char *listName );
 void R_PrefetchFinish( void );
+void R_PrefetchDrop( void );
 
 void R_DecodeJPG( byte *fileData, int fileLen, byte **pic, int *width, int *height,
 	void *(*allocator)( size_t ), qboolean silent );

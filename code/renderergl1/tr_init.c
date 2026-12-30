@@ -1869,6 +1869,7 @@ static void RE_Shutdown( qboolean destroyWindow ) {
 
 	ri.Printf( PRINT_ALL, "RE_Shutdown( %i )\n", code );
 
+	R_PrefetchDrop();
 	R_SideClear();
 
 	R_ShutdownCommandBuffers();

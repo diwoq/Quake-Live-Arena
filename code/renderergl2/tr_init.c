@@ -1443,6 +1443,8 @@ void R_Init(void) {
 void RE_Shutdown(qboolean destroyWindow) {
     ri.Printf(PRINT_ALL, "RE_Shutdown( %i )\n", destroyWindow);
 
+    R_PrefetchDrop();
+
     ri.Cmd_RemoveCommand("imagelist");
     ri.Cmd_RemoveCommand("fontlist");
     ri.Cmd_RemoveCommand("shaderlist");

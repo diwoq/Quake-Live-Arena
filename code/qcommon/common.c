@@ -2706,6 +2706,7 @@ static void Com_FrameTimeSample(void) {
 typedef struct {
     void (*function)(void*);
     void* data;
+    Q_ATOMIC int* pending;
 } comJob_t;
 
 static comJob_t com_jobQueue[COM_MAX_JOBS];
@@ -2732,6 +2733,11 @@ static void Com_JobWorker(void* unused) {
         Sys_MutexUnlock(com_jobMutex);
 
         job.function(job.data);
+        if (job.pending) {
+            Sys_MutexLock(com_jobMutex);
+            (*job.pending)--;
+            Sys_MutexUnlock(com_jobMutex);
+        }
     }
 }
 
@@ -2770,7 +2776,7 @@ int Com_JobWorkers(void) {
     return com_jobWorkers;
 }
 
-void Com_JobsSubmit(void (*function)(void*), void* data) {
+void Com_JobsSubmitCounted(void (*function)(void*), void* data, Q_ATOMIC int* pending) {
     qboolean queued = qfalse;
 
     if (com_jobWorkers) {
@@ -2778,6 +2784,10 @@ void Com_JobsSubmit(void (*function)(void*), void* data) {
         if (com_jobHead - com_jobTail < COM_MAX_JOBS) {
             com_jobQueue[com_jobHead & (COM_MAX_JOBS - 1)].function = function;
             com_jobQueue[com_jobHead & (COM_MAX_JOBS - 1)].data = data;
+            com_jobQueue[com_jobHead & (COM_MAX_JOBS - 1)].pending = pending;
+            if (pending) {
+                (*pending)++;
+            }
             com_jobHead++;
             queued = qtrue;
         }
@@ -2788,6 +2798,10 @@ void Com_JobsSubmit(void (*function)(void*), void* data) {
         return;
     }
     function(data);
+}
+
+void Com_JobsSubmit(void (*function)(void*), void* data) {
+    Com_JobsSubmitCounted(function, data, NULL);
 }
 
 static void Com_IdleExit(void) {

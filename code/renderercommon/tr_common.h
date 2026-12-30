@@ -96,6 +96,7 @@ extern cvar_t* r_ext_compressed_textures;
 extern cvar_t* r_prefetchTextures;
 void R_PrefetchStart(const char* listName);
 void R_PrefetchFinish(void);
+void R_PrefetchDrop(void);
 extern cvar_t* r_ext_multitexture;
 extern cvar_t* r_ext_compiled_vertex_array;
 extern cvar_t* r_ext_texture_env_add;
