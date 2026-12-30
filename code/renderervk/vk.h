@@ -281,6 +281,7 @@ void vk_end_render_pass( void );
 void vk_begin_main_render_pass( void );
 qboolean vk_ql_bloom( void );
 qboolean vk_bloom_wanted( void );
+void vk_input_timing_f( void );
 void vk_low_latency_input( void );
 void vk_low_latency_flash( void );
 void vk_low_latency_front_done( void );

@@ -2,6 +2,7 @@
 #include "vk.h"
 #include "../renderercommon/tr_lateturn.h"
 #include "../renderercommon/tr_vkcontext.h"
+#include "../qcommon/input_stats.h"
 #include "../renderercommon/tr_colorblind.h"
 
 #if defined (_WIN32)
@@ -8983,11 +8984,32 @@ qboolean vk_swapchain_ready( void )
 	return ( vk.fboActive || !vk.swapchainPending ) ? qtrue : qfalse;
 }
 
+// Only the render thread writes samples. Synchronize at the two measurement boundaries.
+static struct {
+	int limit, count;
+	int fence[INPUT_STATS_MAX], acquire[INPUT_STATS_MAX];
+} inputTiming;
+
+void vk_input_timing_f( void )
+{
+	int limit = atoi( ri.Cmd_Argv( 1 ) );
+	R_SyncRenderThread();
+	if ( limit <= 0 && inputTiming.count ) {
+		Com_Printf( "Vulkan CPU waits per rendered frame:\n" );
+		InputStatsPrint( "fences", inputTiming.fence, inputTiming.count );
+		InputStatsPrint( "acquire", inputTiming.acquire, inputTiming.count );
+	}
+	inputTiming.count = 0;
+	inputTiming.limit = MIN( limit, INPUT_STATS_MAX );
+}
+
 void vk_begin_frame( void )
 {
 	VkCommandBufferBeginInfo begin_info;
 	VkResult res;
 	int64_t waitStart;
+	int sample = -1;
+	int64_t start = 0;
 
 	vk_flush_upload_batch();
 
@@ -9005,10 +9027,16 @@ void vk_begin_frame( void )
 	vk.cmd = &vk.tess[ vk.cmd_index ];
 
 	waitStart = ri.Microseconds();
+	if ( inputTiming.count < inputTiming.limit ) {
+		sample = inputTiming.count++;
+		inputTiming.fence[sample] = inputTiming.acquire[sample] = 0;
+	}
 
 	if ( vk.cmd->waitForFence ) {
 		vk.cmd->waitForFence = qfalse;
+		if ( sample >= 0 ) start = ri.Microseconds();
 		res = qvkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e10 );
+		if ( sample >= 0 ) inputTiming.fence[sample] += (int)( ri.Microseconds() - start );
 		if ( res != VK_SUCCESS ) {
 			if ( res == VK_ERROR_DEVICE_LOST ) {
 				ri.Printf( PRINT_WARNING, "Vulkan: %s returned %s", "vkWaitForFences", vk_result_string( res ) );
@@ -9025,7 +9053,9 @@ void vk_begin_frame( void )
 		vk_tess_t *back = &vk.tess[ ( vk.cmd_index + NUM_COMMAND_BUFFERS - r_maxQueuedFrames->integer ) % NUM_COMMAND_BUFFERS ];
 
 		if ( back->waitForFence ) {
+			if ( sample >= 0 ) start = ri.Microseconds();
 			qvkWaitForFences( vk.device, 1, &back->rendering_finished_fence, VK_FALSE, 1000000000ULL );
+			if ( sample >= 0 ) inputTiming.fence[sample] += (int)( ri.Microseconds() - start );
 		}
 	}
 
@@ -9047,7 +9077,9 @@ void vk_begin_frame( void )
 		qboolean retry = qfalse;
 		int timeouts = 0;
 _retry:
+		if ( sample >= 0 ) start = ri.Microseconds();
 		res = qvkAcquireNextImageKHR( vk.device, vk.swapchain, 1 * 1000000000ULL, vk.cmd->image_acquired, VK_NULL_HANDLE, &vk.cmd->swapchain_image_index );
+		if ( sample >= 0 ) inputTiming.acquire[sample] += (int)( ri.Microseconds() - start );
 		if ( res < 0 ) {
 			if ( res == VK_ERROR_OUT_OF_DATE_KHR && retry == qfalse ) {
 				retry = qtrue;

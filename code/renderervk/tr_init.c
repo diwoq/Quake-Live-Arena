@@ -1320,6 +1320,9 @@ static void R_Register( void )
 	ri.Cmd_AddCommand( "screenshotJPEG", R_ScreenShot_f );
 	ri.Cmd_AddCommand( "screenshotPNG", R_ScreenShot_f );
 	ri.Cmd_AddCommand( "gfxinfo", GfxInfo_f );
+#ifdef USE_VULKAN
+	ri.Cmd_AddCommand( "vk_inputTiming", vk_input_timing_f );
+#endif
 	ri.Cmd_AddCommand( "monitorlist", GLimp_MonitorList_f );
 	ri.Cmd_AddCommand( "modelist", R_ModeList_f );
 	ri.Cmd_AddCommand( "fontlist", R_FontList_f );
@@ -1860,6 +1863,9 @@ static void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand( "shaderlist" );
 	ri.Cmd_RemoveCommand( "skinlist" );
 	ri.Cmd_RemoveCommand( "gfxinfo" );
+#ifdef USE_VULKAN
+	ri.Cmd_RemoveCommand( "vk_inputTiming" );
+#endif
 	ri.Cmd_RemoveCommand( "monitorlist" );
 	ri.Cmd_RemoveCommand( "fontlist" );
 	ri.Cmd_RemoveCommand( "shaderstate" );
