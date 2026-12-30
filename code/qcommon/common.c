@@ -438,6 +438,17 @@ void Com_StartupVariable(const char* match) {
     }
 }
 
+static qboolean Com_StartsMap(void) {
+    int i;
+
+    for (i = 0; i < com_numConsoleLines; i++) {
+        if (com_consoleLines[i] && (!Q_stricmpn(com_consoleLines[i], "map ", 4) || !Q_stricmpn(com_consoleLines[i], "devmap ", 7))) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+
 qboolean Com_AddStartupCommands(void) {
     int i;
     qboolean added;
@@ -2223,7 +2234,7 @@ void Com_Init(char* commandLine) {
 
     Com_Printf("--- Common Initialization Complete ---\n");
 
-    if (com_dedicated->integer) {
+    if (com_dedicated->integer && (!Com_StartsMap() || (Cvar_Flags("serverstartup") & CVAR_STARTUP))) {
         Cbuf_AddText("vstr serverstartup\n");
     }
 }
