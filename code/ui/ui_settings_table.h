@@ -53,7 +53,7 @@ static const stOption_t stOpts_r_texturemode[] = {{"Nearest", "GL_NEAREST_MIPMAP
 static const stOption_t stOpts_r_picmip[] = {{"Low", "8"}, {"Medium", "2"}, {"High", "0"}};
 static const stOption_t stOpts_r_enablebloom[] = {{"Off", "0"}, {"On (One Pass)", "1"}, {"On (Two Passes)", "2"}};
 static const stOption_t stOpts_r_colorblind[] = {{"Off", "0"}, {"Protanopia", "1"}, {"Deuteranopia", "2"}, {"Tritanopia", "3"}};
-static const stOption_t stOpts_cg_announcer[] = {{"Default", "1"}, {"Vadrigar", "2"}, {"Daemia", "3"}, {"Classic", "4"}};
+static const stOption_t stOpts_cg_announcer[] = {{"Default", "1"}, {"Vadrigar", "2"}, {"Daemia", "3"}, {"Classic", "4"}, {"Quake 3", "5"}};
 static const stOption_t stOpts_cg_hitbeep[] = {{"None", "0"}, {"Single Pitch", "1"}, {"Ascending", "2"}, {"Descending", "3"},
                                                   {"OSP (Pitch Down)", "4"}, {"OSP (Pitch Up)", "5"}, {"QC (Pitch Down)", "6"}, {"QC (Pitch Up)", "7"},
                                                   {"QC-2 (Pitch Down)", "8"}, {"QC-2 (Pitch Up)", "9"}, {"QC-2 (Single Pitch)", "10"}};
@@ -462,7 +462,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_SOUND, "Damage Sound Volume", "s_damagesoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Adjust the volume of the sound when you take damage.", 0},
     {ST_TAB_SOUND, "Server Sounds Volume", "s_playsoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Volume of the sounds a server plays on its own, like a plugin's. 0 turns them off.", 0},
     {ST_TAB_SOUND, "Mute in Background", "s_mutebackground", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Silence the game while another window is in front or the game is minimized.", 0},
-    {ST_TAB_SOUND, "Announcer Voice", "cg_announcer", ST_SELECT, 1.0f, 4.0f, 0.0f, stOpts_cg_announcer, 4, "The announcer's voice. Classic is the old Quake Live voice; lines it never had stay silent.", 1},
+    {ST_TAB_SOUND, "Announcer Voice", "cg_announcer", ST_SELECT, 1.0f, 5.0f, 0.0f, stOpts_cg_announcer, 5, "Classic uses the original Quake Live voice and skips missing lines. The game downloads the Quake 3 voice pack from the Steam Workshop on first use. Missing lines play in the default voice.", 1},
     {ST_TAB_SOUND, "Ambient Sound", "s_ambient", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play ambient map sounds.", 1},
     {ST_TAB_SOUND, "Hit Beep Style", "cg_hitbeep", ST_SELECT, 0.0f, 10.0f, 0.0f, stOpts_cg_hitbeep, 11, "Sound played when obtaining a hit on an enemy player. Ascending and Descending use the three Quake Live hit beeps; the OSP and QC styles follow the damage of your hits.", 1},
     {ST_TAB_SOUND, "Instant Hit Beep", "cg_predicthitbeep", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Play the hit beep as soon as the client predicts a Lightning Gun or Railgun hit, before the server confirms it.", 0},

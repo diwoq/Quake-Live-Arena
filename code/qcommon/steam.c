@@ -2291,6 +2291,8 @@ static struct {
     char folders[STEAM_WORKSHOP_FOLDERS][MAX_OSPATH];
     uint64_t folderItems[STEAM_WORKSHOP_FOLDERS];
     qboolean folderUnused[STEAM_WORKSHOP_FOLDERS];
+    uint64_t announcer;
+    qboolean announcerFailed;
 } ws;
 
 qboolean Steam_WorkshopUGC(void) {
@@ -2483,6 +2485,44 @@ qboolean Steam_WorkshopRoot(char* buf, int size) {
     return qtrue;
 }
 
+static qboolean Steam_WorkshopIsAnnouncer(uint64_t item) {
+    return (qboolean)(item && item == ws.announcer && !(ws.active && ws.current == item));
+}
+
+int Steam_WorkshopAnnouncer(uint64_t item) {
+    char root[MAX_OSPATH];
+    char folder[MAX_OSPATH];
+
+    if (Steam_WorkshopPath(item, folder, sizeof(folder)) && FS_MountAnnouncer(folder)) {
+        return 1;
+    }
+    if (Steam_WorkshopRoot(root, sizeof(root))) {
+        Com_sprintf(folder, sizeof(folder), "%s%c%llu", root, PATH_SEP, (unsigned long long)item);
+        if (FS_MountAnnouncer(folder)) {
+            return 1;
+        }
+    }
+    if (!Steam_WorkshopUGC()) {
+        return -1;
+    }
+    if (ws.active) {
+        return 0;
+    }
+    if (ws.announcer != item) {
+        ws.announcer = item;
+        ws.announcerFailed = qfalse;
+        Com_Printf("Workshop item %llu: requesting the announcer.\n", (unsigned long long)item);
+        if (!st.DownloadItem(st.ugc, item, 1)) {
+            ws.announcerFailed = qtrue;
+        }
+    }
+    if (ws.announcerFailed) {
+        ws.announcer = 0;
+        return -1;
+    }
+    return 0;
+}
+
 void Steam_WorkshopServerItems(const char* list) {
     char copy[BIG_INFO_STRING];
     char* token;
@@ -2513,7 +2553,8 @@ static void STEAM_CB Steam_CB_ItemInstalled(STEAM_CB_SELF, void* param) {
         Com_DPrintf("OnDownloadItemResult skip, invalid app id %d\n", (int)p->appId);
         return;
     }
-    if (!Steam_WorkshopUGC() || (Steam_ItemState(p->item) & STEAM_ITEM_SUBSCRIBED)) {
+    if (!Steam_WorkshopUGC() || Steam_WorkshopIsAnnouncer(p->item) ||
+        (Steam_ItemState(p->item) & STEAM_ITEM_SUBSCRIBED)) {
         return;
     }
     Steam_WorkshopMount(p->item, qfalse);
@@ -2524,6 +2565,13 @@ static void STEAM_CB Steam_CB_DownloadResult(STEAM_CB_SELF, void* param) {
 
     if (p->appId != Steam_OwnAppID()) {
         Com_Printf("OnDownloadItemResult skip, invalid app id %d\n", (int)p->appId);
+        return;
+    }
+    if (Steam_WorkshopIsAnnouncer(p->item)) {
+        if (p->result != 1) {
+            Com_Printf("Download item %llu failed with EResult code %i\n", (unsigned long long)p->item, p->result);
+            ws.announcerFailed = qtrue;
+        }
         return;
     }
     if (ws.active && p->item != ws.current) {

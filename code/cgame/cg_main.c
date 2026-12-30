@@ -774,7 +774,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_armorTiered, "cg_armorTiered", "0", CVAR_ROM},
     {&cg_latencyStats, "r_latencyStats", "0", CVAR_ARCHIVE},
     {&cg_allowTaunt, "cg_allowTaunt", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
-    {&cg_announcer, "cg_announcer", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "4"},
+    {&cg_announcer, "cg_announcer", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "5"},
     {&cg_autoHop, "cg_autoHop", "1", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_USERINFO | CVAR_ARCHIVE},
     {&cg_predictLocalRailshots, "cg_predictLocalRailshots", "1", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_bob, "cg_bob", "0.25", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.0", "1.0"},
@@ -1606,6 +1606,14 @@ static const char* CG_AnnouncerSound(const char* name) {
             path = va("sound/vo_classic/%s", name);
             if (trap_FS_FOpenFile(path, &f, FS_READ) <= 0) {
                 return "sound/vo_classic/silence.wav";
+            }
+            trap_FS_FCloseFile(f);
+            return path;
+        case 5:
+            path = va("sound/vo_quake3/%s", name);
+            if (trap_FS_FOpenFile(path, &f, FS_READ) <= 0) {
+                voice = "vo";
+                break;
             }
             trap_FS_FCloseFile(f);
             return path;

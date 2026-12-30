@@ -5885,10 +5885,16 @@ static void UI_OnAnnouncerChanged(void) {
         s = trap_S_RegisterSound("sound/misc/vo_female.wav", 7);
     } else if (ui_cg_announcer.integer == 4 && trap_FS_FOpenFile("sound/misc/vo_classic.ogg", NULL, FS_READ) > 0) {
         s = trap_S_RegisterSound("sound/misc/vo_classic.wav", 7);
+    } else if (ui_cg_announcer.integer == 5) {
+        s = trap_FS_FOpenFile("sound/vo_quake3/impressive1.ogg", NULL, FS_READ) > 0
+                ? trap_S_RegisterSound("sound/vo_quake3/impressive1.ogg", 7)
+                : 0;
     } else {
         s = trap_S_RegisterSound("sound/misc/vo_default.wav", 7);
     }
-    trap_S_StartLocalSound(s, CHAN_ANNOUNCER);
+    if (s) {
+        trap_S_StartLocalSound(s, CHAN_ANNOUNCER);
+    }
     trap_Cvar_Set("ui_announcer", va("%i", ui_cg_announcer.integer));
 }
 

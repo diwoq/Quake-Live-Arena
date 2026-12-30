@@ -1092,6 +1092,58 @@ static qboolean FS_IsLocalConfig(const char* filename) {
 	return qfalse;
 }
 
+static pack_t* FS_LoadZipFile(const char* zipfile, const char* basename);
+static void FS_FreePak(pack_t* thepak);
+
+static searchpath_t fs_announcer;
+static char fs_announcerDir[MAX_QPATH];
+
+qboolean FS_MountAnnouncer(const char* folder) {
+	static const char* const dirs[] = {"sound/vo_evil", "sound/vo", "sound/vo_female"};
+	char path[MAX_OSPATH];
+	char** paks;
+	int numPaks, i, j, k;
+
+	if (fs_announcer.pack) {
+		return qtrue;
+	}
+	paks = Sys_ListFiles(folder, ".pk3", NULL, &numPaks, qfalse);
+	for (i = 0; i < numPaks && !fs_announcer.pack; i++) {
+		Com_sprintf(path, sizeof(path), "%s%c%s", folder, PATH_SEP, paks[i]);
+		fs_announcer.pack = FS_LoadZipFile(path, paks[i]);
+		for (j = 0; fs_announcer.pack && j < (int)ARRAY_LEN(dirs); j++) {
+			for (k = 0; k < fs_announcer.pack->numfiles; k++) {
+				if (!Q_stricmp(fs_announcer.pack->buildBuffer[k].name, va("%s/fight.ogg", dirs[j]))) {
+					Q_strncpyz(fs_announcerDir, dirs[j], sizeof(fs_announcerDir));
+					Sys_FreeFileList(paks);
+					return qtrue;
+				}
+			}
+		}
+		if (fs_announcer.pack) {
+			FS_FreePak(fs_announcer.pack);
+			fs_announcer.pack = NULL;
+		}
+	}
+	Sys_FreeFileList(paks);
+	return qfalse;
+}
+
+static long FS_OpenAnnouncer(const char* name, fileHandle_t* file, qboolean uniqueFILE) {
+	char path[MAX_QPATH];
+	long len = 0;
+
+	if (fs_announcer.pack) {
+		Com_sprintf(path, sizeof(path), "%s/%s", fs_announcerDir, name);
+		len = FS_FOpenFileReadDir(path, &fs_announcer, file, uniqueFILE, qtrue);
+	}
+	if (file && (len < 0 || !fs_announcer.pack || !*file)) {
+		*file = 0;
+		return -1;
+	}
+	return len;
+}
+
 long FS_FOpenFileRead(const char* filename, fileHandle_t* file, qboolean uniqueFILE) {
 	searchpath_t* search;
 	long len;
@@ -1100,6 +1152,10 @@ long FS_FOpenFileRead(const char* filename, fileHandle_t* file, qboolean uniqueF
 
 	if (!fs_searchpaths)
 		Com_Error(ERR_FATAL, "Filesystem call made without initialization");
+
+	if (!Q_stricmpn(filename, "sound/vo_quake3/", 16)) {
+		return FS_OpenAnnouncer(filename + 16, file, uniqueFILE);
+	}
 
 	isLocalConfig = FS_IsLocalConfig(filename);
 	noForced = FS_IsMenuScript(filename) && FS_UnforcedHas(filename);

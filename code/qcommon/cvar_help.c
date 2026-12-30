@@ -387,7 +387,8 @@ static const cvarHelp_t cvarHelp[] = {
                      HV("1") "Default\n"
                      HV("2") "Vadrigar\n"
                      HV("3") "Daemia\n"
-                     HV("4") "Classic, the old Quake Live voice; lines it never had stay silent"},
+                     HV("4") "Classic, the old Quake Live voice; lines it never had stay silent\n"
+                     HV("5") "Quake 3, downloaded from the Steam Workshop the first time"},
     {"cg_announcerLastStandingVO", "the announcer calls out the last player standing"},
     {"cg_announcerLeadsVO", "the announcer calls out changes of the lead"},
     {"cg_announcerRewardsVO", "the announcer calls out medals"},

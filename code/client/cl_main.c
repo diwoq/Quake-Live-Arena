@@ -2493,6 +2493,36 @@ qboolean CL_InitDownloads(void) {
     return qtrue;
 }
 
+#define CL_ANNOUNCER_QUAKE3 5
+#define CL_ANNOUNCER_QUAKE3_ITEM 609890750ull
+
+static void CL_AnnouncerFrame(qboolean starting) {
+    static qboolean mounted;
+    static qboolean failed;
+    int ready;
+
+    if (mounted) {
+        return;
+    }
+    if (Cvar_VariableIntegerValue("cg_announcer") != CL_ANNOUNCER_QUAKE3) {
+        failed = qfalse;
+        return;
+    }
+    if (failed) {
+        return;
+    }
+    ready = Steam_WorkshopAnnouncer(CL_ANNOUNCER_QUAKE3_ITEM);
+    if (ready > 0) {
+        mounted = qtrue;
+        if (!starting) {
+            Cvar_Get("cg_announcer", "1", 0)->modificationCount++;
+        }
+    } else if (ready < 0) {
+        failed = qtrue;
+        Com_Printf("The Quake 3 announcer could not be downloaded, using the default voice.\n");
+    }
+}
+
 void CL_WorkshopFrame(void) {
     char missing[2048];
 
@@ -3731,6 +3761,7 @@ void CL_Frame(int msec) {
         CL_SteamServersFrame();
 
         CL_WorkshopFrame();
+        CL_AnnouncerFrame(qfalse);
         CL_WarmPlayers();
         if (!com_demoWindowParent) {
             CL_UpdateFrame();
@@ -4568,6 +4599,8 @@ void CL_Init(void) {
     SCR_Init();
 
     Cvar_Set("cl_running", "1");
+
+    CL_AnnouncerFrame(qtrue);
 
     Com_Printf("----- Client Initialization Complete -----\n");
 }

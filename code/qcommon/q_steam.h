@@ -58,6 +58,7 @@ const char* Steam_WorkshopFolder(int index, uint64_t* item);
 void Steam_WorkshopServerItems(const char* list);
 void Steam_WorkshopAddFolder(uint64_t item, const char* folder);
 qboolean Steam_WorkshopRoot(char* buf, int size);
+int Steam_WorkshopAnnouncer(uint64_t item);
 void Steam_DownloadUGC_f(void);
 void Steam_SubscribeUGC_f(void);
 void Steam_UnsubscribeUGC_f(void);
