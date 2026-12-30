@@ -194,7 +194,9 @@ typedef enum {
     CG_GET_FOLLOW_TARGET,
     CG_SET_FOLLOW_TARGET,
     CG_Q3A_AUTO_RECORD,
-    CG_VOICE_PLAYER_MUTED
+    CG_VOICE_PLAYER_MUTED,
+    CG_CM_MODELREACH,
+    CG_BENCHMARK_VIEW
 } cgameImport_t;
 
 // Frame result flags. Legacy modules return zero.

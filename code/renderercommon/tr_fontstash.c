@@ -29,6 +29,10 @@ C89.
 #define FONS_VERTEX_COUNT 1024
 #define FONS_MAX_STATES 20
 #define FONS_MAX_FALLBACKS 64
+#define FONS_RUN_COUNT 512
+#define FONS_RUN_TEXT 96
+#define FONS_RUN_QUADS 48
+#define FONS_TINTED 0x01000000u
 
 static unsigned int fons__hashint(unsigned int a) {
     a += ~(a << 15);
@@ -100,6 +104,29 @@ typedef struct FONSatlas {
     int cnodes;
 } FONSatlas;
 
+typedef struct FONSrunKey {
+    int generation;
+    int font;
+    int flags;
+    int length;
+    short isize;
+    char text[FONS_RUN_TEXT];
+} FONSrunKey;
+
+typedef struct FONSrun {
+    FONSrunKey key;
+    float advance;
+    float reach;
+    int nquads;
+    FONSrunQuad quads[FONS_RUN_QUADS];
+} FONSrun;
+
+typedef struct FONSmeasure {
+    FONSrunKey key;
+    float advance;
+    float bounds[4];
+} FONSmeasure;
+
 struct FONScontext {
     FONSparams params;
     float itw, ith;
@@ -119,7 +146,11 @@ struct FONScontext {
     int nstates;
     void (*handleError)(void *uptr, int error, int val);
     void *errorUptr;
+    FONSrun runs[FONS_RUN_COUNT];
+    FONSmeasure measures[FONS_RUN_COUNT];
 };
+
+static int fons__generation = 1;
 
 static const unsigned char fons__codeColors[36][3] = {
     {0, 0, 0},       {255, 0, 0},     {0, 255, 0},     {255, 255, 0},
@@ -502,6 +533,7 @@ static FONSstate *fons__getState(FONScontext *stash) {
 
 int fonsAddFallbackFont(FONScontext *stash, int base, int fallback) {
     FONSfont *baseFont = stash->fonts[base];
+    fons__generation++;
     if (baseFont->nfallbacks < FONS_MAX_FALLBACKS) {
         baseFont->fallbacks[baseFont->nfallbacks++] = fallback;
         return 1;
@@ -560,6 +592,7 @@ void fonsSetFontEmSize(FONScontext *stash, int font) {
 
     if (font < 0 || font >= stash->nfonts)
         return;
+    fons__generation++;
     f = stash->fonts[font];
     R_GetFontLineMetrics(&f->font, &ascent, &descent, &lineGap);
     em = R_GetFontUnitsPerEm(&f->font);
@@ -1083,6 +1116,7 @@ static int fons__emojiCompare(const void *a, const void *b) {
 void fonsSetEmoji(const char *const *names, int count) {
     int i, n = 0;
 
+    fons__generation++;
     free(fons__emoji);
     fons__emoji = NULL;
     fons__numEmoji = 0;
@@ -1230,6 +1264,80 @@ static void fons__emojiBox(FONSfont *font, short isize, float x, float y, float 
     *advance = side * 1.1f;
 }
 
+static int fons__runKey(FONSrunKey *key, const FONSstate *state, short isize, float x, float y, const char *str, const char *end,
+                        int flags) {
+    unsigned int h;
+    int i;
+
+    if (end - str <= 0 || end - str > FONS_RUN_TEXT || state->blur != 0.0f || state->spacing != 0.0f)
+        return -1;
+    if (state->align != (FONS_ALIGN_LEFT | FONS_ALIGN_BASELINE) || x != (float)(int)x || y != (float)(int)y)
+        return -1;
+
+    // OSP effects and console colors can change between draws.
+    if (memchr(str, '^', end - str))
+        return -1;
+
+    key->generation = fons__generation;
+    key->font = state->font;
+    key->flags = (flags & (FONS_TEXT_LITERAL | FONS_TEXT_NORECOLOR)) | fons__extendedColors;
+    key->length = (int)(end - str);
+    key->isize = isize;
+    h = 2166136261u ^ (unsigned int)(key->font * 7919 + isize * 31) ^ ((unsigned int)key->flags >> 27);
+    for (i = 0; i < key->length; i++) {
+        key->text[i] = str[i];
+        h = (h ^ (unsigned char)str[i]) * 16777619u;
+    }
+    return (int)((h ^ (h >> 15)) & (FONS_RUN_COUNT - 1));
+}
+
+static int fons__sameKey(const FONSrunKey *a, const FONSrunKey *b) {
+    return a->generation == b->generation && a->length == b->length && a->font == b->font && a->isize == b->isize &&
+           a->flags == b->flags && !memcmp(a->text, b->text, a->length);
+}
+
+static void fons__drawRun(FONScontext *stash, const FONSrun *run, float x, float y, unsigned int color) {
+    int i;
+
+    if (stash->params.renderRun) {
+        stash->params.renderRun(stash->params.userPtr, run->quads, run->nquads, x, y, color);
+        return;
+    }
+    for (i = 0; i < run->nquads; i++) {
+        const FONSrunQuad *q = &run->quads[i];
+        unsigned int c = q->tint ? (q->tint & 0x00ffffffu) | (color & 0xff000000u) : color;
+
+        fons__vertex(stash, x + q->x0, y + q->y0, q->s0, q->t0, c);
+        fons__vertex(stash, x + q->x1, y + q->y1, q->s1, q->t1, c);
+        fons__vertex(stash, x + q->x1, y + q->y0, q->s1, q->t0, c);
+
+        fons__vertex(stash, x + q->x0, y + q->y0, q->s0, q->t0, c);
+        fons__vertex(stash, x + q->x0, y + q->y1, q->s0, q->t1, c);
+        fons__vertex(stash, x + q->x1, y + q->y1, q->s1, q->t1, c);
+    }
+    fons__flush(stash);
+}
+
+static FONSrun *fons__recordQuad(FONSrun *run, const FONSquad *q, float x, float y, float pen, unsigned int tint) {
+    FONSrunQuad *quad;
+
+    if (run->nquads == FONS_RUN_QUADS)
+        return NULL;
+    quad = &run->quads[run->nquads++];
+    quad->x0 = q->x0 - x;
+    quad->y0 = q->y0 - y;
+    quad->s0 = q->s0;
+    quad->t0 = q->t0;
+    quad->x1 = q->x1 - x;
+    quad->y1 = q->y1 - y;
+    quad->s1 = q->s1;
+    quad->t1 = q->t1;
+    quad->tint = tint;
+    if (pen - x > run->reach)
+        run->reach = pen - x;
+    return run;
+}
+
 float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const char *end, int flags, float *maxX) {
     FONSstate *state = fons__getState(stash);
     unsigned int codepoint;
@@ -1244,11 +1352,16 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
     float width;
     unsigned int color;
     unsigned int baseAlpha;
+    unsigned int tint = 0;
     int literal = (flags & FONS_TEXT_LITERAL) ? 1 : 0;
     int recolor = (flags & FONS_TEXT_NORECOLOR) ? 0 : 1;
     int consoleColors = flags & TEXT_CONSOLE_COLORS;
     float brightness = 1.0f;
     qboolean hidden = qfalse;
+    const float startX = x;
+    FONSrunKey key;
+    FONSrun *run;
+    int slot;
 
     if (stash == NULL)
         return x;
@@ -1261,6 +1374,21 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
     scale = fons__scale(font, &font->font, (float)isize / 10.0f);
 
     end = fons__textEnd(str, end);
+
+    slot = fons__runKey(&key, state, isize, x, y, str, end, flags);
+    run = slot >= 0 ? &stash->runs[slot] : NULL;
+    if (run && fons__sameKey(&run->key, &key)) {
+        if (!maxX || x + run->reach <= *maxX) {
+            fons__drawRun(stash, run, x, y, state->color);
+            return x + run->advance;
+        }
+        run = NULL;
+    }
+    if (run) {
+        run->key.generation = 0;
+        run->reach = 0.0f;
+        run->nquads = 0;
+    }
 
     color = state->color;
     baseAlpha = state->color & 0xff000000u;
@@ -1301,6 +1429,7 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
             if (emoji >= 0) {
                 float box[4], advance;
 
+                run = NULL;
                 fons__emojiBox(font, isize, x, y, box, &advance);
                 if (maxX && x + advance > *maxX) {
                     *maxX = x;
@@ -1336,6 +1465,9 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
                 return x;
             }
 
+            if (run)
+                run = fons__recordQuad(run, &q, startX, y, x, tint);
+
             if (!hidden) {
                 unsigned int rgba = (color & 0x00ffffffu) | alpha;
                 if (stash->nverts + 6 > FONS_VERTEX_COUNT)
@@ -1348,11 +1480,17 @@ float fonsDrawText(FONScontext *stash, float x, float y, const char *str, const 
                 fons__vertex(stash, q.x0, q.y1, q.s0, q.t1, rgba);
                 fons__vertex(stash, q.x1, q.y1, q.s1, q.t1, rgba);
             }
+        } else {
+            run = NULL;
         }
         prevGlyphIndex = glyph != NULL ? glyph->index : -1;
     }
     fons__flush(stash);
 
+    if (run && key.generation == fons__generation) {
+        run->key = key;
+        run->advance = x - startX;
+    }
     return x;
 }
 
@@ -1369,6 +1507,9 @@ float fonsTextBounds(FONScontext *stash, float x, float y, const char *str, cons
     FONSfont *font;
     float startx, advance;
     float minx, miny, maxx, maxy;
+    FONSrunKey key;
+    FONSmeasure *measure;
+    int slot;
 
     if (stash == NULL)
         return 0;
@@ -1380,13 +1521,21 @@ float fonsTextBounds(FONScontext *stash, float x, float y, const char *str, cons
 
     scale = fons__scale(font, &font->font, (float)isize / 10.0f);
 
+    end = fons__textEnd(str, end);
+
+    slot = x == 0.0f && y == 0.0f ? fons__runKey(&key, state, isize, x, y, str, end, 0) : -1;
+    measure = slot >= 0 ? &stash->measures[slot] : NULL;
+    if (measure && fons__sameKey(&measure->key, &key)) {
+        if (bounds)
+            memcpy(bounds, measure->bounds, sizeof(measure->bounds));
+        return measure->advance;
+    }
+
     y += fons__getVertAlign(stash, font, state->align, isize);
 
     minx = maxx = x;
     miny = maxy = y;
     startx = x;
-
-    end = fons__textEnd(str, end);
 
     str = R_Font_VisualOrder(str, &end, 1, fons__colorCode);
     for (; str != end; ++str) {
@@ -1407,6 +1556,7 @@ float fonsTextBounds(FONScontext *stash, float x, float y, const char *str, cons
                     miny = box[1];
                 if (box[3] > maxy)
                     maxy = box[3];
+                measure = NULL;
                 x += emojiAdvance;
                 prevGlyphIndex = -1;
                 str = next - 1;
@@ -1445,11 +1595,22 @@ float fonsTextBounds(FONScontext *stash, float x, float y, const char *str, cons
                 if (q.y0 > maxy)
                     maxy = q.y0;
             }
+        } else {
+            measure = NULL;
         }
         prevGlyphIndex = glyph != NULL ? glyph->index : -1;
     }
 
     advance = x - startx;
+
+    if (measure) {
+        measure->key = key;
+        measure->advance = advance;
+        measure->bounds[0] = minx;
+        measure->bounds[1] = miny;
+        measure->bounds[2] = maxx;
+        measure->bounds[3] = maxy;
+    }
 
     if (bounds) {
         bounds[0] = minx;
@@ -1540,6 +1701,7 @@ int fonsExpandAtlas(FONScontext *stash, int width, int height) {
     int i, maxy = 0;
     unsigned char *data = NULL;
 
+    fons__generation++;
     width = fons__maxi(width, stash->params.width);
     height = fons__maxi(height, stash->params.height);
 
@@ -1588,6 +1750,7 @@ int fonsExpandAtlas(FONScontext *stash, int width, int height) {
 int fonsResetAtlas(FONScontext *stash, int width, int height) {
     int i, j;
 
+    fons__generation++;
     fons__flush(stash);
 
     if (stash->params.renderResize != NULL) {

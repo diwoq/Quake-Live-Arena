@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/crosshair_code.h"
 
 extern displayContextDef_t cgDC;
+extern menuDef_t Menus[];
 menuDef_t* menuScoreboard = NULL;
 menuDef_t* menuEndScoreboard = NULL;
 menuDef_t* menuJoinGame = NULL;
@@ -58,7 +59,26 @@ static void CG_JoinMenuTeamChoice(menuDef_t* menu) {
     menu->itemCount = kept;
 }
 
+static float specChatScale = CHAT_STANDARD_SCALE;
+
+static float CG_LargestChatScale(void) {
+    float scale = CHAT_STANDARD_SCALE;
+    int i, j;
+
+    for (i = 0; i < Menu_Count(); i++) {
+        for (j = 0; j < Menus[i].itemCount; j++) {
+            const itemDef_t* item = Menus[i].items[j];
+
+            if (item->window.ownerDraw == CG_AREA_NEW_CHAT) {
+                scale = MAX(scale, item->textscale);
+            }
+        }
+    }
+    return scale;
+}
+
 void CG_CacheMenus(void) {
+    specChatScale = CG_LargestChatScale();
     CG_SetEndScoreboardMenu();
     menuStats = Menus_FindByName("stats_menu");
     menuJoinGame = Menus_FindByName("joingame_menu");
@@ -137,7 +157,7 @@ void CG_DrawSpectatorHud(void) {
     Menu_Paint(menuSpecBlueBottom, qtrue);
 
     if (!cg.scoreBoardShowing) {
-        CG_DrawChat(5, 287, 634, 120, CHAT_STANDARD_SCALE);
+        CG_DrawChat(5, 287, 634, 120, specChatScale);
     }
 }
 
@@ -171,7 +191,9 @@ static int CG_EngineFont(int fontIndex) {
 
 void CG_PaintHudMenus(void) {
 	cg_hudFontDepth++;
+	CG_HudCvarsKeep(qtrue);
 	Menu_PaintAll();
+	CG_HudCvarsKeep(qfalse);
 	cg_hudFontDepth--;
 }
 
@@ -863,8 +885,7 @@ static int CG_AddLatencyBoxes(infoBox_t* boxes, int n) {
 	char* cut;
 	int count;
 
-	trap_Cvar_VariableStringBuffer("r_latencyStats", report, sizeof(report));
-	if (!atoi(report)) {
+	if (!cg_latencyStats.integer) {
 		return n;
 	}
 	trap_Cvar_VariableStringBuffer("r_latencyReport", report, sizeof(report));
@@ -930,6 +951,9 @@ static float CG_DrawInfoBoxes(float y, stereoFrame_t stereoFrame) {
 		if (s) {
 			n = CG_AddInfoBox(boxes, n, s);
 		}
+	}
+	if (cg_drawScoreGap.integer == 2 && CG_ScoreGap(&i)) {
+		n = CG_AddInfoBox(boxes, n, va("Gap: %+i", i));
 	}
 	n = CG_AddLatencyBoxes(boxes, n);
 	if (ch_drawSpectators.integer && cg.snap->ps.persistant[PERS_FOLLOWERS] > 0) {
@@ -1855,6 +1879,8 @@ typedef struct {
 
 lagometer_t lagometer;
 
+static int measuredPing = -1;
+
 void CG_AddLagometerFrameInfo(void) {
 	int offset;
 
@@ -1873,6 +1899,39 @@ void CG_AddLagometerSnapshotInfo(snapshot_t* snap) {
 	lagometer.snapshotSamples[lagometer.snapshotCount & (LAG_SAMPLES - 1)] = snap->ping;
 	lagometer.snapshotFlags[lagometer.snapshotCount & (LAG_SAMPLES - 1)] = snap->snapFlags;
 	lagometer.snapshotCount++;
+
+	if (!cg.demoPlayback && !(snap->ps.pm_flags & PMF_FOLLOW) && snap->ping >= 0 && snap->ping < SCORE_PING_MAX) {
+		measuredPing = measuredPing < 0 ? snap->ping : (measuredPing * 7 + snap->ping + 4) / 8;
+	}
+}
+
+static qboolean CG_ServerPingsLost(void) {
+	int i;
+	qboolean lost = qfalse;
+
+	if (cg.demoPlayback || measuredPing < 0) {
+		return qfalse;
+	}
+	for (i = 0; i < cg.numScores; i++) {
+		if (cg.scores[i].ping >= SCORE_PING_MAX) {
+			lost = qtrue;
+		} else if (cg.scores[i].ping > 0 || cg.scores[i].client == cg.clientNum) {
+			return qfalse;
+		}
+	}
+	return lost;
+}
+
+int CG_ScorePing(int clientNum, int ping) {
+	if (ping < SCORE_PING_MAX || !CG_ServerPingsLost()) {
+		return ping;
+	}
+	return clientNum == cg.clientNum ? measuredPing : SCORE_PING_UNKNOWN;
+}
+
+const char* CG_PingString(int clientNum, int ping) {
+	ping = CG_ScorePing(clientNum, ping);
+	return ping == SCORE_PING_UNKNOWN ? "-" : va("%i", ping);
 }
 
 static void CG_DrawDisconnect(void) {
@@ -3286,7 +3345,7 @@ static const char *cg_endScoreboards[] = {
 };
 
 static qboolean CG_DrawScoreboard(void) {
-	static qboolean firstTime = qtrue;
+	static const menuDef_t *shown;
 	menuDef_t *menu;
 	qboolean showing;
 	int pmType;
@@ -3333,10 +3392,10 @@ static qboolean CG_DrawScoreboard(void) {
 			}
 		}
 
-		if (firstTime) {
-			cg.focusedScore = -1;
+		if (menu != shown) {
+			cg.focusedFeeder = 0;
 			CG_SetScoreSelection(menu);
-			firstTime = qfalse;
+			shown = menu;
 		}
 		Menu_Paint(menu, qtrue);
 	}
@@ -3350,7 +3409,7 @@ static qboolean CG_DrawScoreboard(void) {
 	}
 
 	cg.deferredPlayerLoading = 0;
-	firstTime = qtrue;
+	shown = NULL;
 	if (cg.scoreBoardShowing) {
 		for (i = 0; i < 2; i++) {
 			Menus_CloseByName(cg_inGameScoreboards[i]);
@@ -4409,7 +4468,7 @@ static int CG_DemoCursorTime(void) {
 
 void CG_DemoCursorFrame(void) {
 	qboolean	want = cg.demoPlayback && cg_drawDemoHUD.integer && !cg_videoRecording.integer && cg_draw2D.integer &&
-		!cg_freecam.integer ? qtrue : qfalse;
+		!cg_freecam.integer && !cl_benchmark.integer ? qtrue : qfalse;
 	int			catcher = trap_Key_GetCatcher();
 
 	if (CG_HudEdit_Active()) {
@@ -4481,6 +4540,7 @@ static void CG_DrawDemoKeys(void) {
 		{"F10", "Stops the video"},
 		{"DEL", "Hides the controls"},
 		{"F1", "This list"},
+		{"F2", "Open settings without leaving the demo"},
 		{"MOUSE", "Drags the playhead and works the buttons"},
 	};
 	const float x = 150.0f;
@@ -4590,11 +4650,12 @@ static void CG_DrawDemoHUD(void) {
 	row[n].label = "Hide", row[n].key = "[DEL]", row[n].cmd = "toggle cg_drawDemoHUD\n", row[n++].on = qfalse;
 	row[n].label = "Keys", row[n].key = "[F1]", row[n].cmd = "toggle cg_demoKeys\n",
 		row[n++].on = cg_demoKeys.integer ? qtrue : qfalse;
+	row[n].label = "Settings", row[n].key = "[F2]", row[n].cmd = "web_changeHash settings\n", row[n++].on = qfalse;
 
-	w = 34.0f * n + 8;
+	w = 44.0f * n + 8;
 	CG_FillRect(320 - w / 2, DEMOBAR_Y - 30, w, 26, demoBack);
 	for (i = 0; i < n; i++) {
-		CG_DrawDemoButton(320 - w / 2 + 4 + 17 + 34 * i, DEMOBAR_Y - 17, row[i].label, row[i].key,
+		CG_DrawDemoButton(320 - w / 2 + 4 + 22 + 44 * i, DEMOBAR_Y - 17, row[i].label, row[i].key,
 			row[i].on, row[i].cmd);
 	}
 
@@ -4607,18 +4668,18 @@ static void CG_DrawDemoHUD(void) {
 
 static void CG_DrawVersion(void) {
 	static vec4_t faint = {1.0f, 1.0f, 1.0f, 0.18f};
+	const char* text;
 	char version[32];
 	char build[32];
-	char* s;
 
 	trap_Cvar_VariableStringBuffer("qla", version, sizeof(version));
 	if (!version[0]) {
 		return;
 	}
 	trap_Cvar_VariableStringBuffer("ioql_build", build, sizeof(build));
-	s = build[0] ? va(CLIENT_WINDOW_TITLE " %s (%s)", version, build) : va(CLIENT_WINDOW_TITLE " %s", version);
+	text = build[0] ? va(CLIENT_WINDOW_TITLE " %s (%s)", version, build) : va(CLIENT_WINDOW_TITLE " %s", version);
 	CG_SetWidescreen(WIDESCREEN_LEFT);
-	CG_DrawText(2.0f, 478.0f, 2, 0.16f, faint, s, 0, 0, 0);
+	CG_DrawText(2.0f, 478.0f, 2, 0.16f, faint, text, 0, 0, 0);
 	CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
 
@@ -4851,7 +4912,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		}
 	}
 
-	if (cg.showJoinMenu && cg.demoPlayback && cg_videoRecording.integer) {
+	if (cg.showJoinMenu && cg.demoPlayback && (cg_videoRecording.integer || cl_benchmark.integer)) {
 		CG_CloseMenus();
 	}
 	if (cg.showJoinMenu && !cg.scoreBoardShowing) {
@@ -4956,7 +5017,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		CG_SetWidescreen(WIDESCREEN_STRETCH);
 	}
 
-	if (cg.demoPlayback && cg_drawDemoHUD.integer && !cg_videoRecording.integer) {
+	if (cg.demoPlayback && cg_drawDemoHUD.integer && !cg_videoRecording.integer && !cl_benchmark.integer) {
 		CG_DrawDemoHUD();
 	}
 
@@ -4980,6 +5041,18 @@ static void CG_DrawFullScreenColor(void) {
 	if (cg_vignette.integer) {
 		CG_DrawPic(0, 0, 640, 480, cgs.media.vignetteShader);
 	}
+}
+
+static void CG_DrawBenchmarkLabel(void) {
+	const char *text = cl_benchmarkLabel.string;
+
+	if (!text[0]) {
+		return;
+	}
+	CG_SetWidescreen(WIDESCREEN_LEFT);
+	CG_FillRect(8, 8, CG_Text_Width(text, 0.2f, 0) + 12, 15, colorBlack);
+	CG_Text_Paint(14, 19, 0.2f, colorWhite, text, 0, 0, 0);
+	CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
 
 void CG_DrawActive(stereoFrame_t stereoView) {
@@ -5013,7 +5086,10 @@ void CG_DrawActive(stereoFrame_t stereoView) {
 	}
 	trap_R_ApplyBloom();
 
-	CG_Draw2D(stereoView);
+	if (!cg.benchmarkView) {
+		CG_Draw2D(stereoView);
+	}
+	CG_DrawBenchmarkLabel();
 
 	if (!cg.renderingThirdPerson) {
 		CG_DrawFullScreenColor();

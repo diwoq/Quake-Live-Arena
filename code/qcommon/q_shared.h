@@ -94,6 +94,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define UNUSED_VAR
 #endif
 
+#ifdef _MSC_VER
+#define Q_ATOMIC volatile
+#else
+#define Q_ATOMIC _Atomic
+#endif
+
 #if (defined _MSC_VER)
 #define Q_EXPORT __declspec(dllexport)
 #elif (defined __SUNPRO_C)
@@ -723,6 +729,7 @@ void QDECL Com_Printf(const char* msg, ...) __attribute__((format(printf, 1, 2))
 #define CVAR_NOTABCOMPLETE   0x200000
 #define CVAR_FIXED           0x400000 // Engine-defined constant, including for forced writes
 #define CVAR_SERVER_CREATED  0x800000
+#define CVAR_STARTUP         0x1000000
 #define CVAR_MODIFIED 0x40000000
 #define CVAR_NONEXISTENT 0x80000000
 
@@ -743,6 +750,7 @@ struct cvar_s {
     qboolean integral;
     float min;
     float max;
+    qboolean watched;
     char* description;
     char* minString;
     char* maxString;

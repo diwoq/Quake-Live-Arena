@@ -628,7 +628,7 @@ static qboolean Intro_Christmas(void) {
     qtime_t now;
 
     Com_RealTime(&now);
-    return now.tm_mon == 11 && now.tm_mday >= 13 && now.tm_mday <= 28;
+    return now.tm_mon == 11 && now.tm_mday >= 13 && now.tm_mday <= 25;
 }
 
 static void Intro_Pixel(float x, float y, const float* c, float alpha) {

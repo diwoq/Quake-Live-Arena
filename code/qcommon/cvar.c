@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 cvar_t* cvar_vars = NULL;
 cvar_t* cvar_cheats;
 int cvar_modifiedFlags;
+qboolean cvar_startup;
 static int cvar_generation;
 
 #define MAX_CVARS 8192
@@ -628,7 +629,7 @@ cvar_t* Cvar_Set2(const char* var_name, const char* value, qboolean force) {
             var->latchedString = CopyString(Cvar_RangeValue(var, value));
             var->modified = qtrue;
             var->modificationCount++;
-            cvar_generation++;
+            cvar_generation += var->watched;
             return var;
         }
     } else {
@@ -643,7 +644,7 @@ cvar_t* Cvar_Set2(const char* var_name, const char* value, qboolean force) {
 
     var->modified = qtrue;
     var->modificationCount++;
-    cvar_generation++;
+    cvar_generation += var->watched;
 
     Z_Free(var->string);
 
@@ -766,6 +767,9 @@ qboolean Cvar_Command(void) {
     }
 
     Cvar_Set2(v->name, Cmd_Args(), qfalse);
+    if (cvar_startup) {
+        v->flags |= CVAR_STARTUP;
+    }
     return qtrue;
 }
 
@@ -842,6 +846,9 @@ void Cvar_Set_f(void) {
         return;
     }
     v->flags &= ~CVAR_SERVER_CREATED;
+    if (cvar_startup) {
+        v->flags |= CVAR_STARTUP;
+    }
     if (cmd[3] == 'a' && !(v->flags & CVAR_FIXED)) {
         if (!(v->flags & CVAR_ARCHIVE)) {
             v->flags |= CVAR_ARCHIVE;
@@ -1347,6 +1354,7 @@ static void Cvar_RegisterVM(vmCvar_t* vmCvar, const char* varName, const char* d
     if (!vmCvar)
         return;
 
+    cv->watched = qtrue;
     vmCvar->handle = cv - cvar_indexes;
     vmCvar->modificationCount = -1;
     Cvar_Update(vmCvar);

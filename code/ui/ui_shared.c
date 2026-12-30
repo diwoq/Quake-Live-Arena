@@ -243,8 +243,17 @@ void String_Report(void) {
     Com_Printf("Memory Pool is %.1f%% full, %i bytes out of %i used.\n", f, allocPoint, MEM_POOL_SIZE);
 }
 
+typedef struct {
+    const char* list;
+    char value[64];
+    qboolean listed;
+} cvarListMemo_t;
+
+static cvarListMemo_t cvarListMemo[256];
+
 void String_Init(void) {
     int i;
+    memset(cvarListMemo, 0, sizeof(cvarListMemo));
     for (i = 0; i < HASH_TABLE_SIZE; i++) {
         strHandle[i] = NULL;
         strPrivate[i] = NULL;
@@ -1252,72 +1261,52 @@ void Item_RunScript(itemDef_t* item, const char* s) {
     }
 }
 
-qboolean Item_EnableShowViaCvar(itemDef_t* item, int flag) {
-    char script[1024], *p;
-    memset(script, 0, sizeof(script));
-    if (item && item->enableCvar && *item->enableCvar && item->cvarTest && *item->cvarTest) {
-        char buff[1024];
-        DC->getCVarString(item->cvarTest, buff, sizeof(buff));
+static qboolean Cvar_ListHas(const char* list, const char* value) {
+    char* p = (char*)list;
+    const char* token;
 
-        Q_strcat(script, 1024, item->enableCvar);
-        p = script;
-        while (1) {
-            const char* val;
-            if (!String_Parse(&p, &val)) {
-                return (item->cvarFlags & flag) ? qfalse : qtrue;
-            }
-
-            if (val[0] == ';' && val[1] == '\0') {
-                continue;
-            }
-
-            if (item->cvarFlags & flag) {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qtrue;
-                }
-            } else {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qfalse;
-                }
-            }
+    while (1) {
+        token = COM_ParseExt(&p, qfalse);
+        if (!token[0]) {
+            return qfalse;
         }
-        return (item->cvarFlags & flag) ? qfalse : qtrue;
+        if (token[0] == ';' && token[1] == '\0') {
+            continue;
+        }
+        if (Q_stricmp(value, token) == 0) {
+            return qtrue;
+        }
     }
-    return qtrue;
+}
+
+static qboolean Cvar_Listed(const char* list, const char* value) {
+    cvarListMemo_t* memo = &cvarListMemo[((size_t)list >> 2) % ARRAY_LEN(cvarListMemo)];
+
+    if (strlen(value) >= sizeof(memo->value)) {
+        return Cvar_ListHas(list, value);
+    }
+    if (memo->list != list || strcmp(memo->value, value)) {
+        memo->list = list;
+        strcpy(memo->value, value);
+        memo->listed = Cvar_ListHas(list, value);
+    }
+    return memo->listed;
 }
 
 static qboolean Item_EnableShowViaCvarN(itemDef_t* item, int flag, const char* cvarTestN, const char* enableCvarN) {
-    char script[1024], *p;
-    memset(script, 0, sizeof(script));
-    if (item && enableCvarN && *enableCvarN && cvarTestN && *cvarTestN) {
-        char buff[1024];
-        DC->getCVarString(cvarTestN, buff, sizeof(buff));
+    char buff[1024];
+    qboolean listed;
 
-        Q_strcat(script, 1024, enableCvarN);
-        p = script;
-        while (1) {
-            const char* val;
-            if (!String_Parse(&p, &val)) {
-                return (item->cvarFlags & flag) ? qfalse : qtrue;
-            }
-
-            if (val[0] == ';' && val[1] == '\0') {
-                continue;
-            }
-
-            if (item->cvarFlags & flag) {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qtrue;
-                }
-            } else {
-                if (Q_stricmp(buff, val) == 0) {
-                    return qfalse;
-                }
-            }
-        }
-        return (item->cvarFlags & flag) ? qfalse : qtrue;
+    if (!enableCvarN || !*enableCvarN || !cvarTestN || !*cvarTestN) {
+        return qtrue;
     }
-    return qtrue;
+    DC->getCVarString(cvarTestN, buff, sizeof(buff));
+    listed = Cvar_Listed(enableCvarN, buff);
+    return (item->cvarFlags & flag) ? listed : !listed;
+}
+
+qboolean Item_EnableShowViaCvar(itemDef_t* item, int flag) {
+    return Item_EnableShowViaCvarN(item, flag, item->cvarTest, item->enableCvar);
 }
 
 qboolean Item_EnableShowViaCvar2(itemDef_t* item, int flag) {
@@ -3643,15 +3632,51 @@ void Item_Image_Paint(itemDef_t* item) {
     DC->drawHandlePic(item->window.rect.x + 1, item->window.rect.y + 1, item->window.rect.w - 2, item->window.rect.h - 2, item->asset);
 }
 
+static float Item_ListBox_ColumnWidth(const itemDef_t* item, const listBoxDef_t* listPtr, int column, int count) {
+    float width = 0.0f;
+    int maxChars = listPtr->columnInfo[column].maxChars;
+    int i;
+
+    if (maxChars <= 0 || maxChars > 8 || !DC->textWidth) {
+        return 0.0f;
+    }
+    for (i = listPtr->startPos; i < count; i++) {
+        qhandle_t image = -1;
+        const char* text = DC->feederItemText(item->special, i, column, &image);
+
+        if (image < 0 && text) {
+            width = MAX(width, DC->textWidth(text, item->textscale, maxChars, item->fontIndex));
+        }
+    }
+    return width;
+}
+
+static void Item_ListBox_ColumnShifts(const itemDef_t* item, const listBoxDef_t* listPtr, int count, float* shift) {
+    const columnInfo_t* columns = listPtr->columnInfo;
+    int j;
+
+    memset(shift, 0, sizeof(*shift) * MAX_LB_COLUMNS);
+    for (j = 1; j + 1 < listPtr->numColumns; j++) {
+        float over = columns[j - 1].pos + Item_ListBox_ColumnWidth(item, listPtr, j - 1, count) + 5.0f - columns[j].pos;
+        float width, room;
+
+        if (over <= 0.0f || (width = Item_ListBox_ColumnWidth(item, listPtr, j, count)) <= 0.0f) {
+            continue;
+        }
+        room = columns[j + 1].pos - columns[j].pos - width - 2.0f;
+        shift[j] = Com_Clamp(0.0f, MAX(0.0f, room), over);
+    }
+}
+
 static float Item_ListBox_ColumnScale(const itemDef_t* item, const listBoxDef_t* listPtr, int column, float start,
-                                      const char* text) {
+                                      float shift, const char* text) {
     float room, width;
 
     if (column + 1 >= listPtr->numColumns || listPtr->columnInfo[column].maxChars <= 0 ||
         listPtr->columnInfo[column].maxChars > 8 || !DC->textWidth) {
         return item->textscale;
     }
-    room = listPtr->columnInfo[column + 1].pos - start - 2.0f;
+    room = listPtr->columnInfo[column + 1].pos + shift - start - 2.0f;
     width = DC->textWidth(text, item->textscale, listPtr->columnInfo[column].maxChars, item->fontIndex);
     if (room <= 0.0f || width <= room) {
         return item->textscale;
@@ -3754,6 +3779,10 @@ void Item_ListBox_Paint(itemDef_t* item) {
                 y += listPtr->elementHeight;
             }
         } else {
+            float shift[MAX_LB_COLUMNS + 1];
+
+            shift[MAX_LB_COLUMNS] = 0.0f;
+            Item_ListBox_ColumnShifts(item, listPtr, count, shift);
             x = item->window.rect.x + 1;
             y = item->window.rect.y + 1;
             for (i = listPtr->startPos; i < count; i++) {
@@ -3792,7 +3821,7 @@ void Item_ListBox_Paint(itemDef_t* item) {
                                 DC->drawFeederPortraitOverlay(item->special, i, ox, oy, box, dw, dh);
                             }
                         } else if (text) {
-                            float tx = x + 4 + listPtr->columnInfo[j].pos;
+                            float tx = x + 4 + listPtr->columnInfo[j].pos + shift[j];
                             qhandle_t prefix = DC->feederItemPrefix ? DC->feederItemPrefix(item->special, i, j) : 0;
 
                             if (prefix) {
@@ -3814,7 +3843,7 @@ void Item_ListBox_Paint(itemDef_t* item) {
                                 tx += FEEDER_PREFIX_W;
                             }
                             {
-                                float scale = Item_ListBox_ColumnScale(item, listPtr, j, tx - x - 4, text);
+                                float scale = Item_ListBox_ColumnScale(item, listPtr, j, tx - x - 4, shift[j + 1], text);
                                 int maxChars = listPtr->columnInfo[j].maxChars;
 #ifdef CGAME_Q3A
                                 if (!Q_stricmp(text, "connecting")) {
@@ -4197,21 +4226,23 @@ void Menu_SetFeederSelection(menuDef_t* menu, int feeder, int index, const char*
     }
 }
 
-void Menu_ShowFeederSelection(menuDef_t* menu, int feeder) {
+void Menu_ShowFeederRow(menuDef_t* menu, int feeder, int row) {
     int i;
 
     for (i = 0; i < menu->itemCount; i++) {
         itemDef_t* item = menu->items[i];
         listBoxDef_t* list = (listBoxDef_t*)item->typeData;
-        int rows;
+        int rows, last;
 
         if (item->special != feeder || item->type != ITEM_TYPE_LISTBOX || !list || list->elementHeight <= 0) {
             continue;
         }
-        if (item->cursorPos >= 0) {
-            rows = MAX(1, (int)((item->window.rect.h - 2) / list->elementHeight));
-            list->startPos = MAX(0, item->cursorPos - rows + 1);
+        rows = MAX(1, (int)((item->window.rect.h - 2) / list->elementHeight));
+        last = MAX(0, DC->feederCount(item->special) - rows);
+        if (row >= 0) {
+            list->startPos = MAX(0, row - rows + 1);
         }
+        list->startPos = MIN(list->startPos, last);
         return;
     }
 }
@@ -4261,7 +4292,7 @@ void Item_Init(itemDef_t* item) {
     }
 
     memset(item, 0, sizeof(itemDef_t));
-    item->textscale = 0.55f;
+    item->textscale = ITEM_DEFAULT_TEXT_SCALE;
     Window_Init(&item->window);
 }
 
@@ -4804,6 +4835,9 @@ qboolean ItemParse_ownerdraw(itemDef_t* item, int handle) {
         return qfalse;
     }
     item->type = ITEM_TYPE_OWNERDRAW;
+    if (item->window.ownerDraw == CG_AREA_NEW_CHAT && item->textscale == ITEM_DEFAULT_TEXT_SCALE) {
+        item->textscale = CHAT_STANDARD_SCALE;
+    }
     return qtrue;
 }
 

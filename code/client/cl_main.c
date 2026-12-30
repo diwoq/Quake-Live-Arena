@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 #include <SDL3/SDL_atomic.h>
 #include <SDL3/SDL_thread.h>
+#include "../libdeflate/libdeflate.h"
 
 #include "../qcommon/q_steam.h"
 #include "../qcommon/official_key.h"
@@ -144,6 +145,7 @@ static qboolean clRedirecting;
 static qboolean clRedirectPending;
 static qboolean clRedirectWaiting;
 static qboolean clRedirectCatcher;
+static qboolean clPasswordAsk;
 
 clientActive_t cl;
 clientConnection_t clc;
@@ -157,6 +159,8 @@ qboolean cl_oldGameSet;
 refexport_t re;
 #ifdef USE_RENDERER_DLOPEN
 static void* rendererLib = NULL;
+static char cl_rendererForced[MAX_QPATH];
+static char cl_rendererLoaded[MAX_QPATH];
 #endif
 
 ping_t cl_pinglist[MAX_PINGREQUESTS];
@@ -494,6 +498,7 @@ void CL_DemoCompleted(void) {
         }
     }
 
+    CL_BenchmarkSceneOver();
     CL_Disconnect(qtrue);
     CL_NextDemo();
 }
@@ -1332,7 +1337,7 @@ static qboolean CL_DemoRewind(int pos) {
 static void CL_DemoSeek(int pos) {
 	int n;
 
-	if (!clc.demoplaying || !demoStretches) {
+	if (!clc.demoplaying || !demoStretches || CL_BenchmarkActive()) {
 		Com_Printf("no demo is playing\n");
 		return;
 	}
@@ -1484,13 +1489,41 @@ static void CL_SeekDemo_f(void) {
 	CL_DemoSeek((int)(seconds * 1000));
 }
 
+static void CL_StartDemo(const char* path, const char* name) {
+    qboolean seekRestart = demoSeekRestart;
+
+    Q_strncpyz(clc.demoName, name, sizeof(clc.demoName));
+    if (!demoSeekRestart) {
+        demoSeekTarget = -1;
+        Cvar_Set("cg_drawDemoHUD", "1");
+    }
+    demoSeekRestart = qfalse;
+    demoStretch = 0;
+    demoLastSnap = -1;
+    CL_DemoForgetBackups();
+    if (!seekRestart || Q_stricmp(demoPath, path)) {
+        Q_strncpyz(demoPath, path, sizeof(demoPath));
+        CL_DemoScan(path);
+    }
+
+    Con_Close();
+
+    clc.state = CA_CONNECTED;
+    clc.demoplaying = qtrue;
+    Q_strncpyz(clc.servername, name, sizeof(clc.servername));
+
+    while (clc.state >= CA_CONNECTED && clc.state < CA_PRIMED && !cl_workshopActive) {
+        CL_ReadDemoMessage();
+    }
+    clc.firstDemoFrameSkipped = qfalse;
+}
+
 void CL_PlayDemo_f(void) {
     char name[MAX_OSPATH];
     char arg[MAX_OSPATH];
     char* ext_test;
     int protocol, i;
     char retry[MAX_OSPATH];
-    qboolean seekRestart;
 
     if (Cmd_Argc() != 2) {
         Com_Printf("demo <demoname>\n");
@@ -1541,32 +1574,16 @@ void CL_PlayDemo_f(void) {
         return;
     }
     clc.protocol = protocol;
-    Q_strncpyz(clc.demoName, arg, sizeof(clc.demoName));
+    CL_StartDemo(name, arg);
+}
 
-    seekRestart = demoSeekRestart;
-    if (!demoSeekRestart) {
-        demoSeekTarget = -1;
-        Cvar_Set("cg_drawDemoHUD", "1");
+void CL_PlayScene(const char* path) {
+    Cvar_Set("sv_killserver", "2");
+    CL_Disconnect(qtrue);
+    FS_FOpenFileRead(path, &clc.demofile, qtrue);
+    if (clc.demofile) {
+        CL_StartDemo(path, "benchmark");
     }
-    demoSeekRestart = qfalse;
-    demoStretch = 0;
-    demoLastSnap = -1;
-    CL_DemoForgetBackups();
-    if (!seekRestart || Q_stricmp(demoPath, name)) {
-        Q_strncpyz(demoPath, name, sizeof(demoPath));
-        CL_DemoScan(name);
-    }
-
-    Con_Close();
-
-    clc.state = CA_CONNECTED;
-    clc.demoplaying = qtrue;
-    Q_strncpyz(clc.servername, arg, sizeof(clc.servername));
-
-    while (clc.state >= CA_CONNECTED && clc.state < CA_PRIMED && !cl_workshopActive) {
-        CL_ReadDemoMessage();
-    }
-    clc.firstDemoFrameSkipped = qfalse;
 }
 
 void CL_StartDemoLoop(void) {
@@ -1713,6 +1730,7 @@ void CL_Disconnect(qboolean showMainMenu) {
         clc.demofile = 0;
     }
     CL_DemoFreeBackups();
+    Cvar_Set("cl_demoLength", "0");
 
     if (uivm && showMainMenu) {
         VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_NONE);
@@ -2032,6 +2050,7 @@ void CL_Connect_f(void) {
     clRedirectPending = qfalse;
     clRedirectWaiting = qfalse;
     clRedirectCatcher = qfalse;
+    clPasswordAsk = qfalse;
     Cvar_Set("cl_redirectButtons", "");
 
     Q_strncpyz(cl_reconnectArgs, Cmd_Args(), sizeof(cl_reconnectArgs));
@@ -3813,6 +3832,25 @@ static qboolean CL_QueuePrint(netadr_t from, const char* s) {
     return qfalse;
 }
 
+static qboolean CL_PasswordPrint(netadr_t from, const char* s) {
+    if (Q_stricmpn(s, "Invalid password", 16) || (clc.state != CA_CONNECTING && clc.state != CA_CHALLENGING) ||
+        !NET_CompareAdr(from, clc.serverAddress)) {
+        return qfalse;
+    }
+    clPasswordAsk = qtrue;
+    CL_QueueStop(NULL);
+    Com_Printf("%s", s);
+    Cbuf_ExecuteText(EXEC_INSERT, "disconnect\n");
+    return qtrue;
+}
+
+static void CL_PasswordMenu(void) {
+    if (clPasswordAsk && uivm && clc.state == CA_DISCONNECTED && (Key_GetCatcher() & KEYCATCH_UI)) {
+        clPasswordAsk = qfalse;
+        VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_PASSWORD);
+    }
+}
+
 static void CL_QueueInfo(netadr_t from, msg_t* msg) {
     int readcount = msg->readcount;
     int bit = msg->bit;
@@ -4248,7 +4286,7 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
     if (!Q_stricmp(c, "print")) {
         if (NET_CompareAdr(from, clc.serverAddress) || NET_CompareAdr(from, cls.rconAddress)) {
             s = MSG_ReadString(msg);
-            if (CL_QueuePrint(from, s)) {
+            if (CL_QueuePrint(from, s) || CL_PasswordPrint(from, s)) {
                 return;
             }
 
@@ -4563,6 +4601,7 @@ void CL_Frame(int msec) {
         S_StopAllSounds();
         VM_Call(uivm, UI_SET_ACTIVE_MENU, UIMENU_MAIN);
     }
+    CL_PasswordMenu();
 
     if (cl_avidemoLatch->integer &&
         (!cl_avidemoMinTime->integer || cl.serverTime > cl_avidemoMinTime->integer)) {
@@ -4642,6 +4681,8 @@ void CL_Frame(int msec) {
     if (cl_timegraph->integer) {
         SCR_DebugGraph(cls.realFrametime * 0.25);
     }
+
+    CL_BenchmarkFrame();
 
     CL_CrosshairFrame();
     CL_CheckUserinfo();
@@ -4773,21 +4814,24 @@ int CL_ScaledMilliseconds(void) {
 }
 
 static int CL_RefInflate(void* dest, uint32_t* destLen, const void* src, uint32_t srcLen) {
-    z_stream stream;
-    int result;
+    struct libdeflate_decompressor* decompressor = libdeflate_alloc_decompressor();
+    enum libdeflate_result result = LIBDEFLATE_BAD_DATA;
+    size_t size = 0;
 
-    Com_Memset(&stream, 0, sizeof(stream));
-    if (inflateInit2(&stream, -MAX_WBITS) != Z_OK) {
-        return -1;
+    if (decompressor) {
+        result = libdeflate_deflate_decompress(decompressor, src, srcLen, dest, *destLen, &size);
+        libdeflate_free_decompressor(decompressor);
     }
-    stream.next_in = (Bytef*)src;
-    stream.avail_in = srcLen;
-    stream.next_out = (Bytef*)dest;
-    stream.avail_out = *destLen;
-    result = inflate(&stream, Z_FINISH);
-    *destLen = stream.total_out;
-    inflateEnd(&stream);
-    return result == Z_STREAM_END ? 0 : -1;
+    *destLen = (uint32_t)size;
+    return result == LIBDEFLATE_SUCCESS ? 0 : -1;
+}
+
+const char* CL_RendererName(void) {
+    return cl_rendererLoaded;
+}
+
+void CL_ForceRenderer(const char* name) {
+    Q_strncpyz(cl_rendererForced, name, sizeof(cl_rendererForced));
 }
 
 void CL_InitRef(void) {
@@ -4796,6 +4840,7 @@ void CL_InitRef(void) {
 #ifdef USE_RENDERER_DLOPEN
     GetRefAPI_t GetRefAPI;
     char dllName[MAX_OSPATH];
+    const char* wanted;
 #endif
 
     Com_Printf("----- Initializing Renderer ----\n");
@@ -4822,7 +4867,8 @@ void CL_InitRef(void) {
 
     rendererLib = NULL;
 
-    if (Q_stristr(Sys_BinaryName(), "-vulkan") || getenv("QLA_VULKAN")) {
+    if (cl_rendererForced[0] ? !Q_stricmp(cl_rendererForced, "vulkan")
+                             : (Q_stristr(Sys_BinaryName(), "-vulkan") || getenv("QLA_VULKAN"))) {
         Com_sprintf(dllName, sizeof(dllName), "qla-vulkan" ARCH_STRING DLL_EXT);
         rendererLib = Sys_LoadDll(dllName, qfalse);
         if (!rendererLib)
@@ -4831,8 +4877,9 @@ void CL_InitRef(void) {
         Cvar_ForceReset("cl_renderer");
     }
 
+    wanted = cl_rendererForced[0] && Q_stricmp(cl_rendererForced, "vulkan") ? cl_rendererForced : cl_renderer->string;
     if (!rendererLib) {
-        Com_sprintf(dllName, sizeof(dllName), "qla-%s" ARCH_STRING DLL_EXT, cl_renderer->string);
+        Com_sprintf(dllName, sizeof(dllName), "qla-%s" ARCH_STRING DLL_EXT, wanted);
         rendererLib = Sys_LoadDll(dllName, qfalse);
     }
 
@@ -4868,6 +4915,8 @@ void CL_InitRef(void) {
     ri.Milliseconds = CL_ScaledMilliseconds;
     ri.Microseconds = Sys_Microseconds;
     ri.SleepMicroseconds = Sys_SleepMicroseconds;
+    ri.LateTurnMark = CL_LateTurnMark;
+    ri.LateTurnRead = CL_LateTurnRead;
     ri.Inflate = CL_RefInflate;
     ri.JobsSubmit = Com_JobsSubmit;
     ri.JobWorkers = Com_JobWorkers;
@@ -4942,8 +4991,10 @@ void CL_InitRef(void) {
             rendererLib = Sys_LoadDll(fallback, qfalse);
             GetRefAPI = rendererLib ? Sys_LoadFunction(rendererLib, "GetRefAPI") : NULL;
             ret = GetRefAPI ? GetRefAPI(REF_API_VERSION, &ri) : NULL;
+            Q_strncpyz(dllName, fallback, sizeof(dllName));
         }
     }
+    Q_strncpyz(cl_rendererLoaded, dllName + 4, MIN(sizeof(cl_rendererLoaded), strlen(dllName + 4) - strlen(ARCH_STRING DLL_EXT) + 1));
 #endif
 
     Com_Printf("-------------------------------\n");
@@ -5379,8 +5430,8 @@ void CL_Init(void) {
     if (steamName) {
         Cvar_Set("name", steamName);
     }
-    cl_rate = Cvar_Get("rate", "25000", CVAR_USERINFO | CVAR_ARCHIVE);
-    Cvar_CheckRange(cl_rate, 8000, 25000, qtrue);
+    cl_rate = Cvar_Get("rate", "50000", CVAR_USERINFO | CVAR_ARCHIVE);
+    Cvar_CheckRange(cl_rate, 8000, 50000, qtrue);
 #ifdef USE_VOIP
     cl_voip = Cvar_Get("cl_voip", "1", CVAR_ARCHIVE);
     cl_voipSend = Cvar_Get("cl_voipSend", "0", CVAR_PROTECTED);
@@ -5447,6 +5498,7 @@ void CL_Init(void) {
     CL_DemoWindowInit();
     CL_StreamerInit();
     CL_ReplayInit();
+    CL_BenchmarkInit();
     Cmd_AddCommand("demowindow", CL_DemoWindow_f);
     Cmd_SetCommandCompletionFunc("demowindow", CL_CompleteDemoName);
     Cmd_AddCommand("video", CL_Video_f);
@@ -5520,6 +5572,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     CL_DemoWindowShutdown();
     CL_StreamerShutdown();
     CL_ReplayShutdown();
+    CL_BenchmarkShutdown();
     static qboolean recursive = qfalse;
 
     if (!(com_cl_running && com_cl_running->integer))
@@ -6185,6 +6238,7 @@ void CL_GlobalServers_f(void) {
 
 #define CL_VOICE_MAX_COMPRESSED 0x4000
 #define CL_VOICE_MAX_PCM 0x8000
+#define CL_VOICE_MAX_PACKETS 32
 
 #define CL_VOICE_FILTER "voipfilter.txt"
 
@@ -7213,6 +7267,7 @@ void CL_VoiceFrame(void) {
     uint64_t server = 0;
     uint64_t from;
     int bytes;
+    int packets;
 
     if (cl_voiceVolumesChanged && cls.realtime - cl_voiceVolumesChanged > 1000) {
         CL_VoiceVolumesSave();
@@ -7235,9 +7290,12 @@ void CL_VoiceFrame(void) {
         server = CL_ServerSteamID();
     }
 
-    if (Steam_VoiceRecording()) {
+    for (packets = 0; packets < CL_VOICE_MAX_PACKETS; packets++) {
         bytes = Steam_VoiceCapture(compressed, sizeof(compressed));
-        if (bytes > 0 && server) {
+        if (bytes <= 0) {
+            break;
+        }
+        if (server) {
             Steam_P2PSend(server, compressed, bytes, qfalse);
         }
     }

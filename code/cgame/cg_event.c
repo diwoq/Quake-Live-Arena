@@ -939,7 +939,7 @@ static qboolean CG_Q3AMuteAnnouncement(int index) {
 void CG_EntityEvent(centity_t* cent, vec3_t position) {
     entityState_t* es;
     int event;
-    vec3_t dir;
+    vec3_t dir, railStart;
     const char* s;
     int clientNum;
     clientInfo_t* ci;
@@ -1494,7 +1494,9 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             }
 #endif
 
-            CG_RailTrail(ci, es->origin2, es->pos.trBase);
+            VectorCopy(es->origin2, railStart);
+            CG_RailFromCenter(es->clientNum, railStart);
+            CG_RailTrail(ci, railStart, es->pos.trBase);
 
             if (es->eventParm != 255) {
                 ByteToDir(es->eventParm, dir);
@@ -2098,7 +2100,9 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             if (cg.snap->ps.clientNum == es->clientNum) {
                 CG_DamagePlum(es->time, es->generic1, cent->lerpOrigin);
 #ifndef CGAME_Q3A
-                CG_OSP_HitBeepDamage(es->time);
+                if (!CG_TakeHeardPlum(es->generic1)) {
+                    CG_OSP_HitBeepDamage(es->time);
+                }
 #endif
             }
             break;

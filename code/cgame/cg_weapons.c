@@ -331,6 +331,18 @@ static void CG_RailTrailCore(clientInfo_t* ci, vec3_t start, vec3_t end) {
     AxisClear(re->axis);
 }
 
+void CG_RailFromCenter(int clientNum, vec3_t start) {
+    vec3_t right, up;
+
+    if (!cg_railCenter.integer || cg_drawGun.integer || cg.renderingThirdPerson ||
+        clientNum != cg.predictedPlayerState.clientNum) {
+        return;
+    }
+    AngleVectors(cg.predictedPlayerState.viewangles, NULL, right, up);
+    VectorMA(start, -4.0f, right, start);
+    VectorMA(start, -7.0f, up, start);
+}
+
 void CG_RailTrail(clientInfo_t* ci, vec3_t start, vec3_t end) {
     vec3_t axis[36], move, move2, vec, temp;
     float len;
@@ -874,6 +886,8 @@ static void CG_LoadWeapon(int weaponNum) {
                     trap_R_RegisterShader(cg_ospLightningShaders[i]);
                 cgs.media.lightningFadedShader[NUM_LIGHTNING_STYLES + i] =
                     trap_R_RegisterShader(va("%sFaded", cg_ospLightningShaders[i]));
+                cgs.media.lightningTintedShader[NUM_LIGHTNING_STYLES + i] =
+                    trap_R_RegisterShader(va("%sTinted", cg_ospLightningShaders[i]));
                 if (!cgs.media.lightningShader[NUM_LIGHTNING_STYLES + i] &&
                     trap_Cvar_VariableValue("developer") > 0.0f) {
                     CG_Printf("OSP lightning shader %s not found, style %i will use the default beam\n",
@@ -1263,6 +1277,9 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
 
     beam.reType = RT_LIGHTNING;
     beam.radius = 256;
+    if (cent->currentState.number == cg.predictedPlayerState.clientNum && !cg.renderingThirdPerson) {
+        beam.renderfx |= RF_VIEW_LOCKED;
+    }
 
     style = (cg_lightningStyle.integer >= 2 && cg_lightningStyle.integer <= NUM_LIGHTNING_STYLES)
                 ? cg_lightningStyle.integer - 1
@@ -1281,13 +1298,15 @@ static void CG_LightningBolt(centity_t* cent, vec3_t origin) {
     opacity = CG_LightningOpacity(cent->currentState.number);
     color = CG_LightningColor();
     if (color && cent->currentState.number == cg.predictedPlayerState.clientNum &&
-        style < NUM_LIGHTNING_STYLES && cgs.media.lightningTintedShader[style]) {
+        cgs.media.lightningTintedShader[style]) {
         float wave = 1.0f;
         int c, k;
 
-        if (style == 0 || style == 2) {
+        if (style == 0 || style == 2 || style == 8) {
             wave = 1.0f + 0.5f * sin(cg.time * 0.001f * 7.1f * 2.0f * M_PI);
-        } else if (style == 4) {
+        } else if (style == 5) {
+            wave = 1.0f + 0.5f * sin(cg.time * 0.001f * 1.1f * 2.0f * M_PI);
+        } else if (style == 4 || style >= 10) {
             wave = 1.0f + 0.1f * sin(cg.time * 0.001f * 3.0f * 2.0f * M_PI);
         }
         beam.customShader = cgs.media.lightningTintedShader[style];
