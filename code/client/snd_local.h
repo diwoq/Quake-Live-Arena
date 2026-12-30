@@ -42,6 +42,7 @@ typedef struct {
     float left;
     float right;
     int end;
+    int id;
     double dopplerPos;
 } mixGain_t;
 
@@ -70,9 +71,7 @@ typedef struct {
 typedef struct {
     vec3_t dir;
     float gain;
-    vec3_t paintedDir;
-    float paintedGain;
-    qboolean painted;
+    int id;
 } hrtfState_t;
 
 typedef struct loopSound_s {
@@ -82,6 +81,7 @@ typedef struct loopSound_s {
     qboolean active;
     qboolean listed;
     int framenum;
+    int id;
     vec3_t velocity;
     qboolean doppler;
     float dopplerScale;
@@ -93,6 +93,7 @@ typedef struct loopSound_s {
 typedef struct
 {
     int allocTime;
+    int id;
     int startSample;
     int entnum;
     int entchannel;
@@ -105,6 +106,8 @@ typedef struct
     qboolean doppler;
     float dopplerScale;
     float oldDopplerScale;
+    vec3_t hrtfDir;
+    float hrtfGain;
     hrtfState_t* hrtf;
     mixGain_t* mixed;
 } channel_t;
@@ -216,7 +219,9 @@ sndBuffer* SND_malloc(void);
 void SND_setup(void);
 void SND_shutdown(void);
 
-void S_PaintChannels(float* out, int endtime);
+void S_PaintStreams(int count);
+void S_TakeChannels(void);
+void S_PaintChannels(float* out, int count);
 void S_FetchSound(const sfx_t* sc, qboolean loop, int from, int n, int channel, float* out);
 
 #define RESAMPLE_HALF 32

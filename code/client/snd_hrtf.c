@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "client.h"
 #include "snd_local.h"
+#include "../renderercommon/tr_simd.h"
 
 #define HRTF_FILE "sound/hrtf/kemar.hrtf"
 #define HRTF_MAGIC "QZROHRTF"
@@ -285,20 +286,54 @@ static void S_HrtfBuild(const vec3_t dir, float gain, hrtfFilter_t* f) {
 }
 
 static void S_HrtfConvolve(const hrtfFilter_t* f, int ear, int n, float* out) {
-    int i, k;
+    int i = 0, k;
     const int taps = hrtf.taps;
+    const float* coef = f->coef[ear];
     const float* x = hrtfIn + hrtf.history - f->delay[ear] - (taps - 1);
 
-    for (i = 0; i < n; i++) {
-        out[i] = 0.0f;
-    }
-    for (k = 0; k < taps; k++) {
-        const float c = f->coef[ear][k];
-        const float* xk = x + k;
+#ifdef USE_SIMD
+    for (; i + 32 <= n; i += 32) {
+        simd4f_t s0, s1, s2, s3, s4, s5, s6, s7;
 
-        for (i = 0; i < n; i++) {
-            out[i] += c * xk[i];
+        s0 = s1 = s2 = s3 = s4 = s5 = s6 = s7 = S4_Set1(0.0f);
+        for (k = 0; k < taps; k++) {
+            const simd4f_t c = S4_Set1(coef[k]);
+            const float* xk = x + i + k;
+
+            s0 = S4_Add(s0, S4_Mul(c, S4_Load(xk)));
+            s1 = S4_Add(s1, S4_Mul(c, S4_Load(xk + 4)));
+            s2 = S4_Add(s2, S4_Mul(c, S4_Load(xk + 8)));
+            s3 = S4_Add(s3, S4_Mul(c, S4_Load(xk + 12)));
+            s4 = S4_Add(s4, S4_Mul(c, S4_Load(xk + 16)));
+            s5 = S4_Add(s5, S4_Mul(c, S4_Load(xk + 20)));
+            s6 = S4_Add(s6, S4_Mul(c, S4_Load(xk + 24)));
+            s7 = S4_Add(s7, S4_Mul(c, S4_Load(xk + 28)));
         }
+        S4_Store(out + i, s0);
+        S4_Store(out + i + 4, s1);
+        S4_Store(out + i + 8, s2);
+        S4_Store(out + i + 12, s3);
+        S4_Store(out + i + 16, s4);
+        S4_Store(out + i + 20, s5);
+        S4_Store(out + i + 24, s6);
+        S4_Store(out + i + 28, s7);
+    }
+    for (; i + 4 <= n; i += 4) {
+        simd4f_t s = S4_Set1(0.0f);
+
+        for (k = 0; k < taps; k++) {
+            s = S4_Add(s, S4_Mul(S4_Set1(coef[k]), S4_Load(x + i + k)));
+        }
+        S4_Store(out + i, s);
+    }
+#endif
+    for (; i < n; i++) {
+        float s = 0.0f;
+
+        for (k = 0; k < taps; k++) {
+            s += coef[k] * x[i + k];
+        }
+        out[i] = s;
     }
 }
 
@@ -319,10 +354,10 @@ qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, double bas
     }
 
     g = vol / 256.0f;
-    S_HrtfBuild(st->dir, st->gain * g, &hrtfTo);
-    blend = st->painted && (!VectorCompare(st->dir, st->paintedDir) || st->gain != st->paintedGain);
+    S_HrtfBuild(ch->hrtfDir, ch->hrtfGain * g, &hrtfTo);
+    blend = st->id == ch->id && (!VectorCompare(ch->hrtfDir, st->dir) || ch->hrtfGain != st->gain);
     if (blend) {
-        S_HrtfBuild(st->paintedDir, st->paintedGain * g, &hrtfFrom);
+        S_HrtfBuild(st->dir, st->gain * g, &hrtfFrom);
     }
     fade = blend ? (count < HRTF_FADE ? count : HRTF_FADE) : 0;
 
@@ -379,8 +414,8 @@ qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, double bas
         }
     }
 
-    VectorCopy(st->dir, st->paintedDir);
-    st->paintedGain = st->gain;
-    st->painted = qtrue;
+    VectorCopy(ch->hrtfDir, st->dir);
+    st->gain = ch->hrtfGain;
+    st->id = ch->id;
     return qtrue;
 }
