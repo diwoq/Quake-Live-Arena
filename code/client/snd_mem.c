@@ -176,8 +176,10 @@ int S_ResampleStream(resampleStream_t* st, resampleTable_t* table, int inRate, c
     if (table->inRate != inRate || table->outRate != dma.speed) {
         S_ResampleBuild(table, inRate, dma.speed);
     }
-    if (st->table != table || st->count < RESAMPLE_STREAM_HALF - 1 || st->count > RESAMPLE_STREAM_HALF * 2) {
-        st->table = table;
+    if (st->up != table->up || st->down != table->down || st->count < RESAMPLE_STREAM_HALF - 1 ||
+        st->count > RESAMPLE_STREAM_HALF * 2) {
+        st->up = table->up;
+        st->down = table->down;
         S_ResampleReset(st);
     }
 

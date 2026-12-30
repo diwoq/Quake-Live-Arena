@@ -237,7 +237,8 @@ typedef struct {
 } resampleTable_t;
 
 typedef struct {
-    resampleTable_t* table;
+    int up;
+    int down;
     int index;
     int phase;
     int count;
