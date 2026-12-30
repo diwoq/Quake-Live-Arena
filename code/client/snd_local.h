@@ -28,9 +28,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define SND_CHUNK_SIZE 2048
 
 typedef struct {
-    int left;
-    int right;
-} portable_samplepair_t;
+    float left;
+    float right;
+} paintSample_t;
 
 typedef struct sndBuffer_s {
     short sndChunk[SND_CHUNK_SIZE];
@@ -39,17 +39,20 @@ typedef struct sndBuffer_s {
 } sndBuffer;
 
 typedef struct {
-    int left;
-    int right;
+    float left;
+    float right;
     int end;
+    double dopplerPos;
 } mixGain_t;
 
 typedef struct sfx_s {
     sndBuffer* soundData;
     qboolean defaultSound;
     qboolean inMemory;
+    qboolean loading;
     int soundLength;
     int soundChannels;
+    float gain;
     char soundName[MAX_QPATH];
     int lastTimeUsed;
     mixGain_t mixed;
@@ -95,6 +98,7 @@ typedef struct
     int entchannel;
     int leftvol;
     int rightvol;
+    int ownvol;
     vec3_t origin;
     qboolean fixed_origin;
     sfx_t* thesfx;
@@ -159,9 +163,9 @@ void SNDDMA_Lock(void);
 
 void SNDDMA_Unlock(void);
 
-void SNDDMA_PlayRecorded(const byte* data, int bytes);
+void SNDDMA_PlayRecorded(const float* data, int frames);
 
-qboolean S_MixSound(byte* out, int frames);
+qboolean S_MixSound(float* out, int frames);
 
 #define MAX_CHANNELS 256
 
@@ -175,15 +179,15 @@ extern vec3_t listener_right;
 extern vec3_t listener_up;
 extern dma_t dma;
 
-#define MAX_RAW_SAMPLES 32768
+#define MAX_RAW_SAMPLES 65536
 #define MAX_RAW_STREAMS 1
-extern portable_samplepair_t s_rawsamples[MAX_RAW_STREAMS][MAX_RAW_SAMPLES];
+extern paintSample_t s_rawsamples[MAX_RAW_STREAMS][MAX_RAW_SAMPLES];
 extern int s_rawend[MAX_RAW_STREAMS];
 
 void S_RestartRawSamples(void);
 
 #define MAX_VOICE_CHANNELS 5
-#define MAX_VOICE_SAMPLES 16384
+#define MAX_VOICE_SAMPLES 32768
 
 typedef struct {
     int client;
@@ -212,10 +216,41 @@ sndBuffer* SND_malloc(void);
 void SND_setup(void);
 void SND_shutdown(void);
 
-void S_PaintChannels(byte* out, int endtime);
+void S_PaintChannels(float* out, int endtime);
+void S_FetchSound(const sfx_t* sc, qboolean loop, int from, int n, int channel, float* out);
+
+#define RESAMPLE_HALF 32
+#define RESAMPLE_MAX_PHASES 512
+#define RESAMPLE_STREAM_HALF 16
+#define RESAMPLE_STREAM_BLOCK 1024
+#define RESAMPLE_STREAM_OUT 8192
+#define SOUND_MIN_RATE 1000
+#define SOUND_MAX_RATE 384000
+
+typedef struct {
+    int inRate;
+    int outRate;
+    int up;
+    int down;
+    int phases;
+    float coef[RESAMPLE_MAX_PHASES][RESAMPLE_STREAM_HALF * 2];
+} resampleTable_t;
+
+typedef struct {
+    resampleTable_t* table;
+    int index;
+    int phase;
+    int count;
+    short fifo[(RESAMPLE_STREAM_BLOCK + RESAMPLE_STREAM_HALF * 2) * 2];
+} resampleStream_t;
+
+void S_ResampleKernel(float* out, int half, double phase, double cutoff);
+qboolean S_SupportedRate(int rate);
+void S_ResampleReset(resampleStream_t* st);
+int S_ResampleStream(resampleStream_t* st, resampleTable_t* table, int inRate, const short* in, int frames, short* out);
 
 qboolean S_HrtfActive(void);
-qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, int sampleOffset, portable_samplepair_t* samp, int vol, qboolean loop);
+qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, double base, paintSample_t* samp, float vol, qboolean loop);
 void S_HrtfShutdown(void);
 
 void S_memoryLoad(sfx_t* sfx);

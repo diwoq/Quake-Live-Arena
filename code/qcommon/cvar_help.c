@@ -983,10 +983,9 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_device", "Audio output device name. Leave empty to use the system default. Use /s_deviceList to list available devices."},
     {"s_show", "prints the sounds that play"},
     {"s_testsound", "plays a test tone"},
-    {"s_sdlBits", "sound sample bits"},
-    {"s_sdlSpeed", "sound sample rate; 0 for the default"},
+    {"s_sdlSpeed", "Set the sound mixing rate: 44100 or 48000. 0 uses 44100."},
     {"s_sdlChannels", "sound channels"},
-    {"s_sdlDevSamps", "size of the sound device's buffer, in samples; 0 for the default"},
+    {"s_sdlDevSamps", "Set the size of the sound device's buffer, in samples. 0 uses the default."},
     {"com_soundMegs", "megabytes of memory for sounds"},
 
     {"in_mouse", "uses the mouse"},
