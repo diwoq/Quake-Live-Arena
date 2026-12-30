@@ -192,6 +192,10 @@ typedef struct {
     steamBool_t(QDECL* RemoveFavoriteGame)(void* self, unsigned int appId, unsigned int ip,
                                            unsigned short connPort, unsigned short queryPort,
                                            unsigned int flags);
+    int(QDECL* GetFavoriteGameCount)(void* self);
+    steamBool_t(QDECL* GetFavoriteGame)(void* self, int game, unsigned int* appId, unsigned int* ip,
+                                        unsigned short* connPort, unsigned short* queryPort, unsigned int* flags,
+                                        unsigned int* lastPlayed);
 
     void*(QDECL* UGC)(void);
     void*(QDECL* GameServerUGC)(void);
@@ -448,6 +452,8 @@ static qboolean Steam_Bind(void) {
     STEAM_BIND_OPT(Lobbies, "SteamMatchmaking");
     STEAM_BIND_OPT(AddFavoriteGame, "SteamAPI_ISteamMatchmaking_AddFavoriteGame");
     STEAM_BIND_OPT(RemoveFavoriteGame, "SteamAPI_ISteamMatchmaking_RemoveFavoriteGame");
+    STEAM_BIND_OPT(GetFavoriteGameCount, "SteamAPI_ISteamMatchmaking_GetFavoriteGameCount");
+    STEAM_BIND_OPT(GetFavoriteGame, "SteamAPI_ISteamMatchmaking_GetFavoriteGame");
     STEAM_BIND_OPT(GameServerStats, "SteamGameServerStats");
     STEAM_BIND_OPT(UserStats, "SteamUserStats");
     STEAM_BIND_OPT(RequestUserStats, "SteamAPI_ISteamGameServerStats_RequestUserStats");
@@ -2164,6 +2170,28 @@ qboolean Steam_SetFavorite(unsigned int ip, unsigned short port, qboolean favori
         st.RemoveFavoriteGame(st.lobbies, appId, ip, port, port, 1);
     }
     return qtrue;
+}
+
+int Steam_FavoriteServers(unsigned int* ips, unsigned short* ports, int max) {
+    unsigned int appId = (unsigned int)atoi(STEAM_APP_ID);
+    int total, count = 0, i;
+
+    if (!st.clientUp || !st.lobbies || !st.GetFavoriteGameCount || !st.GetFavoriteGame) {
+        return 0;
+    }
+    total = st.GetFavoriteGameCount(st.lobbies);
+    for (i = 0; i < total && count < max; i++) {
+        unsigned int game = 0, ip = 0, flags = 0, lastPlayed = 0;
+        unsigned short connPort = 0, queryPort = 0;
+
+        if (!st.GetFavoriteGame(st.lobbies, i, &game, &ip, &connPort, &queryPort, &flags, &lastPlayed) || game != appId ||
+            !(flags & 1) || !ip || !(connPort || queryPort)) {
+            continue;
+        }
+        ips[count] = ip;
+        ports[count++] = connPort ? connPort : queryPort;
+    }
+    return count;
 }
 
 int Steam_ServerListCount(void) {

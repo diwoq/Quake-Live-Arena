@@ -951,6 +951,8 @@ static const cvarHelp_t cvarHelp[] = {
                        HV("8") "Turns the sound back on"},
     {"cl_pauseMusic", "pauses Spotify, YouTube and other players while you play a live match and resumes them when it ends, when you\n"
                       "spectate or when you leave; in Clan Arena also while you are dead (Windows and Linux)"},
+    {"cl_favoriteAlert", "tells you when someone joins one of your favorite servers that was empty; never during a live match\n"
+                         "uses the favorites of Steam and of the launcher; " HC("joinfavorite") " joins the server"},
     {"cl_videoFrameRate", "frames per second of the " HC("video") " command"},
     {"cl_videoCrf", "quality of the " HC("video") " command with ffmpeg: lower is better and larger, 16 looks the same as the game"},
     {"cl_aviMotionJpeg", "captures video as motion JPEG"},

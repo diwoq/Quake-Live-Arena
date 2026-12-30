@@ -3149,7 +3149,11 @@ int CL_WarmupTime(void) {
     return atoi(Info_ValueForKey(cl.gameState.stringData + cl.gameState.stringOffsets[CS_WARMUP], "time"));
 }
 
-static qboolean CL_QueueRemoteCanLeave(void) {
+qboolean CL_QueueWaiting(void) {
+    return clQueue.active || clQueue.offered ? qtrue : qfalse;
+}
+
+qboolean CL_QueueRemoteCanLeave(void) {
     if (!cl.snap.valid) {
         return qfalse;
     }
@@ -3268,7 +3272,7 @@ void CL_QueueDraw(void) {
         }
     } else if (cls.realtime < clQueue.noticeUntil) {
         Q_strncpyz(text, clQueue.notice, sizeof(text));
-    } else {
+    } else if (!CL_FavoriteNotice(text, sizeof(text))) {
         return;
     }
     if (CL_IntroCoversUI() || !cls.whiteShader) {
@@ -3371,6 +3375,9 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
     }
 
     if (!Q_stricmp(c, "infoResponse")) {
+        if (CL_FavoriteInfo(from, msg)) {
+            return;
+        }
         CL_QueueInfo(from, msg);
         CL_ServerInfoPacket(from, msg);
         return;
@@ -3778,6 +3785,7 @@ void CL_Frame(int msec) {
         CL_WebImage_Frame();
         CL_Discord_Frame();
         CL_MusicFrame();
+        CL_FavoritesFrame();
     }
 
     SCR_UpdateScreen();
@@ -4603,6 +4611,7 @@ void CL_Init(void) {
     Cvar_Set("cl_running", "1");
 
     CL_MusicInit();
+    CL_FavoritesInit();
     CL_AnnouncerFrame(qtrue);
 
     Com_Printf("----- Client Initialization Complete -----\n");
@@ -4630,6 +4639,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
 
     CL_Discord_Shutdown();
     CL_MusicShutdown();
+    CL_FavoritesShutdown();
     CL_VoiceVolumesSave();
 
     if (disconnect)

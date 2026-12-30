@@ -1332,6 +1332,7 @@ Q3OBJ = \
   $(B)/client/cl_demowindow.o \
   $(B)/client/cl_mpeg.o \
   $(B)/client/cl_music.o \
+  $(B)/client/cl_favorites.o \
   $(B)/client/cl_intro.o \
   $(B)/client/cl_streamer.o \
   $(B)/client/cl_replay.o \

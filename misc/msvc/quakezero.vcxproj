@@ -516,6 +516,7 @@ powershell.exe -NoLogo -ExecutionPolicy Bypass -File "..\..\code\tools\Make-Pak0
     <ClCompile Include="..\..\code\client\cl_demowindow.c" />
     <ClCompile Include="..\..\code\client\cl_mpeg.c" />
     <ClCompile Include="..\..\code\client\cl_music.c" />
+    <ClCompile Include="..\..\code\client\cl_favorites.c" />
     <ClCompile Include="..\..\code\client\cl_intro.c" />
     <ClCompile Include="..\..\code\client\cl_streamer.c" />
     <ClCompile Include="..\..\code\client\cl_replay.c" />

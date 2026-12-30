@@ -45,6 +45,7 @@ int Steam_ServerDetails(char* rules, int rulesSize, char* players, int playersSi
 qboolean Steam_ServerDetailsInfo(char* info, int infoSize);
 int Steam_ServerDetailsLatest(unsigned int* ip, unsigned short* port, int* ping, char* info, int infoSize);
 qboolean Steam_SetFavorite(unsigned int ip, unsigned short port, qboolean favorite);
+int Steam_FavoriteServers(unsigned int* ips, unsigned short* ports, int max);
 
 qboolean Steam_WorkshopUGC(void);
 qboolean Steam_WorkshopQueue(uint64_t item, qboolean queued);
