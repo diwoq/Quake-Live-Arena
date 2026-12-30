@@ -3145,6 +3145,10 @@ static void CL_QueueInfo(netadr_t from, msg_t* msg) {
     }
 }
 
+int CL_WarmupTime(void) {
+    return atoi(Info_ValueForKey(cl.gameState.stringData + cl.gameState.stringOffsets[CS_WARMUP], "time"));
+}
+
 static qboolean CL_QueueRemoteCanLeave(void) {
     const char* warmup;
 
@@ -3776,6 +3780,7 @@ void CL_Frame(int msec) {
 
         CL_WebImage_Frame();
         CL_Discord_Frame();
+        CL_MusicFrame();
     }
 
     SCR_UpdateScreen();
@@ -4600,6 +4605,7 @@ void CL_Init(void) {
 
     Cvar_Set("cl_running", "1");
 
+    CL_MusicInit();
     CL_AnnouncerFrame(qtrue);
 
     Com_Printf("----- Client Initialization Complete -----\n");
@@ -4626,6 +4632,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     noGameRestart = quit;
 
     CL_Discord_Shutdown();
+    CL_MusicShutdown();
     CL_VoiceVolumesSave();
 
     if (disconnect)

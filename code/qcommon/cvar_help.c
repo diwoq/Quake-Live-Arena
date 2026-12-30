@@ -949,6 +949,8 @@ static const cvarHelp_t cvarHelp[] = {
                        HV("2") "Flashes the task bar\n"
                        HV("4") "Beeps once, on Windows\n"
                        HV("8") "Turns the sound back on"},
+    {"cl_pauseMusic", "pauses Spotify, YouTube and other players while you play a live match and resumes them when it ends, when you\n"
+                      "spectate or when you leave; in Clan Arena also while you are dead (Windows and Linux)"},
     {"cl_videoFrameRate", "frames per second of the " HC("video") " command"},
     {"cl_videoCrf", "quality of the " HC("video") " command with ffmpeg: lower is better and larger, 16 looks the same as the game"},
     {"cl_aviMotionJpeg", "captures video as motion JPEG"},
