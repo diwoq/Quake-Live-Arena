@@ -38,10 +38,18 @@ static void CG_ResetEntity(centity_t* cent) {
     CG_LocalShotArrived(cent);
 }
 
-#define STEADY_KEEP 0.75f
+#define STEADY_KEEP 0.85f
 #define STEADY_LIMIT 4.0f
 #define STEADY_TURN 0.5f
+#define STEADY_MIN_STEP 20
 #define STEADY_MAX_STEP 50
+#define STEADY_MOVE_STEP 3
+#define STEADY_LEAD_RATE 0.08f
+#define STEADY_LEAD_SPEED 100.0f
+
+static float CG_SteadySpeed(float speed) {
+    return speed > 0.0f ? speed + 0.5f : speed < 0.0f ? speed - 0.5f : 0.0f;
+}
 
 static void CG_SteadyPlayer(centity_t* cent, int msec) {
     const trajectory_t* from = &cent->currentState.pos;
@@ -53,7 +61,10 @@ static void CG_SteadyPlayer(centity_t* cent, int msec) {
     int i;
 
     VectorClear(cent->nextSteady);
-    if (!cent->interpolate || msec <= 0 || msec > STEADY_MAX_STEP) {
+    cent->steadyBend[0] = cent->steadyBend[1] = 0.0f;
+    if (!cent->interpolate || msec < STEADY_MIN_STEP || msec > STEADY_MAX_STEP) {
+        VectorClear(cent->steadyDrift);
+        cent->steadyLead = 0.0f;
         return;
     }
 
@@ -63,17 +74,34 @@ static void CG_SteadyPlayer(centity_t* cent, int msec) {
                 to->trDelta[0] * to->trDelta[0] + to->trDelta[1] * to->trDelta[1]);
 
     for (i = 0; i < 3; i++) {
-        float ahead = cent->steady[i];
+        float ahead = cent->steadyDrift[i];
 
         if (i == 2 ? flying : turn[0] * turn[0] + turn[1] * turn[1] <= STEADY_TURN * STEADY_TURN * speed) {
-            ahead += from->trBase[i] + (from->trDelta[i] + to->trDelta[i]) * 0.0005f * msec - to->trBase[i];
+            ahead += from->trBase[i] +
+                     (CG_SteadySpeed(from->trDelta[i]) + CG_SteadySpeed(to->trDelta[i])) * 0.0005f * msec - to->trBase[i];
+            if (i != 2) {
+                ahead += turn[i] * 0.0005f * STEADY_MOVE_STEP;
+            }
         }
-        cent->nextSteady[i] = ahead * STEADY_KEEP;
+        cent->steadyDrift[i] = ahead * STEADY_KEEP;
+    }
+    length = VectorLength(cent->steadyDrift);
+    if (length > STEADY_LIMIT) {
+        VectorScale(cent->steadyDrift, STEADY_LIMIT / length, cent->steadyDrift);
+    }
+
+    VectorCopy(cent->steadyDrift, cent->nextSteady);
+    length = VectorLength(to->trDelta);
+    if (length > STEADY_LEAD_SPEED) {
+        cent->steadyLead += (DotProduct(cent->steadyDrift, to->trDelta) / length - cent->steadyLead) * STEADY_LEAD_RATE;
+        VectorMA(cent->nextSteady, -cent->steadyLead / length, to->trDelta, cent->nextSteady);
     }
     length = VectorLength(cent->nextSteady);
     if (length > STEADY_LIMIT) {
         VectorScale(cent->nextSteady, STEADY_LIMIT / length, cent->nextSteady);
     }
+    cent->steadyBend[0] = turn[0] * -0.0005f * msec;
+    cent->steadyBend[1] = turn[1] * -0.0005f * msec;
 }
 
 void CG_SteadyOrigin(const centity_t* cent, float f, vec3_t origin) {
@@ -84,6 +112,10 @@ void CG_SteadyOrigin(const centity_t* cent, float f, vec3_t origin) {
     }
     for (i = 0; i < 3; i++) {
         origin[i] += cent->steady[i] + (cent->nextSteady[i] - cent->steady[i]) * f;
+    }
+    if (f > 0.0f && f < 1.0f) {
+        origin[0] += cent->steadyBend[0] * f * (1.0f - f);
+        origin[1] += cent->steadyBend[1] * f * (1.0f - f);
     }
 }
 

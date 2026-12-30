@@ -163,6 +163,9 @@ typedef struct centity_s {
     int stuckAxes;
     vec3_t steady;
     vec3_t nextSteady;
+    vec2_t steadyBend;
+    vec3_t steadyDrift;
+    float steadyLead;
     playerGuess_t guess;
 
     playerEntity_t pe;
