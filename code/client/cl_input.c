@@ -853,6 +853,9 @@ static qboolean CL_NeedsLongCommands(void) {
 
 static qboolean CL_FixedCommands(void) {
     if (com_maxfps->integer <= 0 || com_maxfps->integer > 250) {
+        if (CL_UsesQ3A()) {
+            return qtrue;
+        }
         return (qboolean)!(cl_cmdPerFrame->integer && CL_IsQzServer() && !CL_NeedsLongCommands());
     }
     return (qboolean)(com_maxfps->integer < 30);
@@ -949,11 +952,13 @@ void CL_CreateNewCommands(void) {
     }
 }
 
+static cvar_t* cl_q3aCmdMode;
+
 static qboolean CL_SameDirection(signed char a, signed char b) {
     return (qboolean)((a > 0) == (b > 0) && (a < 0) == (b < 0));
 }
 
-static qboolean CL_CommandChangedSinceSent(int oldPacketNum) {
+static qboolean CL_CommandChangedSinceSent(int oldPacketNum, qboolean horizontalOnly) {
     const usercmd_t* sent;
     int sentNum;
     int i;
@@ -967,11 +972,11 @@ static qboolean CL_CommandChangedSinceSent(int oldPacketNum) {
     for (i = sentNum + 1; i <= cl.cmdNumber; i++) {
         const usercmd_t* cmd = &cl.cmds[i & CMD_MASK];
 
-        if (cmd->buttons != sent->buttons || cmd->weapon != sent->weapon || cmd->weaponPrimary != sent->weaponPrimary) {
+        if (!CL_SameDirection(cmd->forwardmove, sent->forwardmove) || !CL_SameDirection(cmd->rightmove, sent->rightmove)) {
             return qtrue;
         }
-        if (!CL_SameDirection(cmd->forwardmove, sent->forwardmove) || !CL_SameDirection(cmd->rightmove, sent->rightmove) ||
-            !CL_SameDirection(cmd->upmove, sent->upmove)) {
+        if (!horizontalOnly && (cmd->buttons != sent->buttons || cmd->weapon != sent->weapon ||
+                                cmd->weaponPrimary != sent->weaponPrimary || !CL_SameDirection(cmd->upmove, sent->upmove))) {
             return qtrue;
         }
     }
@@ -979,6 +984,7 @@ static qboolean CL_CommandChangedSinceSent(int oldPacketNum) {
 }
 
 qboolean CL_ReadyToSendPacket(void) {
+    qboolean q3a;
     int oldPacketNum;
     int period;
     int delta;
@@ -1013,13 +1019,14 @@ qboolean CL_ReadyToSendPacket(void) {
         Cvar_Set("cl_maxpackets", "125");
     }
     oldPacketNum = (clc.netchan.outgoingSequence - 1) & PACKET_MASK;
-    if (CL_UsesQ3A()) {
-        // Quake3e batches button and weapon changes on the regular packet clock.
+    q3a = CL_UsesQ3A();
+    // On Q3A only horizontal direction changes bypass the regular packet clock.
+    if ((!q3a || cl_q3aCmdMode->integer) && CL_CommandChangedSinceSent(oldPacketNum, q3a)) {
+        return qtrue;
+    }
+    if (q3a) {
         delta = cls.realtime - cl.outPackets[oldPacketNum].p_realtime;
     } else {
-        if (CL_CommandChangedSinceSent(oldPacketNum)) {
-            return qtrue;
-        }
         delta = (int)((com_frameStartUs - cl.outPackets[oldPacketNum].p_realtimeUs + 500) / 1000);
     }
     period = 1000 / cl_maxpackets->integer;
@@ -1252,6 +1259,8 @@ void CL_InitInput(void) {
     Cmd_AddCommand("-mlook", IN_MLookUp);
     Cmd_AddCommand("ListInputDevices", IN_ListInputDevices);
 
+    cl_q3aCmdMode = Cvar_Get("cl_q3aCmdMode", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
+    Cvar_CheckRange(cl_q3aCmdMode, 0, 1, qtrue);
     cl_nodelta = Cvar_Get("cl_nodelta", "0", 0);
     cl_debugMove = Cvar_Get("cl_debugMove", "0", 0);
 }
