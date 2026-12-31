@@ -2617,11 +2617,6 @@ static void Con_DrawPaneCNQ3(console_t* pane, int lines, conMetrics_t m) {
 
 }
 
-static void Con_DrawDivider(int lines, float cellH) {
-    const vec4_t divider = {1, 1, 1, 0.28f};
-    if (lines > 2 * cellH) Con_FillRectPx(chatSplit, 0, 1, lines - 2 * cellH, divider);
-}
-
 static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
     conMetrics_t m;
     int lines, len;
@@ -2658,7 +2653,6 @@ static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
 
     Con_DrawPaneCNQ3(&con, lines, m);
     if (chatSplit) {
-        Con_DrawDivider(lines, m.cellH);
         Con_DrawPaneCNQ3(&chat, lines, m);
     }
 
@@ -2824,7 +2818,6 @@ static void Con_DrawSolidConsole(float frac, qboolean drawHelp) {
 
     Con_DrawPane(&con, lines);
     if (chatSplit) {
-        Con_DrawDivider(lines, CON_CELL_HEIGHT * Con_Scale());
         Con_DrawPane(&chat, lines);
     }
 }
