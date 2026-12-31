@@ -1094,12 +1094,20 @@ redump:
             decodeCodeBook(framedata, (unsigned short)cinTable[currentHandle].roq_flags);
             break;
         case ZA_SOUND_MONO:
+            if (cinTable[currentHandle].RoQFrameSize > ARRAY_LEN(sbuf) / 2) {
+                cinTable[currentHandle].status = FMV_EOF;
+                return;
+            }
             if (!cinTable[currentHandle].silent) {
                 ssize = RllDecodeMonoToStereo(framedata, sbuf, cinTable[currentHandle].RoQFrameSize, 0, (unsigned short)cinTable[currentHandle].roq_flags);
                 S_RawSamples(0, ssize, 22050, 2, 1, (byte*)sbuf, 1.0f, -1);
             }
             break;
         case ZA_SOUND_STEREO:
+            if (cinTable[currentHandle].RoQFrameSize > ARRAY_LEN(sbuf)) {
+                cinTable[currentHandle].status = FMV_EOF;
+                return;
+            }
             if (!cinTable[currentHandle].silent) {
                 if (cinTable[currentHandle].numQuads == -1) {
                     S_Update();
