@@ -3065,7 +3065,7 @@ static int CG_ChatSenderByName(const char* text) {
     return match;
 }
 
-static int CG_CopyPlayerChat(char* text, int size, qboolean* tell) {
+static int CG_CopyPlayerChat(char* text, int size, qboolean team, qboolean* tell, qboolean* playerChat) {
     char message[MAX_STRING_CHARS], id[MAX_STRING_CHARS];
     const char *p, *digits;
     int sender = 0;
@@ -3082,6 +3082,16 @@ static int CG_CopyPlayerChat(char* text, int size, qboolean* tell) {
 #ifdef CGAME_Q3A
     // An OSP nickname can itself start with digits and a space.
     if (!*id && sender >= 0 && CG_ChatSenderByName(message) >= 0) sender = -1;
+    // OSP omits the slot. Require its chat separator or team position token
+    // in addition to a resolved player name before showing it in con_chat.
+    *playerChat = *id && sender >= 0;
+    if (!*id && sender < 0) {
+        *playerChat = strstr(message, "\x19: ") != NULL ||
+                      (team && message[0] == '(' && strstr(message, ") (^I$") && strstr(message, "^N): "));
+    }
+#else
+    *playerChat = sender >= 0;
+    (void)team;
 #endif
     p = !*id && sender >= 0 ? p + 1 : message;
     *tell = p[0] == '\x19' && p[1] == '[';
@@ -3251,8 +3261,8 @@ static void CG_ServerCommand(void) {
 
     if (!strcmp(cmd, "chat") || !strcmp(cmd, "tchat")) {
         qboolean team = !strcmp(cmd, "tchat");
-        qboolean tell;
-        int sender = CG_CopyPlayerChat(text, sizeof(text), &tell);
+        qboolean tell, playerChat;
+        int sender = CG_CopyPlayerChat(text, sizeof(text), team, &tell, &playerChat);
         uint64_t steamId = 0;
 
         if ((sender < 0 && (cg_ignoreServerMessages.integer & IGNORE_SERVER_CHAT)) ||
@@ -3266,7 +3276,7 @@ static void CG_ServerCommand(void) {
             steamId = cgs.clientinfo[sender].steamId;
         }
 #endif
-        if (trap_ConsoleChat(text, sender, team ? 1 : tell ? 2 : 0, steamId)) {
+        if (playerChat && sender >= 0 && trap_ConsoleChat(text, sender, team ? 1 : tell ? 2 : 0, steamId)) {
             return;
         }
         if ((sender >= 0 || cg_chatServerMessages.integer) &&

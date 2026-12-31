@@ -162,14 +162,14 @@ enum { CHAT_AVATAR = 1, CHAT_FLAG = 2 };
 
 typedef struct {
     char text[MAX_STRING_CHARS];
-    char time[10];
+    char time[sizeof("DEC 31 2026 09:11:15 ")];
     uint64_t steamId;
     int sender, channel, count, received, firstRow;
     qboolean avatar, flag, q3a;
 } chatEntry_t;
 
 static chatEntry_t messages[CHAT_HISTORY];
-static int lastMessage[3][MAX_CLIENTS + 1];
+static int lastMessage[3][MAX_CLIENTS];
 static int messageCount, chatRendered, chatStyle, chatIcons;
 static qboolean chatDirty;
 static emojiSet_t chatEmojis;
@@ -190,16 +190,18 @@ void Con_ResetChatFilters(void) {
 
 // Called after cgame's mute checks, before playing the notification sound.
 qboolean Con_ChatMessage(const char* text, int sender, int channel, uint64_t steamId) {
+    static const char* const months[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                                        "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
     int* last;
     chatEntry_t* entry;
     qtime_t now = {0};
 
-    if (!con_chat || !con_chat->integer || channel < 0 || channel >= 3 || sender < -1 || sender >= MAX_CLIENTS ||
+    if (!con_chat || !con_chat->integer || channel < 0 || channel >= 3 || sender < 0 || sender >= MAX_CLIENTS ||
         (con_noprint && con_noprint->integer)) {
         return qfalse;
     }
 
-    last = &lastMessage[channel][sender + 1];
+    last = &lastMessage[channel][sender];
     if ((con_chatAntiSpam->integer & (1 << channel)) && *last && messageCount - *last < CHAT_HISTORY) {
         entry = &messages[(*last - 1) % CHAT_HISTORY];
         if ((unsigned)cls.realtime - (unsigned)entry->received < CHAT_WINDOW_MS &&
@@ -215,7 +217,8 @@ qboolean Con_ChatMessage(const char* text, int sender, int channel, uint64_t ste
     Com_Memset(entry, 0, sizeof(*entry));
     Q_strncpyz(entry->text, text, sizeof(entry->text));
     Com_RealTime(&now);
-    Com_sprintf(entry->time, sizeof(entry->time), "%02d:%02d:%02d ", now.tm_hour, now.tm_min, now.tm_sec);
+    Com_sprintf(entry->time, sizeof(entry->time), "%s %02d %04d %02d:%02d:%02d ",
+                months[now.tm_mon], now.tm_mday, now.tm_year + 1900, now.tm_hour, now.tm_min, now.tm_sec);
     entry->received = cls.realtime;
     entry->channel = channel;
     entry->q3a = CL_UsesQ3A();
@@ -1562,7 +1565,7 @@ void Con_Init(void) {
     Cvar_CheckRange(con_chat, 0, 1, qtrue);
     con_chatWidth = Cvar_Get("con_chatWidth", "0.5", CVAR_ARCHIVE);
     Cvar_CheckRange(con_chatWidth, 0.25f, 0.75f, qfalse);
-    con_chatStyle = Cvar_Get("con_chatStyle", "7", CVAR_ARCHIVE);
+    con_chatStyle = Cvar_Get("con_chatStyle", "3", CVAR_ARCHIVE);
     Cvar_CheckRange(con_chatStyle, 0, 7, qtrue);
     con_chatIcons = Cvar_Get("con_chatIcons", "3", CVAR_ARCHIVE);
     Cvar_CheckRange(con_chatIcons, 0, 3, qtrue);
@@ -1571,7 +1574,7 @@ void Con_Init(void) {
 
     Cvar_SetHelp("con_chat", "enable the right console chat pane and its repeat filters");
     Cvar_SetHelp("con_chatWidth", "fraction of console width used for chat (0.25 to 0.75)");
-    Cvar_SetHelp("con_chatStyle", "chat labels (add values): 1 time, 2 channel, 4 player number");
+    Cvar_SetHelp("con_chatStyle", "chat labels (add values): 1 date and time, 2 TEAM/PRVT, 4 player number");
     Cvar_SetHelp("con_chatIcons", "chat icons in Quake Live (add values): 1 Steam avatars, 2 country flags");
     Cvar_SetHelp("con_chatAntiSpam", "merge repeats within 5 seconds (add values): 1 public, 2 team, 4 private");
 
@@ -1756,12 +1759,10 @@ static const chatEmoji_t* Con_CellEmoji(uint64_t cell) {
     return (cell & CHAT_EMOJI_START) && index >= 0 && index < chatEmojis.count ? &chatEmojis.entries[index] : NULL;
 }
 
-static void Con_WriteText(console_t* pane, const char* txt, qboolean skipnotify, const char* emojiBody) {
-    int y, l, color;
+static void Con_WriteText(console_t* pane, const char* txt, qboolean skipnotify, const char* emojiBody, int color) {
+    int y, l;
     unsigned char c;
     qboolean osp = Cvar_VariableIntegerValue("cl_ospText") != 0;
-
-    color = ColorIndex(COLOR_WHITE);
 
     while ((c = *((unsigned char*)txt)) != 0) {
         if (Q_IsConsoleColorString(txt)) {
@@ -1866,7 +1867,7 @@ static void Con_WriteText(console_t* pane, const char* txt, qboolean skipnotify,
 }
 
 static void Con_LayoutChat(void) {
-    static const char* labels[] = {"^2ALL ^7", "^5TEAM ^7", "^6PRIV ^7"};
+    static const char* const labels[] = {"", "^5TEAM ", "^6PRVT "};
     static int poll;
     const int style = con_chatStyle->integer;
     const int icons = CL_UsesQ3A() ? 0 : con_chatIcons->integer;
@@ -1899,7 +1900,7 @@ static void Con_LayoutChat(void) {
         for (i = messageCount - 1; i >= first; i--) {
             chatEntry_t* e = &messages[i % CHAT_HISTORY];
             int n = e->sender;
-            if (n < 0 || !e->steamId || !icons) continue;
+            if (!e->steamId || !icons) continue;
             if (ids[n] != e->steamId) {
                 ids[n] = e->steamId;
                 avatars[n] = (icons & CHAT_AVATAR) && CL_SteamAvatarShader(e->steamId);
@@ -1929,14 +1930,14 @@ static void Con_LayoutChat(void) {
     }
     for (i = chatRendered; i < messageCount; i++) {
         chatEntry_t* e = &messages[i % CHAT_HISTORY];
-        char line[MAX_STRING_CHARS + 96], prefix[32], slot[20] = "", repeats[32] = "";
+        char line[MAX_STRING_CHARS + 96], slot[20] = "", repeats[32] = "";
         int cells, j;
         e->firstRow = chat.current;
-        if ((style & CHAT_SLOT) && e->sender >= 0) Com_sprintf(slot, sizeof(slot), "^7[%d] ", e->sender);
+        if (style & CHAT_SLOT) Com_sprintf(slot, sizeof(slot), "^7[%d] ", e->sender);
         if (e->count > 1) Com_sprintf(repeats, sizeof(repeats), " ^3(\xc3\x97%d)", e->count);
-        Com_sprintf(prefix, sizeof(prefix), "%s%s", (style & CHAT_TIME) ? e->time : "",
-                    (style & CHAT_TYPE) ? labels[e->channel] : "");
-        Con_WriteText(&chat, prefix, qtrue, NULL);
+        if (style & CHAT_TIME) Con_WriteText(&chat, e->time, qtrue, NULL, CON_RGB_COLOR | 0x99cc00);
+        if ((style & CHAT_TYPE) && e->channel)
+            Con_WriteText(&chat, labels[e->channel], qtrue, NULL, ColorIndex(COLOR_WHITE));
         Com_sprintf(line, sizeof(line), "%s%s%s\n", slot, e->text, repeats);
         cells = ((icons & CHAT_AVATAR) && e->avatar ? CON_AVATAR_CELLS : 0) +
                 ((icons & CHAT_FLAG) && e->flag ? CON_FLAG_CELLS : 0);
@@ -1951,7 +1952,7 @@ static void Con_LayoutChat(void) {
             chat.x += cells;
         }
         Con_WriteText(&chat, line, qtrue, chatEmojiEnabled && e->q3a && chat.linewidth >= 2 ?
-                      Q_EmojiBody(line + strlen(slot), e->sender) : NULL);
+                      Q_EmojiBody(line + strlen(slot), e->sender) : NULL, ColorIndex(COLOR_WHITE));
         for (j = MAX(e->firstRow, chat.current - CON_ANIM_ROWS); j < chat.current; j++) {
             chat.lineBorn[j % CON_ANIM_ROWS] = e->received;
         }
@@ -2041,7 +2042,7 @@ void CL_ConsolePrint(char* txt) {
         }
         con.pendingCol = con.x;
     }
-    Con_WriteText(&con, txt, skipnotify, NULL);
+    Con_WriteText(&con, txt, skipnotify, NULL, ColorIndex(COLOR_WHITE));
     if (con.pendingImage[0] && con.x == 0) {
         Con_AddImage();
     }
