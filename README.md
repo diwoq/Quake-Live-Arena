@@ -30,11 +30,13 @@ Ajusta la ruta si es necesario y vuelve a abrir el launcher. Esto elimina la cua
 
 ## Características
 
-- Compatibilidad con los servidores retail de Quake Live y las configs existentes.
-- OpenGL, OpenGL 2 y Vulkan, con NVIDIA Reflex y AMD Anti-Lag 2 en configuraciones Vulkan compatibles.
-- FPS sin límite, soporte para mouse de alta frecuencia de sondeo y carga de recursos en varios hilos.
-- Editor de HUD dentro del juego, ajustes de mira y más opciones gráficas y de sonido.
-- Reproducción de demos, exportación de video, replay instantáneo y datos locales del modo streamer para overlays.
+- Compatibilidad con los servidores de la versión original de Quake Live y las configuraciones existentes.
+- OpenGL, OpenGL 2 y Vulkan. En equipos compatibles, Vulkan admite NVIDIA Reflex y AMD Anti-Lag 2.
+- Reflex 2 para Windows, la extensión de Reflex 1 desarrollada por Quake Zero para cualquier tarjeta gráfica.
+- FPS sin límite, renderizado en un hilo independiente, compatibilidad con mouse de alta frecuencia de sondeo y carga de recursos en varios hilos.
+- Benchmark integrado para comparar Vulkan y OpenGL con tus ajustes.
+- Editor de HUD, miras personalizables, íconos HD y más ajustes de imagen y sonido. Puedes guardar tus miras y HUDs con nombre.
+- Reproducción de demos, exportación de video, repetición instantánea y modo streamer con overlays para OBS y datos locales para crear los tuyos.
 - Launcher con actualizaciones automáticas, navegador de servidores e integración con Quake Club.
 
 Consulta las [notas de cada versión](https://github.com/foressssst/quakezero/releases) para conocer los cambios y la [lista de comandos](https://quakeclub.com/quakezero/commands) para ver las opciones de configuración.
@@ -95,12 +97,14 @@ Adjust the path if necessary, then open the launcher again. This removes quarant
 
 ### Features
 
-- Compatibility with retail Quake Live servers and existing configs.
-- OpenGL, OpenGL 2 and Vulkan, with NVIDIA Reflex and AMD Anti-Lag 2 on supported Vulkan configurations.
-- Unlocked FPS, high-polling-rate mouse support and multithreaded asset loading.
-- In-game HUD editor, crosshair settings and additional visual and audio options.
-- Demo playback, video export, instant replay and local Streamer Mode data for overlays.
-- Launcher with automatic updates, server browser and Quake Club integration.
+- Support for retail Quake Live servers and existing configs.
+- OpenGL, OpenGL 2 and Vulkan, with NVIDIA Reflex and AMD Anti-Lag 2 on compatible Vulkan setups.
+- Reflex 2 for Windows, Quake Zero’s extension of Reflex 1 for any graphics card.
+- Uncapped frame rates, threaded rendering, support for mice with high polling rates and multithreaded asset loading.
+- Built-in benchmark to compare Vulkan and OpenGL with your settings.
+- In-game HUD editor, customizable crosshairs, HD icons and additional graphics and audio settings. You can save crosshairs and HUDs by name.
+- Demo playback, video export, instant replay and Streamer Mode with OBS overlays and local data for building your own.
+- Launcher with automatic updates, a server browser and Quake Club integration.
 
 See the [release notes](https://github.com/foressssst/quakezero/releases) for version-specific changes and the [command reference](https://quakeclub.com/quakezero/commands) for configuration options.
 
