@@ -351,7 +351,7 @@ void S_Init(void) {
     s_announcerVolume = Cvar_Get("s_announcerVolume", "1.0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE);
     Cvar_CheckRange(s_announcerVolume, 0.0f, 2.0f, qfalse);
     s_doppler = Cvar_Get("s_doppler", "0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE);
-    s_hrtf = Cvar_Get("s_hrtf", "0", CVAR_ARCHIVE);
+    s_hrtf = Cvar_Get("s_hrtf", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cvar_CheckRange(s_hrtf, 0, 1, qtrue);
     cv = Cvar_Get("s_initsound", "1", 0);
     s_musicVolume = Cvar_Get("s_musicvolume", "0.5", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE);

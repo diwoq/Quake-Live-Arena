@@ -151,9 +151,9 @@ qboolean SNDDMA_Init(void) {
         return qtrue;
 
     if (!s_sdlSpeed) {
-        s_sdlSpeed = Cvar_Get("s_sdlSpeed", "0", CVAR_ARCHIVE);
-        s_sdlChannels = Cvar_Get("s_sdlChannels", "2", CVAR_ARCHIVE);
-        s_sdlDevSamps = Cvar_Get("s_sdlDevSamps", "0", CVAR_ARCHIVE);
+        s_sdlSpeed = Cvar_Get("s_sdlSpeed", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
+        s_sdlChannels = Cvar_Get("s_sdlChannels", "2", CVAR_ARCHIVE | CVAR_USERSAVE);
+        s_sdlDevSamps = Cvar_Get("s_sdlDevSamps", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
     }
 
     Com_Printf("SDL_InitSubSystem( SDL_INIT_AUDIO )... ");

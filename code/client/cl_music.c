@@ -425,7 +425,7 @@ void CL_MusicFrame(void) {
 }
 
 void CL_MusicInit(void) {
-    cl_pauseMusic = Cvar_Get("cl_pauseMusic", "0", CVAR_ARCHIVE);
+    cl_pauseMusic = Cvar_Get("cl_pauseMusic", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cvar_CheckRange(cl_pauseMusic, 0, 1, qtrue);
 }
 
