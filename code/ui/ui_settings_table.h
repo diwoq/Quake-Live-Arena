@@ -382,6 +382,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_WEAPONS, "Plasma Style", "cg_plasmastyle", ST_SELECT, 1.0f, 2.0f, 0.0f, stOpts_cg_plasmastyle, 2, "Customize the plasma to either exclude or include a particle trail.", 0},
     {ST_TAB_WEAPONS, "Rocket Style", "cg_rocketstyle", ST_SELECT, 1.0f, 2.0f, 0.0f, stOpts_cg_rocketstyle, 2, "Customize the rocket explosion to either exclude or include a fire plume.", 0},
     {ST_TAB_WEAPONS, "Lightning Style", "cg_lightningstyle", ST_SELECT, 1.0f, 14.0f, 0.0f, stOpts_cg_lightningstyle, 14, "Customize the lightning gun stream effect, including Transparent and the OSP beams.", 0},
+    {ST_TAB_WEAPONS, "Lightning Color", "cg_lightningcolor", ST_RGB, 0.0f, 0.0f, 0.0f, NULL, 0, "Choose the color of your Lightning Gun beam. Select Reset to restore the original colors.", 0},
     {ST_TAB_WEAPONS, "Lightning Impact", "cg_lightningimpact", ST_BOOL, 0.0f, 1.0f, 1.0f, NULL, 0, "Draw the lightning gun impact effect on surfaces.", 0},
     {ST_TAB_WEAPONS, "Lightning Impact Cap", "cg_lightningimpactcap", ST_RANGE, 0.0f, 768.0f, 32.0f, NULL, 0, "Closer than this distance, the lightning gun's impact shrinks so it doesn't cover your view. 0 keeps it full size.", 0},
     {ST_TAB_WEAPONS, "Lightning Sway", "cg_truelightning", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Control the amount your lightninggun stream visually bends.", 0},

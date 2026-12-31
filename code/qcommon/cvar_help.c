@@ -1267,6 +1267,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_pvs", "only plays the sounds of what you could see from where you stand"},
     {"s_voiceStep", "extra time incoming voice waits before it plays, in seconds"},
     {"r_availableModes", "set by the game: the screen modes the card and the screen take"},
+    {"r_availableRefresh", "set by the game: the refresh rates the screen takes, in hertz"},
     {"r_customPixelAspect", "shape of the pixel for " HC("r_mode") " -1; 1 is square"},
     {"r_dlightSaturation", "colour of the dynamic lights; 1 is the full colour and 0 is grey"},
     {"r_mapOverBrightCap", "brightest the map's lighting is allowed to get"},
