@@ -505,23 +505,6 @@ static int CG_HitDamageTier(int damage) {
     return 0;
 }
 
-#ifdef CGAME_Q3A
-void CG_Q3AHitSound(int damage) {
-    if (cg.time == cg_ospKillHitTime || damage <= 0) return;
-    if (cg_hitBeep.integer == 10) {
-        trap_S_StartLocalSound(cgs.media.ospHitSounds[2][0], CHAN_LOCAL_SOUND);
-    } else if (cg_hitBeep.integer == 1) {
-        trap_S_StartLocalSound(cgs.media.hitSounds[1], CHAN_LOCAL_SOUND);
-    } else if (cg_hitBeep.integer == 2 || cg_hitBeep.integer == 3) {
-        int tier = CG_HitDamageTier(CG_StackHitDamage(damage));
-        if (cg_hitBeep.integer == 3) tier = 3 - tier;
-        trap_S_StartLocalSound(cgs.media.hitSounds[tier], CHAN_LOCAL_SOUND);
-    } else {
-        CG_OSP_HitBeepDamage(damage);
-    }
-}
-#endif
-
 static void CG_PlayHitBeep(int tier) {
     if (cg_hitBeep.integer == 10) {
         trap_S_StartLocalSoundVolume(cgs.media.ospHitSounds[2][0], CHAN_LOCAL_SOUND, s_hitBeepVolume.value);
@@ -529,6 +512,19 @@ static void CG_PlayHitBeep(int tier) {
         trap_S_StartLocalSoundVolume(CG_HitBeepSound(tier), CHAN_LOCAL_SOUND, s_hitBeepVolume.value);
     }
 }
+
+#ifdef CGAME_Q3A
+void CG_Q3AHitSound(int damage) {
+    if (cg.time == cg_ospKillHitTime || damage <= 0) return;
+    if (cg_hitBeep.integer == 1 || cg_hitBeep.integer == 10) {
+        CG_PlayHitBeep(0);
+    } else if (cg_hitBeep.integer == 2 || cg_hitBeep.integer == 3) {
+        CG_PlayHitBeep(CG_HitDamageTier(CG_StackHitDamage(damage)));
+    } else {
+        CG_OSP_HitBeepDamage(damage);
+    }
+}
+#endif
 
 void CG_PredictedHitBeep(int shotTime, int weapon) {
     int i;
