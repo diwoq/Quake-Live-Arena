@@ -4,17 +4,13 @@ Dates follow the tagged commits. For alpha-1 through alpha-3, which have no loca
 
 ## 0.0.3 (2026-12-31)
 
-- The console now shows player chat in a separate pane by default. Use `con_chat 0` to hide the pane, `con_chatWidth` to resize it and `con_chatAntiSpam` to control which channels merge repeated messages within five seconds. Adjust labels with `con_chatStyle` and Quake Live avatars and flags with `con_chatIcons`.
+- The console now shows player chat in a separate pane by default. Server messages stay in the main console. Use `con_chat 0` to hide the pane and `con_chatWidth` to resize it. The default `con_chatStyle 3` shows the date and time plus `TEAM` or `PRVT` for team or private messages. Use `con_chatStyle 7` to include player numbers. Adjust Quake Live avatars and flags with `con_chatIcons`.
+- Use `con_chatAntiSpam` to choose which chat channels group repeated messages from the same player within five seconds.
 - On Quake III Arena servers, type `:smile:` in chat to show an emoji. Run `emojilist` or `emojilist 2` to browse the available codes. Set `cg_drawEmojis 0` to display plain text.
-- Updated the Quake Zero base to `4.2.0-preview-1` through `010720b`. Set `cl_pauseMusic 1` to pause music during matches. The benchmark now reports what limits the frame rate.
-- On Quake III Arena servers, set `cl_q3aCmdMode 1` to send a packet as soon as a movement command starts, stops or changes direction on either horizontal axis. The default (`0`) keeps the regular packet schedule. Both modes keep the 4 ms movement step above 250 FPS or with no FPS limit.
-- Run `inputlatency 3000` and move the mouse in game to measure input processing over 3,000 frames. The console reports the time from mouse events to input reads, movement commands and the start of drawing. Vulkan also reports CPU time spent waiting for fences and acquiring images. These measurements exclude display latency.
+- On Quake III Arena servers, `cl_q3aCmdMode 1` sends a packet as soon as you start, stop or change direction on either horizontal axis. The default (`0`) keeps the regular packet schedule. Neither mode changes movement physics.
 - Set `cg_deadBodyFilter 1` to hide bodies and their effects. To give bodies the invisibility shader, leave the filter off and set `cg_deadBodyInvisible 1`. Armed players on the end-of-match screen keep their normal appearance. Both options default to off.
 - Set `cg_damageBorder 1` for a solid red frame when taking damage or `2` for a vignette that shows the direction of the hit. Adjust the frame width with `cg_damageBorderWidth`, the vignette size with `cg_damageBorderScale`, and the opacity and fade time in milliseconds with `cg_damageBorderAlpha` and `cg_damageBorderTime`. The default (`0`) hides the border.
-- Quake Zero `4.1.0` added a seven-scenario Vulkan and OpenGL benchmark, five OBS overlays in Streamer Mode and named crosshair presets. Press F2 during demo playback to open settings.
-- Use `cg_smoothPlayers` to smooth other players' movement, `cg_drawScoreGap` to show the score difference in FFA and Duel, and `cg_railCenter 1` to center the Railgun beam with `cg_drawGun 0`. The main client can predict Lightning Gun and Railgun hit sounds with `cg_predictHitBeep 1`. Quake III Arena keeps its separate `cg_predictHitscan` setting.
-- Adjust 2D item brightness with `cg_simpleItemsBrightness` and distant texture sharpness with `r_textureSharpness`. Set `r_hdIcons 1` and run `vid_restart` for higher-resolution icons. Fixed HUD colors after Vulkan bloom and applied `cg_lightningColor` to all Lightning Gun styles.
-- Windows builds now enable `r_smp` by default. Audio mixing and Steam voice capture run off the main thread. Map loading uses libdeflate and allocates memory as needed. The default and maximum `rate` increased from 25,000 to 50,000 bytes per second.
+- Updated the Quake Zero base to `4.2.0-preview-2` through `92a4eca0`.
 
 ## 0.0.2-beta-2 (2026-12-30)
 

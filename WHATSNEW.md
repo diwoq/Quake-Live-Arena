@@ -4,15 +4,12 @@ Short notes for players. The full changelog is in CHANGELOG.md.
 
 ## 0.0.3
 
-- Open the console to see chat on the right. Use `con_chat 0` to hide it or `con_chatWidth 0.4` to give chat 40% of the width
+- Player chat now appears on the right side of the console. Use `con_chatWidth 0.4` to give it 40% of the width or `con_chat 0` to hide it
 - On Q3A servers, try `:smile:` in chat and run `emojilist` to see the available codes
-- Quake Zero 4.2.0-preview-1 adds `cl_pauseMusic 1` to pause music during matches
 - On Q3A servers, try `cl_q3aCmdMode 1` to send movement changes sooner while keeping the same physics
-- Run `inputlatency 3000` and move the mouse in game to check input timing in the console
 - Hide bodies with `cg_deadBodyFilter 1` or give them the invisibility effect with `cg_deadBodyInvisible 1`
 - Choose a solid damage frame with `cg_damageBorder 1` or see where hits came from with `cg_damageBorder 2`
-- Quake Zero 4.1.0 brings a Vulkan and OpenGL benchmark, named crosshair presets and five OBS overlays
-- Show the score gap in FFA and Duel with `cg_drawScoreGap 1` and open settings during demos with F2
+- Updated to Quake Zero 4.2.0-preview-2
 
 ## 0.0.2-beta-2
 
