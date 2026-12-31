@@ -1976,6 +1976,7 @@ static const char* const cvarDecimal[] = {
     "cg_drawTeamOverlayOpacity",
     "cg_enemyCrosshairNamesOpacity",
     "cg_kickScale",
+    "cg_lightningOpacity",
     "cg_playerLean",
     "cg_railImpactScale",
     "cg_teammateCrosshairNamesOpacity",

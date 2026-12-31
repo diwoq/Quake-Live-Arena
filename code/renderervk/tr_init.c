@@ -1601,7 +1601,6 @@ static void R_Register( void )
 #ifdef USE_VULKAN
 	r_lateTurn = ri.Cvar_Get( "r_lateTurn", "0", CVAR_ARCHIVE_ND | CVAR_USERSAVE );
 	RI_Cvar_CheckRange( r_lateTurn, "0", "1", CV_INTEGER );
-	ri.Cvar_SetDescription( r_lateTurn, "Reflex 2 (Windows only). Quake Zero applies the latest mouse input to the view just before submitting each frame to the GPU. Works on any GPU. Shooting and movement are unchanged." );
 
 	r_lowLatency = ri.Cvar_Get( "r_lowLatency", "1", CVAR_ARCHIVE_ND | CVAR_USERSAVE );
 	RI_Cvar_CheckRange( r_lowLatency, "0", "2", CV_INTEGER );
