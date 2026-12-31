@@ -1132,6 +1132,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"com_zoneMegs", "megabytes of zone memory"},
     {"com_ansiColor", "colours in the terminal"},
     {"com_pipefile", "file the game reads commands from"},
+    {"cl_saveMutes", "keeps the players you mute muted the next time you play; 0 forgets them when you close the game"},
     {"cl_allowConsoleChat", "text typed in the console without a slash is said in chat"},
     {"com_allowConsole", "lets the console be opened with the console key or toggleconsole"},
     {"cl_demoRecordMessage", "the recording indicator while a demo is being recorded: 0 none, 1 full, 2 short"},

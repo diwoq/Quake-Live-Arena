@@ -53,6 +53,7 @@ cvar_t* cl_timeNudge;
 cvar_t* cl_autoTimeNudge;
 cvar_t* cl_showTimeDelta;
 cvar_t* cl_smoothClock;
+static cvar_t* cl_saveMutes;
 cvar_t* cl_freezeDemo;
 
 cvar_t* cl_shownet;
@@ -4480,6 +4481,7 @@ void CL_Init(void) {
 #else
     cl_inGameVideo = Cvar_Get("r_inGameVideo", "1", CVAR_ARCHIVE);
 #endif
+    cl_saveMutes = Cvar_Get("cl_saveMutes", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
 
     cl_serverStatusResendTime = Cvar_Get("cl_serverStatusResendTime", "750", 0);
 
@@ -5154,12 +5156,60 @@ void CL_GlobalServers_f(void) {
 
 #define CL_MAX_IGNORED 64
 
+#define CL_IGNORED_FILE "muted.txt"
+
 static uint64_t cl_ignored[CL_MAX_IGNORED];
 static int cl_numIgnored;
+static qboolean cl_ignoredLoaded;
+
+static void CL_IgnoredLoad(void) {
+    char* buffer = NULL;
+    char* p;
+    const char* token;
+
+    if (!cl_saveMutes->integer || cl_ignoredLoaded) {
+        return;
+    }
+    cl_ignoredLoaded = qtrue;
+    FS_ReadFile(CL_IGNORED_FILE, (void**)&buffer);
+    if (!buffer) {
+        return;
+    }
+    p = buffer;
+    while (cl_numIgnored < CL_MAX_IGNORED && (token = COM_Parse(&p))[0]) {
+        uint64_t steamId = strtoull(token, NULL, 10);
+        int i;
+
+        for (i = 0; i < cl_numIgnored && cl_ignored[i] != steamId; i++) {
+        }
+        if (steamId && i == cl_numIgnored) {
+            cl_ignored[cl_numIgnored++] = steamId;
+        }
+    }
+    FS_FreeFile(buffer);
+}
+
+static void CL_IgnoredSave(void) {
+    fileHandle_t f;
+    int i;
+
+    if (!cl_saveMutes->integer) {
+        return;
+    }
+    f = FS_FOpenFileWrite(CL_IGNORED_FILE);
+    if (!f) {
+        return;
+    }
+    for (i = 0; i < cl_numIgnored; i++) {
+        FS_Printf(f, "%llu\n", (unsigned long long)cl_ignored[i]);
+    }
+    FS_FCloseFile(f);
+}
 
 qboolean CL_VoiceIsIgnored(uint64_t steamId) {
     int i;
 
+    CL_IgnoredLoad();
     for (i = 0; i < cl_numIgnored; i++) {
         if (cl_ignored[i] == steamId) {
             return qtrue;
@@ -5174,14 +5224,17 @@ qboolean CL_VoiceToggleIgnore(uint64_t steamId) {
     if (!steamId) {
         return qfalse;
     }
+    CL_IgnoredLoad();
     for (i = 0; i < cl_numIgnored; i++) {
         if (cl_ignored[i] == steamId) {
             cl_ignored[i] = cl_ignored[--cl_numIgnored];
+            CL_IgnoredSave();
             return qfalse;
         }
     }
     if (cl_numIgnored < CL_MAX_IGNORED) {
         cl_ignored[cl_numIgnored++] = steamId;
+        CL_IgnoredSave();
     }
     return qtrue;
 }
