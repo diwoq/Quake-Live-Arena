@@ -344,7 +344,7 @@ lightningBoltNewTinted
 	nomipmaps
 	cull none
 	{
-		map gfx/misc/qz-osp/enm_lightning0.tga
+		map gfx/misc/ioql-osp/enm_lightning0.tga
 		rgbgen entity
 		alphagen entity
 	blendfunc GL_SRC_ALPHA GL_ONE
@@ -352,7 +352,7 @@ lightningBoltNewTinted
 		tcMod scroll -5 0
 	}
 	{
-		map gfx/misc/qz-osp/enm_lightning0.tga
+		map gfx/misc/ioql-osp/enm_lightning0.tga
 		rgbgen entity
 		alphagen entity
 	blendfunc GL_SRC_ALPHA GL_ONE
@@ -367,7 +367,7 @@ lightningBoltTinted
   nomipmaps
   cull none
   {
-    map gfx/misc/qz-osp/enm_lightning1.tga
+    map gfx/misc/ioql-osp/enm_lightning1.tga
     rgbgen entity
     alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -375,7 +375,7 @@ lightningBoltTinted
 		tcMod scroll -2.5 0
   }
   {
-    map gfx/misc/qz-osp/enm_lightning1.tga
+    map gfx/misc/ioql-osp/enm_lightning1.tga
     rgbgen entity
     alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -390,7 +390,7 @@ lightningBoltNew2Tinted
   nomipmaps
   cull none
   {
-    map gfx/misc/qz-osp/enm_lightning2.tga
+    map gfx/misc/ioql-osp/enm_lightning2.tga
     rgbgen entity
     alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -398,7 +398,7 @@ lightningBoltNew2Tinted
 		tcMod scroll -1.8 0
   }
   {
-    map gfx/misc/qz-osp/enm_lightning2.tga
+    map gfx/misc/ioql-osp/enm_lightning2.tga
     rgbgen entity
     alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -413,14 +413,14 @@ lightningBoltNew3Tinted
   nomipmaps
   cull none
   {
-    map gfx/misc/qz-osp/enm_lightning3.tga
+    map gfx/misc/ioql-osp/enm_lightning3.tga
     rgbgen entity
     alphagen entity
 	blendfunc GL_SRC_ALPHA GL_ONE
 		tcMod scroll -5 0
   }
   {
-    map gfx/misc/qz-osp/enm_lightning3.tga
+    map gfx/misc/ioql-osp/enm_lightning3.tga
     rgbgen entity
     alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -433,7 +433,7 @@ lightningBoltNew4Tinted
 	nopicmip
 	cull disable
 	{
-		map gfx/misc/qz-osp/enm_lightning4.tga
+		map gfx/misc/ioql-osp/enm_lightning4.tga
 		rgbgen entity
 		alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -447,7 +447,7 @@ lightningBoltNew5Tinted
 	nopicmip
 	cull disable
 	{
-		map gfx/misc/qz-osp/enm_lightning5.tga
+		map gfx/misc/ioql-osp/enm_lightning5.tga
 		rgbgen entity
 		alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
@@ -460,13 +460,13 @@ lightningBoltNew6Tinted
   nomipmaps
   cull none
     {
-        map gfx/misc/qz-osp/enm_lightning6.tga
+        map gfx/misc/ioql-osp/enm_lightning6.tga
         rgbgen entity
         alphagen entity
         blendfunc GL_SRC_ALPHA GL_ONE
   }
   {
-        map gfx/misc/qz-osp/enm_lightning6.tga
+        map gfx/misc/ioql-osp/enm_lightning6.tga
         rgbgen entity
         alphagen entity
         blendfunc GL_SRC_ALPHA GL_ONE
@@ -479,13 +479,13 @@ lightningBoltNew7Tinted
   nomipmaps
   cull none
     {
-		map gfx/misc/qz-osp/enm_lightning7.tga
+		map gfx/misc/ioql-osp/enm_lightning7.tga
 		rgbgen entity
 		alphagen entity
 		blendfunc GL_SRC_ALPHA GL_ONE
   }
   {
-        map gfx/misc/qz-osp/enm_lightning7.tga
+        map gfx/misc/ioql-osp/enm_lightning7.tga
         rgbgen entity
         alphagen entity
         blendfunc GL_SRC_ALPHA GL_ONE
