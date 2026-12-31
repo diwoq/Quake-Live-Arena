@@ -70,6 +70,4 @@ void S_Capture(int samples, byte* data);
 void S_StopCapture(void);
 void S_CaptureShutdown(void);
 
-void SNDDMA_Activate(void);
-
 void S_UpdateBackgroundTrack(void);
