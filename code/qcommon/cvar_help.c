@@ -447,6 +447,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_announcerVolume", "volume of the announcer"},
     {"s_playSoundVolume", "volume of the sounds a server plays on its own, like a plugin's; 0 turns them off"},
     {"s_ownJumpVolume", "volume of your own jump sound, from 0 to 1; other players sound the same"},
+    {"cg_ownWeaponSounds", "uses your own files for the sounds of your weapons, from baseqz/sound/own: rl.wav for the rocket launcher, lg.wav and lg_loop.wav for the lightning gun, and so on with g, mg, sg, gl, rg, pg, bfg, gh, ng, pl, cg and hmg; .ogg works too, a missing file keeps the original sound and other players sound the same"},
     {"s_ownPainVolume", "volume of your own pain and fall sounds, from 0 to 1; other players sound the same"},
     {"s_ambient", "the maps' ambient sounds"},
 

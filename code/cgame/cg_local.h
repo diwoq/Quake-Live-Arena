@@ -1870,6 +1870,7 @@ extern vmCvar_t s_damageSoundVolume;
 extern vmCvar_t s_playSoundVolume;
 extern vmCvar_t s_ownJumpVolume;
 extern vmCvar_t s_ownPainVolume;
+extern vmCvar_t cg_ownWeaponSounds;
 
 extern vmCvar_t cg_chatbeep;
 extern vmCvar_t cg_teamChatBeep;
@@ -2201,6 +2202,7 @@ void CG_PrevWeapon_f(void);
 void CG_Weapon_f(void);
 
 void CG_RegisterWeapon(int weaponNum);
+void CG_RegisterOwnWeaponSounds(void);
 int CG_WeaponForShortName(const char* name);
 void CG_RegisterItemVisuals(int itemNum);
 

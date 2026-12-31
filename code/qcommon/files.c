@@ -182,6 +182,10 @@ qboolean FS_PakIsPure(pack_t* pack) {
 	return qtrue;
 }
 
+static qboolean FS_IsOwnSound(const char* filename) {
+	return !Q_stricmpn(filename, "sound/own/", 10);
+}
+
 static qboolean FS_IsWorkshopGibs(const pack_t* pack, const char* filename) {
 	return pack->workshopId && !Q_stricmpn(filename, "dlc_gibs", 8) &&
 		   (!filename[8] || filename[8] == '/' || filename[8] == '\\');
@@ -1007,6 +1011,7 @@ long FS_FOpenFileReadDir(const char* filename, searchpath_t* search, fileHandle_
 				!FS_IsExt(filename, ".game", len) &&
 				!FS_IsExt(filename, ".dat", len) &&
 				!FS_IsExt(filename, ".txt", len) &&
+				!FS_IsOwnSound(filename) &&
 				!FS_IsDemoExt(filename, len))
 			{
 				*file = 0;

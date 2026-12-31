@@ -487,6 +487,7 @@ vmCvar_t s_damageSoundVolume;
 vmCvar_t s_playSoundVolume;
 vmCvar_t s_ownJumpVolume;
 vmCvar_t s_ownPainVolume;
+vmCvar_t cg_ownWeaponSounds;
 
 vmCvar_t cg_weaponConfig;
 vmCvar_t cg_weaponConfig_g;
@@ -992,6 +993,7 @@ static cvarTable_t cvarTable[] = {
     {&s_playSoundVolume, "s_playSoundVolume", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_ARCHIVE, "0", "2"},
     {&s_ownJumpVolume, "s_ownJumpVolume", "1", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "1"},
     {&s_ownPainVolume, "s_ownPainVolume", "1", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "1"},
+    {&cg_ownWeaponSounds, "cg_ownWeaponSounds", "0", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "1"},
 
     {&cg_weaponConfig, "cg_weaponConfig", "", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_weaponConfig_g, "cg_weaponConfig_g", "", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
@@ -1226,6 +1228,8 @@ static void CG_HudCvarString(const char* name, char* buffer, int size) {
     buffer[len] = '\0';
 }
 
+static int ownWeaponSounds;
+
 void CG_UpdateCvars(void) {
     static int seen = -1;
     int i, now;
@@ -1240,6 +1244,10 @@ void CG_UpdateCvars(void) {
     }
 
     if (!cg.loading) {
+        if (ownWeaponSounds != cg_ownWeaponSounds.integer) {
+            ownWeaponSounds = cg_ownWeaponSounds.integer;
+            CG_RegisterOwnWeaponSounds();
+        }
         if (cg_forceModelModCounts[0] != cg_forceTeamModel.modificationCount ||
             cg_forceModelModCounts[1] != cg_forceTeamSkin.modificationCount ||
             cg_forceModelModCounts[2] != cg_forceEnemyModel.modificationCount ||
@@ -3845,6 +3853,8 @@ void CG_Init(int serverMessageNum, int serverCommandSequence, int clientNum) {
             cg_weapons[weapon].listed = listed;
         }
     }
+    ownWeaponSounds = cg_ownWeaponSounds.integer;
+    CG_RegisterOwnWeaponSounds();
 
     if (trap_Cvar_VariableValue("com_build") != 0) {
         trap_S_RegisterSound("sound/vo/crash/39a.wav", qfalse);
