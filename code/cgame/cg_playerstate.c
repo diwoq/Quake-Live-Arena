@@ -312,13 +312,32 @@ void CG_CheckPlayerstateEvents(playerState_t* ps, playerState_t* ops) {
     centity_t* cent;
 
     if (ps->externalEvent && ps->externalEvent != ops->externalEvent) {
+        snapshot_t* eventSnap;
+        entityState_t savedState;
+
+        if (cg.nextSnap && cg.nextSnap->ps.externalEvent == ps->externalEvent) {
+            eventSnap = cg.nextSnap;
+        } else if (cg.snap && cg.snap->ps.externalEvent == ps->externalEvent) {
+            eventSnap = cg.snap;
+        } else {
+            eventSnap = cg.nextSnap ? cg.nextSnap : cg.snap;
+        }
         cent = &cg_entities[ps->clientNum];
+        savedState = cent->currentState;
+        if (eventSnap) {
+            BG_PlayerStateToEntityState(&eventSnap->ps, &cent->currentState, qfalse);
+        }
         cent->currentState.event = ps->externalEvent;
         cent->currentState.eventParm = ps->externalEventParm;
         if (!CG_EventIsStale() && ((ps->externalEvent & ~EV_EVENT_BITS) != EV_ITEM_PICKUP ||
                                    !CG_ConfirmPickup(ps->externalEventParm))) {
+            CG_RagdollSetEventTime(eventSnap ? eventSnap->serverTime
+                                             : (cg.snap ? cg.snap->serverTime : cg.time));
             CG_EntityEvent(cent, cent->lerpOrigin);
         }
+        cent->currentState = savedState;
+        cent->currentState.event = ps->externalEvent;
+        cent->currentState.eventParm = ps->externalEventParm;
     }
 
     cent = &cg.predictedPlayerEntity;
@@ -335,6 +354,7 @@ void CG_CheckPlayerstateEvents(playerState_t* ps, playerState_t* ops) {
                     CG_EntityEvent(cent, cent->lerpOrigin);
                 }
             } else if (!CG_EventIsStale()) {
+                CG_RagdollSetEventTime(cg.snap ? cg.snap->serverTime : cg.time);
                 CG_EntityEvent(cent, cent->lerpOrigin);
             }
 
