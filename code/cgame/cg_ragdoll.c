@@ -1291,6 +1291,7 @@ static qboolean CG_RagdollPrepareMapData(void) {
     fileHandle_t f;
     const byte* lumps[HEADER_LUMPS];
     int lumpLen[HEADER_LUMPS];
+    int headerLumps = HEADER_LUMPS;
     int i;
     int firstSurface, numSurfaces;
     rd_mesh_builder_t* mb = &cg_mapStagingMesh;
@@ -1312,11 +1313,28 @@ static qboolean CG_RagdollPrepareMapData(void) {
     trap_FS_Read(file, fileLen, f);
     trap_FS_FCloseFile(f);
 
-    if (fileLen < 8 + HEADER_LUMPS * 8 || memcmp(file, "IBSP", 4) != 0 || RD_ReadI32(file + 4) != BSP_VERSION) {
+    if (fileLen < 8 || memcmp(file, "IBSP", 4) != 0) {
         free(file);
         return qfalse;
     }
-    for (i = 0; i < HEADER_LUMPS; i++) {
+    switch (RD_ReadI32(file + 4)) {
+        case BSP_VERSION:
+            break;
+#ifdef CGAME_Q3A
+        case Q3A_BSP_VERSION:
+            // Q3A has no advertisement lump. The next bytes belong to map data.
+            headerLumps = Q3A_HEADER_LUMPS;
+            break;
+#endif
+        default:
+            free(file);
+            return qfalse;
+    }
+    if ((size_t)fileLen < BSP_HEADER_SIZE(headerLumps)) {
+        free(file);
+        return qfalse;
+    }
+    for (i = 0; i < headerLumps; i++) {
         int ofs = RD_ReadI32(file + 8 + i * 8);
         int len = RD_ReadI32(file + 8 + i * 8 + 4);
         if (ofs < 0 || len < 0 || ofs > fileLen || len > fileLen - ofs) {
