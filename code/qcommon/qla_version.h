@@ -5,7 +5,7 @@
 #define CLIENT_WINDOW_TITLE "QLA"
 #define QLA_FULL_NAME "QLA"
 #ifndef PRODUCT_VERSION
-#define PRODUCT_VERSION "0.0.3"
+#define PRODUCT_VERSION "0.1.0"
 #endif
 
 #endif

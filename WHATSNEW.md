@@ -2,6 +2,10 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.1.0
+
+- Ragdoll physics now works on Quake III Arena maps. Try `cg_ragdoll 3` to keep bodies intact
+
 ## 0.0.3
 
 - Player chat now appears on the right side of the console. Use `con_chatWidth 0.4` to give it 40% of the width or `con_chat 0` to hide it

@@ -2,6 +2,10 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.1.0 (2026-12-31)
+
+- Fixed ragdoll collision loading on Quake III Arena maps. The Q3A client now reads the 17 sections of a BSP 46 header and still supports Quake Live's 18-section BSP 47 format. Ragdolls remain disabled in Q3A Freeze Tag and when either `cg_deadBodyFilter` or `cg_deadBodyInvisible` is enabled.
+
 ## 0.0.3 (2026-12-31)
 
 - The console now shows player chat in a separate pane by default. Server messages stay in the main console. Use `con_chat 0` to hide the pane and `con_chatWidth` to resize it. The default `con_chatStyle 3` shows the date and time plus `TEAM` or `PRVT` for team or private messages. Use `con_chatStyle 7` to include player numbers. Adjust Quake Live avatars and flags with `con_chatIcons`.
