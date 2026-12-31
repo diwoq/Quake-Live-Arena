@@ -632,6 +632,16 @@ int CG_WaterLevel(centity_t* cent) {
     return waterlevel;
 }
 
+static void CG_BodySound(int number, int channel, const char* name, float ownVolume) {
+    sfxHandle_t sfx = CG_CustomSound(number, name);
+
+    if (ownVolume == 1.0f || number != cg.predictedPlayerState.clientNum) {
+        trap_S_StartSound(NULL, number, channel, sfx);
+    } else if (ownVolume > 0.0f) {
+        trap_S_StartLocalSoundVolume(sfx, channel, ownVolume);
+    }
+}
+
 void CG_PainEvent(centity_t* cent, int health) {
     char* snd;
 
@@ -650,7 +660,7 @@ void CG_PainEvent(centity_t* cent, int health) {
     } else {
         snd = "*pain100_1.wav";
     }
-    trap_S_StartSound(NULL, cent->currentState.number, CHAN_VOICE, CG_CustomSound(cent->currentState.number, snd));
+    CG_BodySound(cent->currentState.number, CHAN_VOICE, snd, s_ownPainVolume.value);
 
     cent->pe.painDirection ^= 1;
     cent->pe.painTime = cg.time;
@@ -893,7 +903,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             break;
         case EV_FALL_MEDIUM:
             DEBUGNAME("EV_FALL_MEDIUM");
-            trap_S_StartSound(NULL, es->number, CHAN_VOICE, CG_CustomSound(es->number, "*pain100_1.wav"));
+            CG_BodySound(es->number, CHAN_VOICE, "*pain100_1.wav", s_ownPainVolume.value);
             if (cg_fallKick.integer && clientNum == cg.predictedPlayerState.clientNum) {
                 cg.landChange = -16;
                 cg.landTime = cg.time;
@@ -901,7 +911,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             break;
         case EV_FALL_FAR:
             DEBUGNAME("EV_FALL_FAR");
-            trap_S_StartSound(NULL, es->number, CHAN_AUTO, CG_CustomSound(es->number, "*fall1.wav"));
+            CG_BodySound(es->number, CHAN_AUTO, "*fall1.wav", s_ownPainVolume.value);
             cent->pe.painTime = cg.time;
             if (cg_fallKick.integer && clientNum == cg.predictedPlayerState.clientNum) {
                 cg.landChange = -24;
@@ -928,7 +938,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             }
             trap_S_StartSound(cent->lerpOrigin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.jumpPadSound);
             if (!CG_SoundRepeated(jumpSoundTime, es->number)) {
-                trap_S_StartSound(NULL, es->number, CHAN_VOICE, CG_CustomSound(es->number, "*jump1.wav"));
+                CG_BodySound(es->number, CHAN_VOICE, "*jump1.wav", s_ownJumpVolume.value);
             }
             break;
 
@@ -937,7 +947,7 @@ void CG_EntityEvent(centity_t* cent, vec3_t position) {
             if (es->number >= 0 && es->number < MAX_CLIENTS) {
                 jumpSoundTime[es->number] = cg.time;
             }
-            trap_S_StartSound(NULL, es->number, CHAN_VOICE, CG_CustomSound(es->number, "*jump1.wav"));
+            CG_BodySound(es->number, CHAN_VOICE, "*jump1.wav", s_ownJumpVolume.value);
             break;
         case EV_TAUNT:
             DEBUGNAME("EV_TAUNT");

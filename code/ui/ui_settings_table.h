@@ -466,6 +466,8 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_SOUND, "Announcer Volume", "s_announcervolume", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Adjust the volume of the announcer voice overs.", 0},
     {ST_TAB_SOUND, "Voice Volume", "s_voicevolume", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Adjust the volume of the voice chat.", 0},
     {ST_TAB_SOUND, "Kill Beep Volume", "s_killbeepvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Volume of the kill beep.", 0},
+    {ST_TAB_SOUND, "Own Jump Volume", "s_ownjumpvolume", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Adjust the volume of your jumps without changing how other players sound.", 0},
+    {ST_TAB_SOUND, "Own Pain Volume", "s_ownpainvolume", ST_RANGE, 0.0f, 1.0f, 0.1f, NULL, 0, "Adjust the volume of your pain and landing sounds without affecting other players' sounds.", 0},
     {ST_TAB_SOUND, "Hit Beep Volume", "s_hitbeepvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Adjust the volume of the beep when you land a hit.", 0},
     {ST_TAB_SOUND, "Damage Sound Volume", "s_damagesoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Adjust the volume of the sound when you take damage.", 0},
     {ST_TAB_SOUND, "Server Sounds Volume", "s_playsoundvolume", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Volume of the sounds a server plays on its own, like a plugin's. 0 turns them off.", 0},

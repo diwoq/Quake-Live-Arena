@@ -1868,6 +1868,8 @@ extern vmCvar_t s_killBeepVolume;
 extern vmCvar_t s_hitBeepVolume;
 extern vmCvar_t s_damageSoundVolume;
 extern vmCvar_t s_playSoundVolume;
+extern vmCvar_t s_ownJumpVolume;
+extern vmCvar_t s_ownPainVolume;
 
 extern vmCvar_t cg_chatbeep;
 extern vmCvar_t cg_teamChatBeep;

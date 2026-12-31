@@ -446,6 +446,8 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_damageSoundVolume", "Adjust the volume of " HC("cg_damageSound") "."},
     {"s_announcerVolume", "volume of the announcer"},
     {"s_playSoundVolume", "volume of the sounds a server plays on its own, like a plugin's; 0 turns them off"},
+    {"s_ownJumpVolume", "volume of your own jump sound, from 0 to 1; other players sound the same"},
+    {"s_ownPainVolume", "volume of your own pain and fall sounds, from 0 to 1; other players sound the same"},
     {"s_ambient", "the maps' ambient sounds"},
 
     {"cg_freezeTotals", "Team totals on the Freeze Tag scoreboard.\n"
@@ -1979,6 +1981,8 @@ static const char* const cvarDecimal[] = {
     "s_announcerVolume",
     "s_damageSoundVolume",
     "s_hitBeepVolume",
+    "s_ownJumpVolume",
+    "s_ownPainVolume",
     "s_playSoundVolume",
 };
 
