@@ -1432,7 +1432,7 @@ static float HV_Cvar(const char* name) {
 }
 
 static float HV_Noise(int i, int seed) {
-    unsigned int h = (unsigned int)(i * 374761393 + seed * 668265263);
+    unsigned int h = (unsigned int)i * 374761393u + (unsigned int)seed * 668265263u;
 
     h = (h ^ (h >> 13)) * 1274126177u;
     return (float)((h ^ (h >> 16)) & 1023) / 1023.0f;
