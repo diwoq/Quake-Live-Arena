@@ -4,9 +4,10 @@ Short notes for players. The full changelog is in CHANGELOG.md.
 
 ## Unreleased
 
+- Open the console to see chat on the right. Use `con_chat 0` to hide it or `con_chatWidth 0.4` to give chat 40% of the width
+- On Q3A servers, try `:smile:` in chat and run `emojilist` to see the available codes
+- Quake Zero 4.2.0-preview-1 adds `cl_pauseMusic 1` to pause music during matches
 - On Q3A servers, try `cl_q3aCmdMode 1` to send movement changes sooner while keeping the same physics
-- Try `in_lateInput 2` to read mouse movement just before each movement command
-- On Windows, set `in_mouse 3` and run `in_restart` to try native Raw Input
 - Run `inputlatency 3000` and move the mouse in game to check input timing in the console
 - Hide bodies with `cg_deadBodyFilter 1` or give them the invisibility effect with `cg_deadBodyInvisible 1`
 - Choose a solid damage frame with `cg_damageBorder 1` or see where hits came from with `cg_damageBorder 2`
