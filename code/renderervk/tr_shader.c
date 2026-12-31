@@ -2738,7 +2738,7 @@ static shader_t *FinishShader( void ) {
 #ifdef USE_VULKAN
 
 #ifdef USE_FOG_COLLAPSE
-	if ( vk.maxBoundDescriptorSets >= 6 && !(shader.contentFlags & CONTENTS_FOG) && shader.fogPass != FP_NONE ) {
+	if ( vk.maxBoundDescriptorSets >= 6 && !(shader.contentFlags & CONTENTS_FOG) && shader.fogPass != FP_NONE && !(stages[0].stateBits & GLS_BLEND_BITS) ) {
 		fogCollapse = qtrue;
 		if ( stage == 1 ) {
 		} else {

@@ -352,7 +352,7 @@ static void RB_FogPass( void ) {
 	VK_SetFogParams( &uniform, &fog_stage );
 	VK_PushUniform( &uniform );
 	vk_update_descriptor( VK_DESC_FOG_ONLY, tr.fogImage->descriptor );
-	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
+	vk_draw_geometry( tess.depthRange, qtrue );
 #else
 	const fog_t	*fog = tr.world->fogs + tess.fogNum;
 	int	i;
@@ -367,7 +367,7 @@ static void RB_FogPass( void ) {
 
 	vk_bind_pipeline( pipeline );
 	vk_bind_geometry( TESS_ST0 | TESS_RGBA0 );
-	vk_draw_geometry( DEPTH_RANGE_NORMAL, qtrue );
+	vk_draw_geometry( tess.depthRange, qtrue );
 #endif
 #else
 static void RB_FogPass( void ) {
