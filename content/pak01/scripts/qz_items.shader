@@ -1,6 +1,7 @@
 icons/ammo_hmgBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_hmg.tga
 		blendfunc blend
@@ -15,6 +16,7 @@ icons/ammo_hmgBright
 icons/ammo_hmgDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_hmg.tga
 		blendfunc blend
@@ -29,6 +31,7 @@ icons/ammo_hmgDim
 icons/ammo_packBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_pack.tga
 		blendfunc blend
@@ -43,6 +46,7 @@ icons/ammo_packBright
 icons/ammo_packDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_pack.tga
 		blendfunc blend
@@ -57,6 +61,7 @@ icons/ammo_packDim
 icons/armor_regenBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/armor_regen.tga
 		blendfunc blend
@@ -71,6 +76,7 @@ icons/armor_regenBright
 icons/armor_regenDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/armor_regen.tga
 		blendfunc blend
@@ -85,6 +91,7 @@ icons/armor_regenDim
 icons/doublerBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/doubler.tga
 		blendfunc blend
@@ -99,6 +106,7 @@ icons/doublerBright
 icons/doublerDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/doubler.tga
 		blendfunc blend
@@ -113,6 +121,7 @@ icons/doublerDim
 icons/envirosuitBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/envirosuit.tga
 		blendfunc blend
@@ -127,6 +136,7 @@ icons/envirosuitBright
 icons/envirosuitDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/envirosuit.tga
 		blendfunc blend
@@ -141,6 +151,7 @@ icons/envirosuitDim
 icons/flightBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/flight.tga
 		blendfunc blend
@@ -155,6 +166,7 @@ icons/flightBright
 icons/flightDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/flight.tga
 		blendfunc blend
@@ -169,6 +181,7 @@ icons/flightDim
 icons/guardBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/guard.tga
 		blendfunc blend
@@ -183,6 +196,7 @@ icons/guardBright
 icons/guardDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/guard.tga
 		blendfunc blend
@@ -197,6 +211,7 @@ icons/guardDim
 icons/hasteBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/haste.tga
 		blendfunc blend
@@ -211,6 +226,7 @@ icons/hasteBright
 icons/hasteDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/haste.tga
 		blendfunc blend
@@ -225,6 +241,7 @@ icons/hasteDim
 icons/icona_bfgBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_bfg.tga
 		blendfunc blend
@@ -239,6 +256,7 @@ icons/icona_bfgBright
 icons/icona_bfgDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_bfg.tga
 		blendfunc blend
@@ -253,6 +271,7 @@ icons/icona_bfgDim
 icons/icona_chaingunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_chaingun.tga
 		blendfunc blend
@@ -267,6 +286,7 @@ icons/icona_chaingunBright
 icons/icona_chaingunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_chaingun.tga
 		blendfunc blend
@@ -281,6 +301,7 @@ icons/icona_chaingunDim
 icons/icona_grenadeBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_grenade.tga
 		blendfunc blend
@@ -295,6 +316,7 @@ icons/icona_grenadeBright
 icons/icona_grenadeDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_grenade.tga
 		blendfunc blend
@@ -309,6 +331,7 @@ icons/icona_grenadeDim
 icons/icona_lightningBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_lightning.tga
 		blendfunc blend
@@ -323,6 +346,7 @@ icons/icona_lightningBright
 icons/icona_lightningDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_lightning.tga
 		blendfunc blend
@@ -337,6 +361,7 @@ icons/icona_lightningDim
 icons/icona_machinegunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_machinegun.tga
 		blendfunc blend
@@ -351,6 +376,7 @@ icons/icona_machinegunBright
 icons/icona_machinegunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_machinegun.tga
 		blendfunc blend
@@ -365,6 +391,7 @@ icons/icona_machinegunDim
 icons/icona_nailgunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_nailgun.tga
 		blendfunc blend
@@ -379,6 +406,7 @@ icons/icona_nailgunBright
 icons/icona_nailgunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_nailgun.tga
 		blendfunc blend
@@ -393,6 +421,7 @@ icons/icona_nailgunDim
 icons/icona_plasmaBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_plasma.tga
 		blendfunc blend
@@ -407,6 +436,7 @@ icons/icona_plasmaBright
 icons/icona_plasmaDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_plasma.tga
 		blendfunc blend
@@ -421,6 +451,7 @@ icons/icona_plasmaDim
 icons/icona_proxlauncherBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_proxmine.tga
 		blendfunc blend
@@ -435,6 +466,7 @@ icons/icona_proxlauncherBright
 icons/icona_proxlauncherDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/ammo_proxmine.tga
 		blendfunc blend
@@ -449,6 +481,7 @@ icons/icona_proxlauncherDim
 icons/icona_railgunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_railgun.tga
 		blendfunc blend
@@ -463,6 +496,7 @@ icons/icona_railgunBright
 icons/icona_railgunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_railgun.tga
 		blendfunc blend
@@ -477,6 +511,7 @@ icons/icona_railgunDim
 icons/icona_rocketBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_rocket.tga
 		blendfunc blend
@@ -491,6 +526,7 @@ icons/icona_rocketBright
 icons/icona_rocketDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_rocket.tga
 		blendfunc blend
@@ -505,6 +541,7 @@ icons/icona_rocketDim
 icons/icona_shotgunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_shotgun.tga
 		blendfunc blend
@@ -519,6 +556,7 @@ icons/icona_shotgunBright
 icons/icona_shotgunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/icona_shotgun.tga
 		blendfunc blend
@@ -533,6 +571,7 @@ icons/icona_shotgunDim
 icons/iconh_borbBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_borb.tga
 		blendfunc blend
@@ -547,6 +586,7 @@ icons/iconh_borbBright
 icons/iconh_borbDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_borb.tga
 		blendfunc blend
@@ -561,6 +601,7 @@ icons/iconh_borbDim
 icons/iconh_greenBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_green.tga
 		blendfunc blend
@@ -575,6 +616,7 @@ icons/iconh_greenBright
 icons/iconh_greenDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_green.tga
 		blendfunc blend
@@ -589,6 +631,7 @@ icons/iconh_greenDim
 icons/iconh_megaBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_mega.tga
 		blendfunc blend
@@ -603,6 +646,7 @@ icons/iconh_megaBright
 icons/iconh_megaDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_mega.tga
 		blendfunc blend
@@ -617,6 +661,7 @@ icons/iconh_megaDim
 icons/iconh_redBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_red.tga
 		blendfunc blend
@@ -631,6 +676,7 @@ icons/iconh_redBright
 icons/iconh_redDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_red.tga
 		blendfunc blend
@@ -645,6 +691,7 @@ icons/iconh_redDim
 icons/iconh_rorbBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_rorb.tga
 		blendfunc blend
@@ -659,6 +706,7 @@ icons/iconh_rorbBright
 icons/iconh_rorbDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_rorb.tga
 		blendfunc blend
@@ -673,6 +721,7 @@ icons/iconh_rorbDim
 icons/iconh_yellowBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_yellow.tga
 		blendfunc blend
@@ -687,6 +736,7 @@ icons/iconh_yellowBright
 icons/iconh_yellowDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconh_yellow.tga
 		blendfunc blend
@@ -701,6 +751,7 @@ icons/iconh_yellowDim
 icons/iconr_greenBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_green.tga
 		blendfunc blend
@@ -715,6 +766,7 @@ icons/iconr_greenBright
 icons/iconr_greenDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_green.tga
 		blendfunc blend
@@ -729,6 +781,7 @@ icons/iconr_greenDim
 icons/iconr_redBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_red.tga
 		blendfunc blend
@@ -743,6 +796,7 @@ icons/iconr_redBright
 icons/iconr_redDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_red.tga
 		blendfunc blend
@@ -757,6 +811,7 @@ icons/iconr_redDim
 icons/iconr_shardBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_shard.tga
 		blendfunc blend
@@ -771,6 +826,7 @@ icons/iconr_shardBright
 icons/iconr_shardDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_shard.tga
 		blendfunc blend
@@ -785,6 +841,7 @@ icons/iconr_shardDim
 icons/iconr_yellowBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_yellow.tga
 		blendfunc blend
@@ -799,6 +856,7 @@ icons/iconr_yellowBright
 icons/iconr_yellowDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconr_yellow.tga
 		blendfunc blend
@@ -813,6 +871,7 @@ icons/iconr_yellowDim
 icons/iconw_bfgBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_bfg.tga
 		blendfunc blend
@@ -827,6 +886,7 @@ icons/iconw_bfgBright
 icons/iconw_bfgDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_bfg.tga
 		blendfunc blend
@@ -841,6 +901,7 @@ icons/iconw_bfgDim
 icons/iconw_chaingunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/chaingun128.tga
 		blendfunc blend
@@ -855,6 +916,7 @@ icons/iconw_chaingunBright
 icons/iconw_chaingunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/chaingun128.tga
 		blendfunc blend
@@ -869,6 +931,7 @@ icons/iconw_chaingunDim
 icons/iconw_gauntletBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_gauntlet.tga
 		blendfunc blend
@@ -883,6 +946,7 @@ icons/iconw_gauntletBright
 icons/iconw_gauntletDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_gauntlet.tga
 		blendfunc blend
@@ -897,6 +961,7 @@ icons/iconw_gauntletDim
 icons/iconw_grappleBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_grapple.tga
 		blendfunc blend
@@ -911,6 +976,7 @@ icons/iconw_grappleBright
 icons/iconw_grappleDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_grapple.tga
 		blendfunc blend
@@ -925,6 +991,7 @@ icons/iconw_grappleDim
 icons/iconw_grenadeBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_grenade.tga
 		blendfunc blend
@@ -939,6 +1006,7 @@ icons/iconw_grenadeBright
 icons/iconw_grenadeDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_grenade.tga
 		blendfunc blend
@@ -953,6 +1021,7 @@ icons/iconw_grenadeDim
 icons/iconw_lightningBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_lightning.tga
 		blendfunc blend
@@ -967,6 +1036,7 @@ icons/iconw_lightningBright
 icons/iconw_lightningDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_lightning.tga
 		blendfunc blend
@@ -981,6 +1051,7 @@ icons/iconw_lightningDim
 icons/iconw_machinegunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_machinegun.tga
 		blendfunc blend
@@ -995,6 +1066,7 @@ icons/iconw_machinegunBright
 icons/iconw_machinegunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_machinegun.tga
 		blendfunc blend
@@ -1009,6 +1081,7 @@ icons/iconw_machinegunDim
 icons/iconw_nailgunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/nailgun128.tga
 		blendfunc blend
@@ -1023,6 +1096,7 @@ icons/iconw_nailgunBright
 icons/iconw_nailgunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/nailgun128.tga
 		blendfunc blend
@@ -1037,6 +1111,7 @@ icons/iconw_nailgunDim
 icons/iconw_plasmaBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_plasma.tga
 		blendfunc blend
@@ -1051,6 +1126,7 @@ icons/iconw_plasmaBright
 icons/iconw_plasmaDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_plasma.tga
 		blendfunc blend
@@ -1065,6 +1141,7 @@ icons/iconw_plasmaDim
 icons/iconw_proxlauncherBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/proxmine.tga
 		blendfunc blend
@@ -1079,6 +1156,7 @@ icons/iconw_proxlauncherBright
 icons/iconw_proxlauncherDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/proxmine.tga
 		blendfunc blend
@@ -1093,6 +1171,7 @@ icons/iconw_proxlauncherDim
 icons/iconw_railgunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_railgun.tga
 		blendfunc blend
@@ -1107,6 +1186,7 @@ icons/iconw_railgunBright
 icons/iconw_railgunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_railgun.tga
 		blendfunc blend
@@ -1121,6 +1201,7 @@ icons/iconw_railgunDim
 icons/iconw_rocketBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_rocket.tga
 		blendfunc blend
@@ -1135,6 +1216,7 @@ icons/iconw_rocketBright
 icons/iconw_rocketDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_rocket.tga
 		blendfunc blend
@@ -1149,6 +1231,7 @@ icons/iconw_rocketDim
 icons/iconw_shotgunBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_shotgun.tga
 		blendfunc blend
@@ -1163,6 +1246,7 @@ icons/iconw_shotgunBright
 icons/iconw_shotgunDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/iconw_shotgun.tga
 		blendfunc blend
@@ -1177,6 +1261,7 @@ icons/iconw_shotgunDim
 icons/invisBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/invis.tga
 		blendfunc blend
@@ -1191,6 +1276,7 @@ icons/invisBright
 icons/invisDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/invis.tga
 		blendfunc blend
@@ -1205,6 +1291,7 @@ icons/invisDim
 icons/invulnerabilityBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/invulnerability.tga
 		blendfunc blend
@@ -1219,6 +1306,7 @@ icons/invulnerabilityBright
 icons/invulnerabilityDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/invulnerability.tga
 		blendfunc blend
@@ -1233,6 +1321,7 @@ icons/invulnerabilityDim
 icons/kamikazeBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/kamikaze.tga
 		blendfunc blend
@@ -1247,6 +1336,7 @@ icons/kamikazeBright
 icons/kamikazeDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/kamikaze.tga
 		blendfunc blend
@@ -1261,6 +1351,7 @@ icons/kamikazeDim
 icons/key_goldBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/key_gold.tga
 		blendfunc blend
@@ -1275,6 +1366,7 @@ icons/key_goldBright
 icons/key_goldDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/key_gold.tga
 		blendfunc blend
@@ -1289,6 +1381,7 @@ icons/key_goldDim
 icons/key_silverBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/key_silver.tga
 		blendfunc blend
@@ -1303,6 +1396,7 @@ icons/key_silverBright
 icons/key_silverDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/key_silver.tga
 		blendfunc blend
@@ -1317,6 +1411,7 @@ icons/key_silverDim
 icons/medkitBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/medkit.tga
 		blendfunc blend
@@ -1331,6 +1426,7 @@ icons/medkitBright
 icons/medkitDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/medkit.tga
 		blendfunc blend
@@ -1345,6 +1441,7 @@ icons/medkitDim
 icons/quadBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/quad.tga
 		blendfunc blend
@@ -1359,6 +1456,7 @@ icons/quadBright
 icons/quadDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/quad.tga
 		blendfunc blend
@@ -1373,6 +1471,7 @@ icons/quadDim
 icons/regenBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/regen.tga
 		blendfunc blend
@@ -1387,6 +1486,7 @@ icons/regenBright
 icons/regenDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/regen.tga
 		blendfunc blend
@@ -1401,6 +1501,7 @@ icons/regenDim
 icons/scoutBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/scout.tga
 		blendfunc blend
@@ -1415,6 +1516,7 @@ icons/scoutBright
 icons/scoutDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/scout.tga
 		blendfunc blend
@@ -1429,6 +1531,7 @@ icons/scoutDim
 icons/teleporterBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/teleporter.tga
 		blendfunc blend
@@ -1443,6 +1546,7 @@ icons/teleporterBright
 icons/teleporterDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/teleporter.tga
 		blendfunc blend
@@ -1457,6 +1561,7 @@ icons/teleporterDim
 icons/weap_hmgBright
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/weap_hmg.tga
 		blendfunc blend
@@ -1471,6 +1576,7 @@ icons/weap_hmgBright
 icons/weap_hmgDim
 {
 	nopicmip
+	novlcollapse
 	{
 		map icons/weap_hmg.tga
 		blendfunc blend

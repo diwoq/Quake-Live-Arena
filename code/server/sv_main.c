@@ -563,6 +563,8 @@ static void SV_ConnectionlessPacket(netadr_t from, msg_t* msg) {
     } else if (!Q_stricmp(c, "rcon")) {
         SVC_RemoteCommand(from, msg);
     } else if (!Q_stricmp(c, "disconnect")) {
+    } else if (!Q_stricmp(c, "infoResponse") && !com_dedicated->integer) {
+        CL_PacketEvent(from, msg);
     } else if (Steam_GS_HandlePacket(from, msg->data, msg->cursize)) {
     } else {
         Com_DPrintf("bad connectionless packet from %s:\n%s\n",

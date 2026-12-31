@@ -20,8 +20,9 @@
 #define CL_UPDATE_API "https://api.github.com/repos/foressssst/ioquakezero/releases/latest"
 #define CL_UPDATE_BETA_API "https://api.github.com/repos/foressssst/ioquakezero/releases?per_page=1"
 #define CL_UPDATE_RECHECK_MS 3600000
-#define CL_UPDATE_RELEASE_TAG "https://github.com/foressssst/ioquakezero/releases/tag/"
-#define CL_UPDATE_DOWNLOAD "https://github.com/foressssst/ioquakezero/releases/download/"
+#define CL_LAUNCHER_FILE_MAX 0x40000
+#define CL_UPDATE_RELEASE_TAG "https://github.com/foressssst/quakezero/releases/tag/"
+#define CL_UPDATE_DOWNLOAD "https://github.com/foressssst/quakezero/releases/download/"
 #define CL_UPDATE_TIMEOUT_MS 5000
 #define CL_CLUB_SITE "https://quakeclub.com"
 #define CL_SITE_IMAGE_MAX 0x100000
@@ -296,10 +297,13 @@ static qboolean CL_UpdateHttpGet(const char* address, clUpdateSink_t* sink, int 
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                             &status, &statusLen, WINHTTP_NO_HEADER_INDEX) &&
         status == 200) {
-        ok = qtrue;
-        while (WinHttpReadData(request, chunk, sizeof(chunk), &got) && got > 0) {
+        int total = 0;
+
+        while ((ok = WinHttpReadData(request, chunk, sizeof(chunk), &got) ? qtrue : qfalse) && got > 0) {
             CL_UpdateSinkWrite(sink, chunk, (int)got);
+            total += (int)got;
         }
+        ok = ok && Sys_HttpComplete(request, total) ? qtrue : qfalse;
     }
     if (request) {
         WinHttpCloseHandle(request);
@@ -1122,6 +1126,31 @@ static void CL_UpdateRecheckThread(void* unused) {
     CL_UpdateSet(&clUpdateState, CL_UpdateFromGitHub() ? CLU_DONE : CLU_FAILED);
 }
 
+char* CL_LauncherFile(const char* name) {
+    static const char* const roots[] = {"fs_homepath", "fs_basepath"};
+    int i;
+
+    for (i = 0; i < (int)ARRAY_LEN(roots); i++) {
+        FILE* file = Sys_FOpen(FS_BuildOSPath(Cvar_VariableString(roots[i]), com_basegame->string, name), "rb");
+        char* text;
+        size_t length;
+
+        if (!file) {
+            continue;
+        }
+        text = (char*)malloc(CL_LAUNCHER_FILE_MAX + 1);
+        if (!text) {
+            fclose(file);
+            return NULL;
+        }
+        length = fread(text, 1, CL_LAUNCHER_FILE_MAX, file);
+        text[length] = '\0';
+        fclose(file);
+        return text;
+    }
+    return NULL;
+}
+
 static qboolean CL_UpdateBetaChannel(void) {
     static const char* const names[] = {"launcher.toml", "launcher.cfg"};
     char* text;
@@ -1130,7 +1159,8 @@ static qboolean CL_UpdateBetaChannel(void) {
     int i;
 
     for (i = 0; i < (int)ARRAY_LEN(names); i++) {
-        if (FS_ReadFile(names[i], (void**)&text) <= 0 || !text) {
+        text = CL_LauncherFile(names[i]);
+        if (!text) {
             continue;
         }
         for (line = text; line && *line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
@@ -1146,7 +1176,7 @@ static qboolean CL_UpdateBetaChannel(void) {
                 beta = strstr(buf, "beta") != NULL;
             }
         }
-        FS_FreeFile(text);
+        free(text);
         return beta;
     }
     return qfalse;

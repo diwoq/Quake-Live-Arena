@@ -25,10 +25,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define HRTF_FILE "sound/hrtf/kemar.hrtf"
 #define HRTF_MAGIC "IOQLHRTF"
 #define HRTF_HEADER 48
-#define HRTF_MAX_TAPS 128
+#define HRTF_MAX_TAPS 144
+#define HRTF_LEAD 8
+#define HRTF_HALF 16
 #define HRTF_MAX_DELAY 64
 #define HRTF_BLOCK 1024
-#define HRTF_FADE 256
+#define HRTF_FADE 512
 #define HRTF_RAW 16384
 
 cvar_t* s_hrtf;
@@ -75,8 +77,9 @@ static short S_HrtfShort(const byte* p) {
 
 static qboolean S_HrtfLoad(void) {
     byte* buf;
-    int len, version, rate, taps, numEl, numAz, elMin, elStep, azStep, frac, cells, outTaps, i, k;
-    float scale, ratio, maxDelay;
+    int len, version, rate, taps, numEl, numAz, elMin, elStep, azStep, frac, cells, outTaps, lead, i, j, k;
+    float scale, ratio, maxDelay, minDelay;
+    float* kernels;
     const byte* delays;
     const byte* coefs;
 
@@ -113,7 +116,8 @@ static qboolean S_HrtfLoad(void) {
     }
 
     ratio = (float)dma.speed / rate;
-    outTaps = (int)ceil(taps * ratio);
+    lead = dma.speed == rate ? 0 : (int)(HRTF_LEAD * ratio);
+    outTaps = (int)ceil(taps * ratio) + lead;
     if (outTaps < 1 || outTaps > HRTF_MAX_TAPS) {
         FS_FreeFile(buf);
         return qfalse;
@@ -125,7 +129,15 @@ static qboolean S_HrtfLoad(void) {
     hrtf.coefs = Z_Malloc(cells * outTaps * sizeof(float));
     hrtf.delays = Z_Malloc(cells * sizeof(float));
 
+    kernels = Z_Malloc(outTaps * HRTF_HALF * 2 * sizeof(float));
+    for (k = 0; k < outTaps; k++) {
+        double x = (k - lead) / (double)ratio;
+
+        S_ResampleKernel(kernels + k * HRTF_HALF * 2, HRTF_HALF, x - floor(x), 1.0);
+    }
+
     maxDelay = 0.0f;
+    minDelay = HRTF_MAX_DELAY;
     for (i = 0; i < cells; i++) {
         const byte* in = coefs + i * taps * 2;
         float* out = hrtf.coefs + i * outTaps;
@@ -134,20 +146,35 @@ static qboolean S_HrtfLoad(void) {
         if (hrtf.delays[i] < 0.0f) {
             hrtf.delays[i] = 0.0f;
         }
+        minDelay = MIN(minDelay, hrtf.delays[i]);
         if (hrtf.delays[i] > maxDelay) {
             maxDelay = hrtf.delays[i];
         }
 
         for (k = 0; k < outTaps; k++) {
-            float x = k / ratio;
-            int i0 = (int)x;
-            float t = x - i0;
-            float a = i0 < taps ? S_HrtfShort(in + i0 * 2) : 0.0f;
-            float b = i0 + 1 < taps ? S_HrtfShort(in + (i0 + 1) * 2) : 0.0f;
+            double x = (k - lead) / (double)ratio;
+            int i0 = (int)floor(x);
+            float sum = 0.0f;
 
-            out[k] = (a + (b - a) * t) * scale / ratio;
+            if (!lead) {
+                out[k] = S_HrtfShort(in + k * 2) * scale;
+                continue;
+            }
+            for (j = 0; j < HRTF_HALF * 2; j++) {
+                const int at = i0 + j - (HRTF_HALF - 1);
+
+                if (at >= 0 && at < taps) {
+                    sum += kernels[k * HRTF_HALF * 2 + j] * S_HrtfShort(in + at * 2);
+                }
+            }
+            out[k] = sum * scale / ratio;
         }
     }
+    Z_Free(kernels);
+    for (i = 0; i < cells; i++) {
+        hrtf.delays[i] -= minDelay;
+    }
+    maxDelay -= minDelay;
     FS_FreeFile(buf);
 
     if (maxDelay + 1.0f > HRTF_MAX_DELAY) {
@@ -257,65 +284,6 @@ static void S_HrtfBuild(const vec3_t dir, float gain, hrtfFilter_t* f) {
     }
 }
 
-static void S_HrtfFetch(const sfx_t* sc, qboolean loop, int from, int n, float* out) {
-    int i = 0;
-    const int len = sc->soundLength;
-    const int chans = sc->soundChannels;
-
-    while (i < n) {
-        int frame = from + i;
-        int sample, offset, run, c;
-        const sndBuffer* chunk;
-        const short* src;
-
-        if (loop) {
-            frame %= len;
-            if (frame < 0) {
-                frame += len;
-            }
-        } else if (frame < 0) {
-            run = -frame < n - i ? -frame : n - i;
-            Com_Memset(out + i, 0, run * sizeof(float));
-            i += run;
-            continue;
-        } else if (frame >= len) {
-            Com_Memset(out + i, 0, (n - i) * sizeof(float));
-            return;
-        }
-
-        sample = frame * chans;
-        offset = sample % SND_CHUNK_SIZE;
-        chunk = sc->soundData;
-        for (c = sample / SND_CHUNK_SIZE; c > 0 && chunk; c--) {
-            chunk = chunk->next;
-        }
-        if (!chunk) {
-            Com_Memset(out + i, 0, (n - i) * sizeof(float));
-            return;
-        }
-
-        run = (SND_CHUNK_SIZE - offset) / chans;
-        if (run > n - i) {
-            run = n - i;
-        }
-        if (run > len - frame) {
-            run = len - frame;
-        }
-
-        src = chunk->sndChunk + offset;
-        if (chans == 2) {
-            for (c = 0; c < run; c++) {
-                out[i + c] = (src[c * 2] + src[c * 2 + 1]) * 0.5f;
-            }
-        } else {
-            for (c = 0; c < run; c++) {
-                out[i + c] = src[c];
-            }
-        }
-        i += run;
-    }
-}
-
 static void S_HrtfConvolve(const hrtfFilter_t* f, int ear, int n, float* out) {
     int i, k;
     const int taps = hrtf.taps;
@@ -334,10 +302,10 @@ static void S_HrtfConvolve(const hrtfFilter_t* f, int ear, int n, float* out) {
     }
 }
 
-qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, int sampleOffset, portable_samplepair_t* samp, int vol, qboolean loop) {
+qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, double base, paintSample_t* samp, float vol, qboolean loop) {
     hrtfState_t* st = ch->hrtf;
     float scale, g;
-    int base, done, n, fade, i, history;
+    int done, n, fade, i, history;
     qboolean blend;
 
     if (!st || !hrtf.loaded || hrtf.speed != dma.speed || sc->soundChannels <= 0 || sc->soundLength <= 0) {
@@ -345,7 +313,6 @@ qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, int sample
     }
 
     history = hrtf.history;
-    base = ch->doppler ? (int)(sampleOffset * ch->oldDopplerScale) : sampleOffset;
     scale = (ch->doppler && ch->dopplerScale != 1.0f) ? ch->dopplerScale : 1.0f;
     if (scale != 1.0f && (int)((HRTF_RAW - 2) / scale) - history < 1) {
         return qfalse;
@@ -366,7 +333,7 @@ qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, int sample
         }
 
         if (scale == 1.0f) {
-            S_HrtfFetch(sc, loop, base + done - history, history + n, hrtfIn);
+            S_FetchSound(sc, loop, (int)base + done - history, history + n, -1, hrtfIn);
         } else {
             int from, to;
             const int limit = (int)((HRTF_RAW - 2) / scale) - history;
@@ -376,7 +343,7 @@ qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, int sample
             }
             from = (int)floor(base + (done - history) * scale);
             to = (int)floor(base + (done + n) * scale) + 1;
-            S_HrtfFetch(sc, loop, from, to - from, hrtfRaw);
+            S_FetchSound(sc, loop, from, to - from, -1, hrtfRaw);
             for (i = 0; i < history + n; i++) {
                 int a = (int)floor(base + (done - history + i) * scale) - from;
                 int b = (int)floor(base + (done - history + i + 1) * scale) - from;
@@ -407,8 +374,8 @@ qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, int sample
         }
 
         for (i = 0; i < n; i++) {
-            samp[done + i].left += (int)hrtfOut[0][i];
-            samp[done + i].right += (int)hrtfOut[1][i];
+            samp[done + i].left += hrtfOut[0][i];
+            samp[done + i].right += hrtfOut[1][i];
         }
     }
 

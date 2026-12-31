@@ -986,6 +986,11 @@ void BG_PlayerStateToEntityState(playerState_t* ps, entityState_t* s, qboolean s
 #define IOQL_MOVECREDIT_VERSION 40001
 
 int BG_IoqlVersion(const char* s);
+#define QZ_CHANNEL_STABLE 1
+#define QZ_CHANNEL_PREVIEW 2
+#define QZ_CHANNEL_BETA 3
+
+int BG_QzChannel(const char* s);
 
 qboolean BG_PlayerTouchesItem(playerState_t* ps, entityState_t* item, int atTime, int itemHeight);
 

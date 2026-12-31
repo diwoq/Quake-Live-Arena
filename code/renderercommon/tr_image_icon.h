@@ -22,6 +22,14 @@ any later version.
 #define ICON_SPEED		0.22f
 #define ICON_CONTRAST	1.5f
 #define ICON_SOLID		24
+#define ICON_VERSION	2
+
+#define RING_ANGLES		360
+#define RING_TURNS		4
+#define RING_REACH		3
+#define RING_SLACK		0.05f
+#define RING_INNER		16
+#define RING_FADE		4
 
 typedef struct {
 	int		width, height;
@@ -303,6 +311,153 @@ static void R_IconFillColors( const byte *pic, int width, int height, float *col
 	}
 }
 
+typedef struct {
+	float	raw[ICON_SIDE][4][RING_ANGLES];
+	float	even[ICON_SIDE][4][RING_ANGLES];
+	float	turns[ICON_SIDE][4][RING_TURNS][2];
+	float	wave[RING_TURNS][RING_ANGLES][2];
+	float	keep[ICON_SIDE], weight[ICON_SIDE];
+} iconRings_t;
+
+static qboolean R_IconRingIsEven( const iconRings_t *g, int count, int r ) {
+	int c, a, k;
+
+	for ( c = 0; c < 4; c++ ) {
+		for ( a = 0; a < RING_ANGLES; a++ ) {
+			float low = g->even[r][c][a], high = low;
+
+			for ( k = MAX( r - RING_REACH, 0 ); k <= MIN( r + RING_REACH, count - 1 ); k++ ) {
+				low = MIN( low, g->even[k][c][a] );
+				high = MAX( high, g->even[k][c][a] );
+			}
+			if ( g->raw[r][c][a] < low - RING_SLACK || g->raw[r][c][a] > high + RING_SLACK ) {
+				return qfalse;
+			}
+		}
+	}
+	return qtrue;
+}
+
+static void R_IconRoundRings( byte *pic, int width, int height ) {
+	const float	centerX = ( width - 1 ) * 0.5f, centerY = ( height - 1 ) * 0.5f;
+	const int	count = MIN( width, height ) - 1;
+	iconRings_t	*g;
+	float		most = 0.0f;
+	int			x, y, r, c, a, k;
+
+	if ( count > ICON_SIDE || count <= RING_INNER ) {
+		return;
+	}
+	g = (iconRings_t *)ri.Malloc( sizeof( *g ) );
+	for ( k = 0; k < RING_TURNS; k++ ) {
+		for ( a = 0; a < RING_ANGLES; a++ ) {
+			g->wave[k][a][0] = (float)cos( k * a * 2.0 * M_PI / RING_ANGLES );
+			g->wave[k][a][1] = (float)sin( k * a * 2.0 * M_PI / RING_ANGLES );
+		}
+	}
+	for ( r = 0; r < count; r++ ) {
+		for ( a = 0; a < RING_ANGLES; a++ ) {
+			const float	atX = centerX + r * 0.5f * g->wave[1][a][0], atY = centerY + r * 0.5f * g->wave[1][a][1];
+			const int	left = MIN( MAX( (int)atX, 0 ), width - 2 ), top = MIN( MAX( (int)atY, 0 ), height - 2 );
+			const float	u = atX - left, v = atY - top;
+			const float	part[4] = { ( 1.0f - u ) * ( 1.0f - v ), u * ( 1.0f - v ), ( 1.0f - u ) * v, u * v };
+			float		sum[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+			for ( k = 0; k < 4; k++ ) {
+				const byte	*from = pic + ( ( top + ( k >> 1 ) ) * width + left + ( k & 1 ) ) * 4;
+				const float	alpha = part[k] * from[3] * ( 1.0f / 255.0f );
+
+				for ( c = 0; c < 3; c++ ) {
+					sum[c] += alpha * from[c] * ( 1.0f / 255.0f );
+				}
+				sum[3] += alpha;
+			}
+			for ( c = 0; c < 4; c++ ) {
+				g->raw[r][c][a] = sum[c];
+			}
+		}
+		for ( c = 0; c < 4; c++ ) {
+			for ( k = 0; k < RING_TURNS; k++ ) {
+				float re = 0.0f, im = 0.0f;
+
+				for ( a = 0; a < RING_ANGLES; a++ ) {
+					re += g->raw[r][c][a] * g->wave[k][a][0];
+					im += g->raw[r][c][a] * g->wave[k][a][1];
+				}
+				g->turns[r][c][k][0] = re * ( k ? 2.0f : 1.0f ) / RING_ANGLES;
+				g->turns[r][c][k][1] = im * ( k ? 2.0f : 1.0f ) / RING_ANGLES;
+			}
+			for ( a = 0; a < RING_ANGLES; a++ ) {
+				float sum = 0.0f;
+
+				for ( k = 0; k < RING_TURNS; k++ ) {
+					sum += g->turns[r][c][k][0] * g->wave[k][a][0] + g->turns[r][c][k][1] * g->wave[k][a][1];
+				}
+				g->even[r][c][a] = sum;
+			}
+		}
+	}
+	for ( r = 0; r < count; r++ ) {
+		g->weight[r] = r >= RING_INNER && R_IconRingIsEven( g, count, r ) ? 1.0f : 0.0f;
+	}
+	for ( r = 0; r < count; r++ ) {
+		g->keep[r] = 1.0f;
+		for ( k = MAX( r - RING_FADE, 0 ); k <= MIN( r + RING_FADE, count - 1 ); k++ ) {
+			g->keep[r] = MIN( g->keep[r], g->weight[k] );
+		}
+	}
+	for ( r = 0; r < count; r++ ) {
+		g->weight[r] = 0.0f;
+		for ( k = r - RING_FADE; k <= r + RING_FADE; k++ ) {
+			g->weight[r] += g->keep[MIN( MAX( k, 0 ), count - 1 )] / ( RING_FADE * 2 + 1 );
+		}
+		most = MAX( most, g->weight[r] );
+	}
+	for ( y = 0; y < height && most > 0.0f; y++ ) {
+		for ( x = 0; x < width; x++ ) {
+			const float	dx = x - centerX, dy = y - centerY;
+			const float	away = sqrtf( dx * dx + dy * dy ), at = away * 2.0f;
+			const float	part = at - (int)at;
+			byte		*to = pic + ( y * width + x ) * 4;
+			float		mix, turn[RING_TURNS][2], color[4];
+
+			r = (int)at;
+			if ( r < 1 || r >= count - 1 ) {
+				continue;
+			}
+			mix = g->weight[r] + ( g->weight[r + 1] - g->weight[r] ) * part;
+			if ( mix <= 0.0f ) {
+				continue;
+			}
+			turn[0][0] = 1.0f;
+			turn[0][1] = 0.0f;
+			for ( k = 1; k < RING_TURNS; k++ ) {
+				turn[k][0] = ( turn[k - 1][0] * dx - turn[k - 1][1] * dy ) / away;
+				turn[k][1] = ( turn[k - 1][1] * dx + turn[k - 1][0] * dy ) / away;
+			}
+			for ( c = 3; c >= 0; c-- ) {
+				const float	was = to[c] * ( 1.0f / 255.0f ) * ( c < 3 ? to[3] * ( 1.0f / 255.0f ) : 1.0f );
+				float		sum = 0.0f;
+
+				for ( k = 0; k < RING_TURNS; k++ ) {
+					const float *in = g->turns[r][c][k], *out = g->turns[r + 1][c][k];
+
+					sum += ( in[0] + ( out[0] - in[0] ) * part ) * turn[k][0] + ( in[1] + ( out[1] - in[1] ) * part ) * turn[k][1];
+				}
+				color[c] = was + ( sum - was ) * mix;
+			}
+			color[3] = MIN( MAX( color[3], 0.0f ), 1.0f );
+			if ( color[3] > 1.0f / 255.0f ) {
+				for ( c = 0; c < 3; c++ ) {
+					to[c] = (byte)( MIN( MAX( color[c] / color[3], 0.0f ), 1.0f ) * 255.0f + 0.5f );
+				}
+			}
+			to[3] = (byte)( color[3] * 255.0f + 0.5f );
+		}
+	}
+	ri.Free( g );
+}
+
 static byte *R_EnlargeIcon( const byte *pic, int *width, int *height, int factor ) {
 	iconWork_t	*w;
 	float		*planes, *parts, *scratch;
@@ -315,7 +470,7 @@ static byte *R_EnlargeIcon( const byte *pic, int *width, int *height, int factor
 	total = ( bigWidth + 2 ) * ( bigHeight + 2 );
 	w = (iconWork_t *)ri.Malloc( sizeof( *w ) );
 	planes = (float *)ri.Malloc( ( total * 6 + size * 8 ) * sizeof( float ) );
-	out = (byte *)ri.Malloc( bigWidth * bigHeight * 4 );
+	out = (byte *)ri.Malloc( bigWidth * bigHeight * 4 + sizeof( int ) );
 	Com_Memset( planes, 0, total * 6 * sizeof( float ) );
 	w->width = *width;
 	w->height = *height;
@@ -377,6 +532,7 @@ static byte *R_EnlargeIcon( const byte *pic, int *width, int *height, int factor
 	}
 	ri.Free( planes );
 	ri.Free( w );
+	R_IconRoundRings( out, bigWidth, bigHeight );
 	*width = bigWidth;
 	*height = bigHeight;
 	return out;
@@ -385,7 +541,7 @@ static byte *R_EnlargeIcon( const byte *pic, int *width, int *height, int factor
 static qboolean R_SharpenIcon( byte **pic, int *width, int *height ) {
 	const int	side = MAX( *width, *height ), bytes = *width * *height * 4;
 	const int	factor = side <= ICON_SIDE / 4 ? 4 : 2;
-	const int	bigBytes = bytes * factor * factor;
+	const int	bigBytes = bytes * factor * factor, version = ICON_VERSION;
 	unsigned	key = 2166136261u;
 	char		file[MAX_QPATH];
 	byte		*big, *saved = NULL;
@@ -398,14 +554,16 @@ static qboolean R_SharpenIcon( byte **pic, int *width, int *height ) {
 		key = ( key ^ ( *pic )[i] ) * 16777619u;
 	}
 	Com_sprintf( file, sizeof( file ), "icons/%ix%i-%08x.raw", *width, *height, key );
-	if ( ri.FS_ReadCacheFile( file, (void **)&saved ) == bigBytes && saved ) {
+	if ( ri.FS_ReadCacheFile( file, (void **)&saved ) == bigBytes + (int)sizeof( version ) && saved &&
+		!memcmp( saved + bigBytes, &version, sizeof( version ) ) ) {
 		big = (byte *)ri.Malloc( bigBytes );
 		Com_Memcpy( big, saved, bigBytes );
 		*width *= factor;
 		*height *= factor;
 	} else {
 		big = R_EnlargeIcon( *pic, width, height, factor );
-		ri.FS_WriteCacheFile( file, big, bigBytes );
+		Com_Memcpy( big + bigBytes, &version, sizeof( version ) );
+		ri.FS_WriteCacheFile( file, big, bigBytes + (int)sizeof( version ) );
 	}
 	if ( saved ) {
 		ri.FS_FreeFile( saved );

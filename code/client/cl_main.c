@@ -3050,6 +3050,36 @@ qboolean CL_InitDownloads(void) {
     return qtrue;
 }
 
+#define CL_ANNOUNCER_QUAKE3 5
+#define CL_ANNOUNCER_QUAKE3_ITEM 609890750ull
+
+static void CL_AnnouncerFrame(qboolean starting) {
+    static qboolean mounted;
+    static qboolean failed;
+    int ready;
+
+    if (mounted) {
+        return;
+    }
+    if (Cvar_VariableIntegerValue("cg_announcer") != CL_ANNOUNCER_QUAKE3) {
+        failed = qfalse;
+        return;
+    }
+    if (failed) {
+        return;
+    }
+    ready = Steam_WorkshopAnnouncer(CL_ANNOUNCER_QUAKE3_ITEM);
+    if (ready > 0) {
+        mounted = qtrue;
+        if (!starting) {
+            Cvar_Get("cg_announcer", "1", 0)->modificationCount++;
+        }
+    } else if (ready < 0) {
+        failed = qtrue;
+        Com_Printf("The Quake 3 announcer could not be downloaded, using the default voice.\n");
+    }
+}
+
 void CL_WorkshopFrame(void) {
     char missing[2048];
 
@@ -3886,17 +3916,25 @@ static void CL_QueueInfo(netadr_t from, msg_t* msg) {
     }
 }
 
-static qboolean CL_QueueRemoteCanLeave(void) {
-    const char* warmup;
+int CL_WarmupTime(void) {
+    const char* warmup = cl.gameState.stringData + cl.gameState.stringOffsets[CS_WARMUP];
 
+    // OSP also sends plain integer deadlines, including -1 for ready-up.
+    return atoi(*warmup == '\\' ? Info_ValueForKey(warmup, "time") : warmup);
+}
+
+qboolean CL_QueueWaiting(void) {
+    return clQueue.active || clQueue.offered ? qtrue : qfalse;
+}
+
+qboolean CL_QueueRemoteCanLeave(void) {
     if (!cl.snap.valid) {
         return qfalse;
     }
     if (cl.snap.ps.persistant[PERS_TEAM] == TEAM_SPECTATOR) {
         return qtrue;
     }
-    warmup = cl.gameState.stringData + cl.gameState.stringOffsets[CS_WARMUP];
-    return atoi(warmup) != 0 ? qtrue : qfalse;
+    return CL_WarmupTime() != 0 ? qtrue : qfalse;
 }
 
 static void CL_QueueFrame(void) {
@@ -4008,7 +4046,7 @@ void CL_QueueDraw(void) {
         }
     } else if (cls.realtime < clQueue.noticeUntil) {
         Q_strncpyz(text, clQueue.notice, sizeof(text));
-    } else {
+    } else if (!CL_FavoriteNotice(text, sizeof(text))) {
         return;
     }
     if (CL_IntroCoversUI() || !cls.whiteShader) {
@@ -4250,6 +4288,9 @@ void CL_ConnectionlessPacket(netadr_t from, msg_t* msg) {
     }
 
     if (!Q_stricmp(c, "infoResponse")) {
+        if (CL_FavoriteInfo(from, msg)) {
+            return;
+        }
         CL_QueueInfo(from, msg);
         CL_ServerInfoPacket(from, msg);
         return;
@@ -4550,6 +4591,7 @@ static void CL_BackgroundFrame(void) {
     CL_SteamServersFrame();
 
     CL_WorkshopFrame();
+    CL_AnnouncerFrame(qfalse);
     CL_WarmPlayers();
     if (!com_demoWindowParent) {
         CL_UpdateFrame();
@@ -4564,6 +4606,8 @@ static void CL_BackgroundFrame(void) {
 
     CL_WebImage_Frame();
     CL_Discord_Frame();
+    CL_MusicFrame();
+    CL_FavoritesFrame();
 }
 
 void CL_Frame(int msec) {
@@ -4739,11 +4783,20 @@ static __attribute__((format(printf, 2, 3))) void QDECL CL_RefPrintf(int print_l
     }
 }
 
+static Q_ATOMIC int cl_refJobs;
+
+static void CL_RefJobsSubmit(void (*function)(void*), void* data) {
+    Com_JobsSubmitCounted(function, data, &cl_refJobs);
+}
+
 void CL_ShutdownRef(void) {
     CL_IntroShutdown();
 
     if (re.Shutdown) {
         re.Shutdown(qtrue);
+    }
+    while (cl_refJobs) {
+        Sys_ThreadYield();
     }
 
     Com_Memset(&re, 0, sizeof(re));
@@ -4920,7 +4973,7 @@ void CL_InitRef(void) {
     ri.LateTurnMark = CL_LateTurnMark;
     ri.LateTurnRead = CL_LateTurnRead;
     ri.Inflate = CL_RefInflate;
-    ri.JobsSubmit = Com_JobsSubmit;
+    ri.JobsSubmit = CL_RefJobsSubmit;
     ri.JobWorkers = Com_JobWorkers;
     ri.Sleep = Sys_Sleep;
     ri.ThreadYield = Sys_ThreadYield;
@@ -5567,6 +5620,10 @@ void CL_Init(void) {
 
     Cvar_Set("cl_running", "1");
 
+    CL_MusicInit();
+    CL_FavoritesInit();
+    CL_AnnouncerFrame(qtrue);
+
     Com_Printf("----- Client Initialization Complete -----\n");
 }
 
@@ -5591,6 +5648,8 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     noGameRestart = quit;
 
     CL_Discord_Shutdown();
+    CL_MusicShutdown();
+    CL_FavoritesShutdown();
     CL_VoiceVolumesSave();
 
     if (disconnect)

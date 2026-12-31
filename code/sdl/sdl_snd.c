@@ -30,7 +30,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 qboolean snd_inited = qfalse;
 
-cvar_t* s_sdlBits;
 cvar_t* s_sdlSpeed;
 cvar_t* s_sdlChannels;
 cvar_t* s_sdlDevSamps;
@@ -40,11 +39,11 @@ static SDL_AudioStream* sdlPlaybackStream;
 static SDL_AtomicInt sdlMuted;
 
 static int SNDDMA_FrameSize(void) {
-    return dma.channels * (dma.samplebits / 8);
+    return dma.channels * (int)sizeof(float);
 }
 
 static void SDLCALL SNDDMA_AudioCallback(void* userdata, SDL_AudioStream* stream, int additional, int total) {
-    short mix[4096];
+    float mix[4096];
     const int frameSize = SNDDMA_FrameSize();
 
     (void)userdata;
@@ -53,8 +52,8 @@ static void SDLCALL SNDDMA_AudioCallback(void* userdata, SDL_AudioStream* stream
     while (additional > 0) {
         const int frames = SDL_min((additional + frameSize - 1) / frameSize, (int)sizeof(mix) / frameSize);
 
-        if (!S_MixSound((byte*)mix, frames) || SDL_GetAtomicInt(&sdlMuted)) {
-            Com_Memset(mix, dma.samplebits == 8 ? 0x80 : 0, frames * frameSize);
+        if (!S_MixSound(mix, frames) || SDL_GetAtomicInt(&sdlMuted)) {
+            Com_Memset(mix, 0, frames * frameSize);
         }
         SDL_PutAudioStreamData(stream, mix, frames * frameSize);
         additional -= frames * frameSize;
@@ -151,8 +150,7 @@ qboolean SNDDMA_Init(void) {
     if (snd_inited)
         return qtrue;
 
-    if (!s_sdlBits) {
-        s_sdlBits = Cvar_Get("s_sdlBits", "16", CVAR_ARCHIVE);
+    if (!s_sdlSpeed) {
         s_sdlSpeed = Cvar_Get("s_sdlSpeed", "0", CVAR_ARCHIVE);
         s_sdlChannels = Cvar_Get("s_sdlChannels", "2", CVAR_ARCHIVE);
         s_sdlDevSamps = Cvar_Get("s_sdlDevSamps", "0", CVAR_ARCHIVE);
@@ -169,27 +167,11 @@ qboolean SNDDMA_Init(void) {
 
     Com_Printf("SDL audio driver is \"%s\".\n", SDL_GetCurrentAudioDriver());
 
-    tmp = ((int)s_sdlBits->value);
-    if ((tmp != 16) && (tmp != 8))
-        tmp = 16;
-
     SDL_zero(spec);
-    spec.freq = (int)s_sdlSpeed->value;
-    if (!spec.freq)
-        spec.freq = 22050;
-    spec.format = ((tmp == 16) ? SDL_AUDIO_S16 : SDL_AUDIO_U8);
+    spec.freq = s_sdlSpeed->integer == 48000 ? 48000 : 44100;
+    spec.format = SDL_AUDIO_F32;
     spec.channels = s_sdlChannels->integer == 1 ? 1 : 2;
-
-    if (s_sdlDevSamps->value)
-        samples = s_sdlDevSamps->value;
-    else if (spec.freq <= 11025)
-        samples = 256;
-    else if (spec.freq <= 22050)
-        samples = 512;
-    else if (spec.freq <= 44100)
-        samples = 1024;
-    else
-        samples = 2048;
+    samples = s_sdlDevSamps->integer > 0 ? s_sdlDevSamps->integer : 512;
 
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, va("%d", samples));
 
@@ -253,9 +235,9 @@ void SNDDMA_Unlock(void) {
         SDL_UnlockAudioStream(sdlPlaybackStream);
 }
 
-void SNDDMA_PlayRecorded(const byte* data, int bytes) {
+void SNDDMA_PlayRecorded(const float* data, int frames) {
     const int limit = dma.speed / 5 * SNDDMA_FrameSize();
 
     if (sdlPlaybackStream && !SDL_GetAtomicInt(&sdlMuted) && SDL_GetAudioStreamQueued(sdlPlaybackStream) < limit)
-        SDL_PutAudioStreamData(sdlPlaybackStream, data, bytes);
+        SDL_PutAudioStreamData(sdlPlaybackStream, data, frames * SNDDMA_FrameSize());
 }

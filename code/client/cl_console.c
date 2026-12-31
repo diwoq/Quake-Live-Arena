@@ -538,20 +538,153 @@ static int Con_CellColumn(const uint64_t* text, int x) {
     return col;
 }
 
-static void Con_RowLinks(const uint64_t* text, int width, float x0, float y, float adv, float asc, float cellH) {
-    static const vec4_t underline = {0.86f, 0.86f, 0.90f, 0.90f};
-    int x, len, i, n;
+static void Con_TextColumns(const char* chars, int count, short* cols) {
+    int i, col = -1;
+
+    for (i = 0; i < count; i++) {
+        if ((((byte)chars[i]) & 0xc0) != 0x80 || col < 0) {
+            col++;
+        }
+        cols[i] = (short)col;
+    }
+}
+#define CON_RUN_SHADOW 100
+#define CON_RUN_MKSHADOW 101
+#define CON_RUN_MKTEXT 102
+
+#define CON_CACHED_ROWS 128
+#define CON_CACHED_RUNS 96
+#define CON_CACHED_LINKS 16
+#define CON_ROW_LINKS (CON_MAXLINEWIDTH / 4 + 1)
+
+typedef struct {
+    short start, len, col;
+    int id;
+} conRun_t;
+
+typedef struct {
+    short start, len, firstCol, lastCol;
+    qboolean bare;
+} conRowLink_t;
+
+typedef struct {
+    int count;
+    int numRuns, numShadows, numLinks;
+    uint64_t text[CON_MAXLINEWIDTH];
+    char chars[CON_MAXLINEWIDTH];
+    conRun_t runs[CON_CACHED_RUNS];
+    conRun_t shadows[CON_CACHED_RUNS];
+    conRowLink_t links[CON_CACHED_LINKS];
+} conRow_t;
+
+static conRow_t con_rows[CON_CACHED_ROWS];
+
+static int Con_FindRowLinks(const uint64_t* text, int width, conRowLink_t* links, int maxLinks) {
+    int x, len, count = 0;
     qboolean bare;
 
     for (x = 0; x < width; x++) {
-        float lx, lw;
-
         len = Con_LinkLength(text, width, x, &bare);
         if (!len) {
             continue;
         }
-        lx = x0 + Con_CellColumn(text, x) * adv;
-        lw = (Con_CellColumn(text, x + len - 1) - Con_CellColumn(text, x) + 1) * adv;
+        if (count < maxLinks) {
+            links[count].start = (short)x;
+            links[count].len = (short)len;
+            links[count].firstCol = (short)Con_CellColumn(text, x);
+            links[count].lastCol = (short)Con_CellColumn(text, x + len - 1);
+            links[count].bare = bare;
+        }
+        count++;
+        x += len - 1;
+    }
+    return count;
+}
+
+static int Con_SplitRuns(const char* chars, const int* ids, const short* cols, int count, conRun_t* runs, int maxRuns) {
+    int i = 0, num = 0;
+
+    while (i < count) {
+        int start, len;
+
+        if (chars[i] == ' ' || (((byte)chars[i]) & 0xc0) == 0x80) {
+            i++;
+            continue;
+        }
+
+        start = i;
+        if ((byte)chars[i] >= 0x80) {
+            do {
+                i++;
+            } while (i < count && i - start < 4 && (((byte)chars[i]) & 0xc0) == 0x80);
+            len = i - start;
+        } else {
+            while (i < count && (byte)chars[i] < 0x80 && (chars[i] == ' ' || ids[i] == ids[start])) {
+                i++;
+            }
+            len = i - start;
+            while (len > 0 && chars[start + len - 1] == ' ') {
+                len--;
+            }
+        }
+        if (num < maxRuns) {
+            runs[num].start = (short)start;
+            runs[num].len = (short)len;
+            runs[num].id = ids[start];
+            runs[num].col = cols[start];
+        }
+        num++;
+    }
+    return num;
+}
+
+static const conRow_t* Con_CachedRow(int row, const uint64_t* text, int count) {
+    conRow_t* r = &con_rows[row % CON_CACHED_ROWS];
+    int ids[CON_MAXLINEWIDTH];
+    short cols[CON_MAXLINEWIDTH];
+    int x;
+
+    if (count <= 0 || count > CON_MAXLINEWIDTH) {
+        return NULL;
+    }
+    if (r->count == count && !memcmp(r->text, text, count * sizeof(*text))) {
+        return r;
+    }
+
+    r->count = count;
+    memcpy(r->text, text, count * sizeof(*text));
+    for (x = 0; x < count; x++) {
+        r->chars[x] = (char)(text[x] & 0xff);
+        ids[x] = (int)(text[x] >> 8);
+    }
+    Con_TextColumns(r->chars, count, cols);
+    r->numRuns = Con_SplitRuns(r->chars, ids, cols, count, r->runs, CON_CACHED_RUNS);
+    for (x = 0; x < count; x++) {
+        ids[x] = CON_RUN_SHADOW;
+    }
+    r->numShadows = Con_SplitRuns(r->chars, ids, cols, count, r->shadows, CON_CACHED_RUNS);
+    r->numLinks = Con_FindRowLinks(text, count, r->links, CON_CACHED_LINKS);
+    return r;
+}
+
+static void Con_RowLinks(const conRow_t* cached, const uint64_t* text, int width, float x0, float y, float adv, float asc, float cellH) {
+    static const vec4_t underline = {0.86f, 0.86f, 0.90f, 0.90f};
+    conRowLink_t found[CON_ROW_LINKS];
+    const conRowLink_t* links;
+    int k, i, n, count;
+
+    if (cached && cached->numLinks <= CON_CACHED_LINKS) {
+        links = cached->links;
+        count = cached->numLinks;
+    } else {
+        links = found;
+        count = MIN(Con_FindRowLinks(text, width, found, CON_ROW_LINKS), CON_ROW_LINKS);
+    }
+
+    for (k = 0; k < count; k++, links++) {
+        const float lx = x0 + links->firstCol * adv;
+        const float lw = (links->lastCol - links->firstCol + 1) * adv;
+
         if (con.numLinks < CON_MAX_LINKS) {
             conLink_t* l = &con.links[con.numLinks++];
 
@@ -560,17 +693,16 @@ static void Con_RowLinks(const uint64_t* text, int width, float x0, float y, flo
             l->w = lw;
             l->h = cellH;
             l->url[0] = '\0';
-            if (bare) {
+            if (links->bare) {
                 Q_strncpyz(l->url, "https://", sizeof(l->url));
             }
             n = (int)strlen(l->url);
-            for (i = 0; i < len && n < CON_MAX_URL - 1; i++) {
-                l->url[n++] = (char)(text[x + i] & 0xff);
+            for (i = 0; i < links->len && n < CON_MAX_URL - 1; i++) {
+                l->url[n++] = (char)(text[links->start + i] & 0xff);
             }
             l->url[n] = '\0';
         }
         Con_FillRectPx(lx, y + 2.0f, lw, 1.0f, underline);
-        x += len - 1;
     }
 }
 
@@ -2053,20 +2185,6 @@ void Con_DrawNotify(void) {
                      CON_CELL_WIDTH, CON_CELL_HEIGHT, qtrue, textColor);
 }
 
-static void Con_TextColumns(const char* chars, int count, short* cols) {
-    int i, col = -1;
-
-    for (i = 0; i < count; i++) {
-        if ((((byte)chars[i]) & 0xc0) != 0x80 || col < 0) {
-            col++;
-        }
-        cols[i] = (short)col;
-    }
-}
-#define CON_RUN_SHADOW 100
-#define CON_RUN_MKSHADOW 101
-#define CON_RUN_MKTEXT 102
-
 static const conMetrics_t* con_helpMetrics;
 
 static const float* Con_RunColor(int id) {
@@ -2084,41 +2202,18 @@ static const float* Con_RunColor(int id) {
 
 static float conRowAlpha = 1.0f;
 
-static void Con_DrawRuns(const conMetrics_t* m, float x, float baseline, const char* chars, const int* ids, const short* cols, int count, qboolean shadow) {
+static void Con_DrawRunList(const conMetrics_t* m, float x, float baseline, const char* chars, const conRun_t* runs, int count, qboolean shadow) {
     char run[CON_MAXLINEWIDTH + 1];
     const int offset = shadow ? 1 : 0;
-    int i = 0;
 
-    while (i < count) {
-        const float* color;
-        int start, len, id;
+    for (; count > 0; count--, runs++) {
+        const float* color = Con_RunColor(runs->id);
 
-        if (chars[i] == ' ' || (((byte)chars[i]) & 0xc0) == 0x80) {
-            i++;
-            continue;
-        }
-
-        id = ids[i];
-        start = i;
-        len = 0;
-        if ((byte)chars[i] >= 0x80) {
-            do {
-                run[len++] = chars[i++];
-            } while (i < count && len < 4 && (((byte)chars[i]) & 0xc0) == 0x80);
-        } else {
-            while (i < count && len < CON_MAXLINEWIDTH && (byte)chars[i] < 0x80 && (chars[i] == ' ' || ids[i] == id)) {
-                run[len++] = chars[i++];
-            }
-            while (len > 0 && run[len - 1] == ' ') {
-                len--;
-            }
-        }
-        run[len] = '\0';
-
-        color = Con_RunColor(id);
         if (color[3] <= 0.0f) {
             continue;
         }
+        memcpy(run, chars + runs->start, runs->len);
+        run[runs->len] = '\0';
         if (conRowAlpha < 1.0f) {
             vec4_t faded;
 
@@ -2128,8 +2223,14 @@ static void Con_DrawRuns(const conMetrics_t* m, float x, float baseline, const c
         } else {
             re.SetColor(color);
         }
-        re.Font_DrawString((int)(x + cols[start] * m->adv) + offset, (int)baseline + offset, run, CON_FONT_MONO, m->fontSize, -1, NULL, CON_TEXT_LITERAL);
+        re.Font_DrawString((int)(x + runs->col * m->adv) + offset, (int)baseline + offset, run, CON_FONT_MONO, m->fontSize, -1, NULL, CON_TEXT_LITERAL);
     }
+}
+
+static void Con_DrawRuns(const conMetrics_t* m, float x, float baseline, const char* chars, const int* ids, const short* cols, int count, qboolean shadow) {
+    conRun_t runs[CON_MAXLINEWIDTH];
+
+    Con_DrawRunList(m, x, baseline, chars, runs, Con_SplitRuns(chars, ids, cols, count, runs, CON_MAXLINEWIDTH), shadow);
 }
 
 static void Con_DrawInputCNQ3(const conMetrics_t* m) {
@@ -2408,6 +2509,8 @@ static void Con_DrawRowCNQ3(console_t* pane, const conMetrics_t* m, float x0, fl
     const int count = MIN(pane->linewidth, CON_MAXLINEWIDTH);
     const uint64_t* text = pane->text + (row % pane->totallines) * pane->linewidth;
     const qboolean markRow = (drawMark && row >= markStartY && row <= markEndY) ? qtrue : qfalse;
+    const conRow_t* cached = Con_CachedRow(row, text, count);
+    const qboolean stored = (cached && !markRow && cached->numRuns <= CON_CACHED_RUNS && cached->numShadows <= CON_CACHED_RUNS) ? qtrue : qfalse;
     int x;
 
     conRowAlpha = 1.0f;
@@ -2416,13 +2519,15 @@ static void Con_DrawRowCNQ3(console_t* pane, const conMetrics_t* m, float x0, fl
         conRowAlpha = conRowAlpha < 0 ? 0 : conRowAlpha > 1 ? 1 : conRowAlpha;
     }
 
-    for (x = 0; x < count; x++) {
+    for (x = 0; x < count && !stored; x++) {
         const qboolean marked = (markRow && x >= markStartX && x <= markEndX) ? qtrue : qfalse;
         chars[x] = (char)(text[x] & 0xff);
         ids[x] = marked ? CON_RUN_MKTEXT : (int)(text[x] >> 8);
         shadows[x] = marked ? CON_RUN_MKSHADOW : CON_RUN_SHADOW;
     }
-    Con_TextColumns(chars, count, cols);
+    if (!stored) {
+        Con_TextColumns(chars, count, cols);
+    }
 
     if (markRow) {
         const int c0 = cols[MIN(MAX(markStartX, 0), count - 1)];
@@ -2430,17 +2535,25 @@ static void Con_DrawRowCNQ3(console_t* pane, const conMetrics_t* m, float x0, fl
         Con_FillRectPx(x0 + c0 * m->adv, y - m->asc, (c1 - c0 + 1) * m->adv, m->cellH, con_colors[CC_MKBG].color);
     }
 
-    Con_DrawRuns(m, x0, y, chars, shadows, cols, count, qtrue);
+    if (stored) {
+        Con_DrawRunList(m, x0, y, cached->chars, cached->shadows, cached->numShadows, qtrue);
+    } else {
+        Con_DrawRuns(m, x0, y, chars, shadows, cols, count, qtrue);
+    }
 
     if (pane->searchStarted && row == pane->searchLine) {
         re.SetColor(con_colors[CC_SEARCH].color);
         re.Font_DrawString((int)(x0 - m->cellW), (int)y, ">", CON_FONT_MONO, m->fontSize, -1, NULL, CON_TEXT_LITERAL);
     }
 
-    Con_DrawRuns(m, x0, y, chars, ids, cols, count, qfalse);
+    if (stored) {
+        Con_DrawRunList(m, x0, y, cached->chars, cached->runs, cached->numRuns, qfalse);
+    } else {
+        Con_DrawRuns(m, x0, y, chars, ids, cols, count, qfalse);
+    }
 
     if (pane == &chat) Con_DrawChatEmojis(text, x0, y - m->asc, m->adv, m->cellH);
-    Con_RowLinks(text, count, x0, y, m->adv, m->asc, m->cellH);
+    Con_RowLinks(cached, text, count, x0, y, m->adv, m->asc, m->cellH);
     conRowAlpha = 1.0f;
 }
 
@@ -2657,7 +2770,7 @@ static void Con_DrawPane(console_t* pane, int lines) {
                            CON_CELL_WIDTH * s * CON_FONT_SCALE, -1, NULL, TEXT_CONSOLE_COLORS);
 
         if (pane == &chat) Con_DrawChatEmojis(text, CON_CELL_WIDTH * s + pane->xadjust, y - m.asc, m.adv, m.cellH);
-        Con_RowLinks(text, pane->linewidth, CON_CELL_WIDTH * s + pane->xadjust, (float)y, m.adv, m.asc, m.cellH);
+        Con_RowLinks(Con_CachedRow(row, text, pane->linewidth), text, pane->linewidth, CON_CELL_WIDTH * s + pane->xadjust, (float)y, m.adv, m.asc, m.cellH);
         if (pane == &con) Con_DrawRowImage(row, y - m.asc, m.cellH, CON_CELL_WIDTH * s + pane->xadjust, m.adv, bottom);
         Con_DrawRowAvatar(pane, row, y - m.asc, m.cellH, CON_CELL_WIDTH * s + pane->xadjust, m.adv);
         re.SetColor(g_color_table[ColorIndex(currentColor)]);

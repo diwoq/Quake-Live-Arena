@@ -452,6 +452,7 @@ qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int c
 void FS_Restart(int checksumFeed);
 void FS_WorkshopRestart(void);
 qboolean FS_WorkshopMounted(uint64_t item);
+qboolean FS_MountAnnouncer(const char* folder);
 uint64_t FS_WorkshopFindMap(const char* root, const char* map, char* folder, int size);
 void FS_WarmPrefix(const char* prefix);
 
@@ -888,7 +889,10 @@ int Sys_Milliseconds(void);
 int64_t Sys_Microseconds(void);
 qboolean Sys_SleepMicroseconds(int64_t usec);
 
-qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes);
+#ifdef _WIN32
+qboolean Sys_HttpComplete(void* request, int total);
+#endif
+qboolean Sys_WebFetch(const char* url, const char* ospath, int maxBytes, char* moved, int movedSize);
 typedef qboolean (*webDownloadProgress_t)(void* context, int received, int total);
 #ifdef _WIN32
 qboolean Sys_WebFetchDownload(const char* url, const char* ospath, int maxBytes,
@@ -934,6 +938,7 @@ int Sys_ProcessorCount(void);
 
 void Com_JobsInit(void);
 void Com_JobsSubmit(void (*function)(void*), void* data);
+void Com_JobsSubmitCounted(void (*function)(void*), void* data, Q_ATOMIC int* pending);
 int Com_JobWorkers(void);
 
 qboolean Sys_RandomBytes(byte* string, int len);

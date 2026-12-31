@@ -185,6 +185,7 @@ void R_InitCommandBuffers( void ) {
 	glConfig.smpActive = qfalse;
 
 	if ( !r_smp->integer || !backEndDatas[1] ) {
+		GLimp_ShutdownRenderThread();
 		return;
 	}
 
@@ -208,12 +209,16 @@ void R_InitCommandBuffers( void ) {
 	glConfig.smpActive = qtrue;
 }
 
-void R_ShutdownCommandBuffers( void ) {
+void R_ShutdownCommandBuffers( qboolean keepThread ) {
+	if ( !keepThread ) {
+		GLimp_ShutdownRenderThread();
+	}
 	if ( !glConfig.smpActive ) {
 		return;
 	}
-
-	GLimp_ShutdownRenderThread();
+	if ( keepThread ) {
+		GLimp_FrontEndAcquire();
+	}
 
 	glConfig.smpActive = qfalse;
 

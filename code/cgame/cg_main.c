@@ -868,7 +868,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_armorTiered, "cg_armorTiered", "0", CVAR_ROM},
     {&cg_latencyStats, "r_latencyStats", "0", CVAR_ARCHIVE},
     {&cg_allowTaunt, "cg_allowTaunt", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
-    {&cg_announcer, "cg_announcer", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "4"},
+    {&cg_announcer, "cg_announcer", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "5"},
     {&cg_autoHop, "cg_autoHop", "1", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_USERINFO | CVAR_ARCHIVE},
     {&cg_predictLocalRailshots, "cg_predictLocalRailshots", "1", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_bob, "cg_bob", "0.25", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.0", "1.0"},
@@ -1746,6 +1746,14 @@ static const char* CG_AnnouncerSound(const char* name) {
             }
             trap_FS_FCloseFile(f);
             return path;
+        case 5:
+            path = va("sound/vo_quake3/%s", name);
+            if (trap_FS_FOpenFile(path, &f, FS_READ) <= 0) {
+                voice = "vo";
+                break;
+            }
+            trap_FS_FCloseFile(f);
+            return path;
         default:
             voice = "vo";
             if (cg_announcer.integer != 1) {
@@ -2467,7 +2475,9 @@ static void CG_RegisterGraphics(void) {
     cgs.media.balloonShader = trap_R_RegisterShader("sprites/balloon3");
     cgs.media.voiceWindowShader = trap_R_RegisterShader("ui/assets/voiceWindow");
     cgs.media.scoreMutedShader = trap_R_RegisterShader("ui/assets/score/muted");
-    cgs.media.ioqlBadgeShader = trap_R_RegisterShaderNoMip("gfx/2d/ioql_verified");
+    cgs.media.qzBadgeShader = trap_R_RegisterShaderNoMip("gfx/2d/ioql_verified");
+    cgs.media.qzBadgePreviewShader = trap_R_RegisterShaderNoMip("gfx/2d/qz_verified_preview");
+    cgs.media.qzBadgeBetaShader = trap_R_RegisterShaderNoMip("gfx/2d/qz_verified_beta");
     cgs.media.scoreSpeakingShader = trap_R_RegisterShader("ui/assets/score/speaking");
 
     cgs.media.bloodExplosionShader = cgs.media.bloodSprayShaders[0];
@@ -3939,8 +3949,9 @@ static void CG_DrawFeederPortraitOverlay(float feederID, int index, float x, flo
     if (!info || !info->infoValid) {
         return;
     }
-    if (info->ioql && cgs.media.ioqlBadgeShader) {
-        CG_DrawPic(x + box * 0.55f, y + box * 0.55f, box * 0.5f, box * 0.5f, cgs.media.ioqlBadgeShader);
+    qhandle_t badge = CG_QzBadge(info);
+    if (badge) {
+        CG_DrawPic(x + box * 0.55f, y + box * 0.55f, box * 0.5f, box * 0.5f, badge);
     }
     x += (box - w) * 0.5f;
     y += (box - h) * 0.5f;

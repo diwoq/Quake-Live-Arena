@@ -1537,6 +1537,18 @@ static void R_PrefetchRecord( void ) {
 	r_lastImageName[0] = '\0';
 }
 
+void R_PrefetchDrop( void ) {
+	while ( r_prefetchTaken < r_prefetchNext ) {
+		prefetchEntry_t *entry = &r_prefetch[r_prefetchTaken];
+
+		while ( entry->state == PF_WORKING ) {
+			ri.ThreadYield();
+		}
+		R_PrefetchRelease( entry );
+	}
+	r_prefetchOn = qfalse;
+}
+
 void R_PrefetchFinish( void ) {
 	char	fileName[MAX_QPATH];
 	char	*text;
@@ -1548,18 +1560,7 @@ void R_PrefetchFinish( void ) {
 			r_prefetchHits, r_prefetchMisses, r_prefetchCount, r_prefetchWaitUs / 1000000.0f );
 	}
 
-	while ( r_prefetchTaken < r_prefetchNext ) {
-		prefetchEntry_t *entry = &r_prefetch[r_prefetchTaken];
-
-		while ( entry->state == PF_WORKING ) {
-			ri.ThreadYield();
-		}
-		R_PrefetchRelease( entry );
-		if ( r_prefetch[r_prefetchTaken].state != PF_EMPTY ) {
-			r_prefetchTaken++;
-		}
-	}
-	r_prefetchOn = qfalse;
+	R_PrefetchDrop();
 
 	if ( !r_loadedCount || !r_prefetchList[0] || !r_prefetchTextures || !r_prefetchTextures->integer ) {
 		return;

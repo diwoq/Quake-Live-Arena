@@ -407,7 +407,8 @@ static const cvarHelp_t cvarHelp[] = {
                      HV("1") "Default\n"
                      HV("2") "Vadrigar\n"
                      HV("3") "Daemia\n"
-                     HV("4") "Classic, the old Quake Live voice; lines it never had stay silent"},
+                     HV("4") "Classic, the old Quake Live voice; lines it never had stay silent\n"
+                     HV("5") "Quake 3, downloaded from the Steam Workshop the first time"},
     {"cg_announcerLastStandingVO", "the announcer calls out the last player standing"},
     {"cg_announcerLeadsVO", "the announcer calls out changes of the lead"},
     {"cg_announcerRewardsVO", "the announcer calls out medals"},
@@ -951,7 +952,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"in_mouseMode", "how the mouse is actually being read (set by the game)"},
     {"cl_freelook", "the mouse also looks up and down"},
     {"cl_run", "runs by default; +speed walks"},
-    {"cl_webImages", "1 shows in the console, under the message, the pictures and GIFs linked from Imgur, Giphy, Tenor and Discord, and the chat says the player sent an image. 0 leaves the link as text and fetches nothing"},
+    {"cl_webImages", "1 shows in the console, under the message, the pictures and GIFs linked from Imgur, Giphy, Tenor and other image sites, and the chat says the player sent an image. 0 leaves the link as text and fetches nothing"},
     {"cl_webImageMaxKB", "the most a picture or a GIF from a link may weigh, in kilobytes"},
     {"cl_yawspeed", "turning speed with the keys, in degrees per second"},
     {"cl_pitchspeed", "looking up and down with the keys, in degrees per second"},
@@ -976,6 +977,10 @@ static const cvarHelp_t cvarHelp[] = {
                        HV("2") "Flashes the task bar\n"
                        HV("4") "Beeps once, on Windows\n"
                        HV("8") "Turns the sound back on"},
+    {"cl_pauseMusic", "pauses Spotify, YouTube and other players while you play a live match and resumes them when it ends, when you\n"
+                      "spectate or when you leave; in Clan Arena also while you are dead (Windows and Linux)"},
+    {"cl_favoriteAlert", "tells you when someone joins one of your favorite servers that was empty; never during a live match\n"
+                         "uses the favorites of Steam and of the launcher; " HC("joinfavorite") " joins the server"},
     {"cl_videoFrameRate", "frames per second of the " HC("video") " command"},
     {"cl_videoCrf", "quality of the " HC("video") " command with ffmpeg: lower is better and larger, 16 looks the same as the game"},
     {"cl_aviMotionJpeg", "captures video as motion JPEG"},
@@ -1011,10 +1016,9 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_device", "Audio output device name. Leave empty to use the system default. Use /s_deviceList to list available devices."},
     {"s_show", "prints the sounds that play"},
     {"s_testsound", "plays a test tone"},
-    {"s_sdlBits", "sound sample bits"},
-    {"s_sdlSpeed", "sound sample rate; 0 for the default"},
+    {"s_sdlSpeed", "Set the sound mixing rate: 44100 or 48000. 0 uses 44100."},
     {"s_sdlChannels", "sound channels"},
-    {"s_sdlDevSamps", "size of the sound device's buffer, in samples; 0 for the default"},
+    {"s_sdlDevSamps", "Set the size of the sound device's buffer, in samples. 0 uses the default."},
     {"com_soundMegs", "megabytes of memory for sounds"},
 
     {"in_mouse", "uses the mouse"},
@@ -1306,7 +1310,7 @@ static const cvarHelp_t cvarHelp[] = {
                         "new size where the renderer can"},
     {"r_showSmp", "with the renderer thread on, prints R each frame the game waited for it and a dot when it did not"},
     {"r_smp", "Render on a separate thread while the game prepares the next frame. The game times the start of each frame to minimize added latency. Requires vid_restart."},
-    {"r_lateTurn", "Reflex 2 (Windows only). Quake Zero applies the latest mouse input to the view just before submitting each frame to the GPU. Works on any GPU. Shooting and movement are unchanged."},
+    {"r_lateTurn", "Reflex 2 (Windows only). QLA applies the latest mouse input to the view just before submitting each frame to the GPU. Works on any GPU. Shooting and movement are unchanged. The name refers to the QLA feature. It still uses Reflex 1."},
     {"r_dxgiPresent", "Choose how Vulkan presents frames on Windows.\n"
                       HV("0") "Use the graphics driver.\n"
                       HV("1") "Use Windows on Intel graphics and on NVIDIA GPUs when the display is connected to another GPU.\n"

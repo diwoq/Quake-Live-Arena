@@ -1568,6 +1568,16 @@ int BG_IoqlVersion(const char* s) {
     return v[0] * 10000 + v[1] * 100 + v[2];
 }
 
+int BG_QzChannel(const char* s) {
+    if (strstr(s, "-beta-")) {
+        return QZ_CHANNEL_BETA;
+    }
+    if (strstr(s, "-preview-")) {
+        return QZ_CHANNEL_PREVIEW;
+    }
+    return QZ_CHANNEL_STABLE;
+}
+
 int BG_GetWeaponFromMeansOfDeath(int mod) {
     switch (mod) {
     case MOD_SHOTGUN:
