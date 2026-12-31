@@ -499,6 +499,8 @@ static void CG_CopyClientInfoModel(clientInfo_t* from, clientInfo_t* to) {
     VectorCopy(from->headOffset, to->headOffset);
     to->footsteps = from->footsteps;
     to->gender = from->gender;
+    to->fixedlegs = from->fixedlegs;
+    to->fixedtorso = from->fixedtorso;
 
     to->legsModel = from->legsModel;
     to->legsSkin = from->legsSkin;
