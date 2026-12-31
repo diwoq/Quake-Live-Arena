@@ -5150,6 +5150,9 @@ void CG_DrawActive(stereoFrame_t stereoView) {
 	if (!cg.benchmarkView) {
 		CG_DrawDamageBorder();
 		CG_Draw2D(stereoView);
+#ifdef CGAME_Q3A
+		CG_DrawEmojiList();
+#endif
 	}
 	CG_DrawBenchmarkLabel();
 

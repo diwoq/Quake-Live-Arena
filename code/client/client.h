@@ -548,7 +548,9 @@ void Con_ToggleConsole_f(void);
 void Con_ToggleConsole_Forced(void);
 void Con_DrawNotify(void);
 void Con_ClearNotify(void);
-void Con_Linefeed(qboolean skipnotify);
+qboolean Con_ChatMessage(const char* text, int sender, int channel, uint64_t steamId);
+void Con_ResetChatFilters(void);
+void Con_InitChatEmojis(void);
 void Con_RunConsole(void);
 void Con_DrawConsole(void);
 

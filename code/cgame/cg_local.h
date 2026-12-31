@@ -2574,6 +2574,13 @@ qboolean CG_DrawOldScoreboard(void);
 void CG_DrawTourneyScoreboard(void);
 
 qboolean CG_ConsoleCommand(void);
+#ifdef CGAME_Q3A
+extern vmCvar_t cg_drawEmojis;
+void CG_InitEmojis(void);
+void CG_EmojiList_f(void);
+void CG_DrawEmojiList(void);
+qboolean CG_DrawEmojiChat(const chatLine_t* line, float x, float y, float scale, vec4_t color, int style);
+#endif
 void CG_InitConsoleCommands(void);
 void CG_ClearMuteLists(void);
 char* CG_CleanPlayerName(char* text);
@@ -2827,6 +2834,7 @@ void trap_R_Font_TextExtents(const char* text, int start, int fontIndex, float s
 qboolean trap_WebImageLink(const char* url);
 qhandle_t trap_SteamAvatar(uint64_t steamId);
 qhandle_t trap_ClubFlag(uint64_t steamId);
+qboolean trap_ConsoleChat(const char* text, int sender, int channel, uint64_t steamId);
 void trap_ConsoleAvatar(uint64_t steamId, const char* icon);
 void trap_R_GetGlyphInfo(int fontIndex, int charValue, glyphInfo_t* glyph);
 void trap_IME_SetCompositionFont(int fontIndex, float scale);

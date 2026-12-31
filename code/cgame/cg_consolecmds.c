@@ -772,6 +772,9 @@ static float CG_DrawChatLine(float x, float y, float scale, float* color, chatLi
         }
         trap_R_SetColor(NULL);
     }
+#ifdef CGAME_Q3A
+    if (cg_drawEmojis.integer && CG_DrawEmojiChat(line, x, y, scale, color, style)) return x;
+#endif
     if (ch_chatScale.value > 1.0f || chatGrow > 1.0f) {
         float room = MAX(640.0f, 480.0f * cgs.glconfig.vidWidth / cgs.glconfig.vidHeight) - x;
         float width = CG_DrawTextWidth(line->text, scale, 256, 1);
@@ -1398,6 +1401,7 @@ static consoleCommand_t commands[] = {
     {"ttwheelclose", CG_SelwheelMarkClose},
     {"mutetasks", CG_Mute_f},
     {"unmutetasks", CG_Mute_f},
+    {"emojilist", CG_EmojiList_f},
     {"teamTaskHelp", CG_TeamTaskHelp_f},
     {"teamTaskClients", CG_TeamTaskClients_f},
 #endif

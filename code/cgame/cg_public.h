@@ -196,7 +196,8 @@ typedef enum {
     CG_Q3A_AUTO_RECORD,
     CG_VOICE_PLAYER_MUTED,
     CG_CM_MODELREACH,
-    CG_BENCHMARK_VIEW
+    CG_BENCHMARK_VIEW,
+    CG_CONSOLE_CHAT
 } cgameImport_t;
 
 // Frame result flags. Legacy modules return zero.

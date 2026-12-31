@@ -691,6 +691,7 @@ typedef struct {
 
 #ifdef CGAME_Q3A
 vmCvar_t cg_optimizePrediction;
+vmCvar_t cg_drawEmojis;
 vmCvar_t cg_q3aMaxPackets;
 vmCvar_t cg_q3aAutoRecordDemo;
 vmCvar_t cg_q3aTimeNudge;
@@ -724,6 +725,7 @@ static cvarTable_t cvarTable[] = {
 #ifdef CGAME_Q3A
     {&cg_predictHitscan, "cg_predictHitscan", "0", CVAR_ARCHIVE},
     {&cg_optimizePrediction, "cg_optimizePrediction", "1", CVAR_ARCHIVE},
+    {&cg_drawEmojis, "cg_drawEmojis", "1", CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "1"},
     {&cg_q3aMaxPackets, "cl_maxpackets", "125", 0},
     {&cg_q3aAutoRecordDemo, "cl_autoRecordDemo", "0", 0},
     {&cg_q3aTimeNudge, "cl_timeNudge", "0", 0},
@@ -4368,6 +4370,9 @@ void CG_Init(int serverMessageNum, int serverCommandSequence, int clientNum) {
     CG_LoadingString("graphics");
 
     CG_RegisterGraphics();
+#ifdef CGAME_Q3A
+    CG_InitEmojis();
+#endif
     cg.loadingStage++;
 
     CG_LoadingString("clients");

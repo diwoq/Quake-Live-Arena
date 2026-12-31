@@ -1318,6 +1318,7 @@ $(STRINGIFY): $(TOOLSDIR)/stringify.c
 Q3OBJ = \
   $(B)/client/cl_cgame.o \
   $(B)/client/cl_cin.o \
+  $(B)/client/q_emoji.o \
   $(B)/client/cl_console.o \
   $(B)/client/cl_input.o \
   $(B)/client/cl_keys.o \
@@ -2118,6 +2119,7 @@ Q3ACGDIR = $(B)/$(BASEGAME)/cgame_q3a
 Q3ACGOBJ = $(patsubst $(B)/$(BASEGAME)/cgame/%,$(Q3ACGDIR)/%,\
   $(filter-out %/bg_pmove.o %/bg_slidemove.o %/cg_predict.o %/q_math.o,$(Q3CGOBJ))) \
   $(Q3ACGDIR)/bg_pmove_q3a.o $(Q3ACGDIR)/bg_slidemove_q3a.o \
+  $(Q3ACGDIR)/cg_emoji.o $(B)/$(BASEGAME)/qcommon/q_emoji.o \
   $(Q3ACGDIR)/bg_promode_q3a.o $(Q3ACGDIR)/cg_predict_q3a.o $(Q3ACGDIR)/cg_unlagged_q3a.o $(Q3ACGDIR)/q_math.o
 
 $(B)/$(BASEGAME)/cgame$(SHLIBNAME): $(Q3CGOBJ)

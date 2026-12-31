@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "client.h"
+#include "../qcommon/q_emoji.h"
 
 int g_console_field_width = 119;
 
@@ -54,7 +55,7 @@ int g_console_field_width = 119;
 #define CON_ANIM_ROWS 256
 
 #define CON_MAX_IMAGES 32
-#define CON_MAX_AVATARS 64
+#define CON_MAX_AVATARS 512
 #define CON_AVATAR_CELLS 3
 #define CON_FLAG_CELLS 4
 #define CON_IMAGE_POLL 100
@@ -76,7 +77,7 @@ typedef struct {
     int line;
     int col;
     uint64_t steamId;
-    qboolean flag;
+    qboolean flag, avatar;
     char icon[MAX_QPATH];
 } conAvatar_t;
 
@@ -148,11 +149,94 @@ typedef struct {
 } console_t;
 
 console_t con;
+cvar_t* con_noprint;
+static console_t chat;
+static cvar_t *con_chat, *con_chatWidth, *con_chatStyle, *con_chatIcons, *con_chatAntiSpam;
+static int chatSplit, inputColumns;
+
+enum { CHAT_TIME = 1, CHAT_TYPE = 2, CHAT_SLOT = 4 };
+enum { CHAT_AVATAR = 1, CHAT_FLAG = 2 };
+
+#define CHAT_HISTORY 512
+#define CHAT_WINDOW_MS 5000
+
+typedef struct {
+    char text[MAX_STRING_CHARS];
+    char time[10];
+    uint64_t steamId;
+    int sender, channel, count, received, firstRow;
+    qboolean avatar, flag, q3a;
+} chatEntry_t;
+
+static chatEntry_t messages[CHAT_HISTORY];
+static int lastMessage[3][MAX_CLIENTS + 1];
+static int messageCount, chatRendered, chatStyle, chatIcons;
+static qboolean chatDirty;
+static emojiSet_t chatEmojis;
+static qboolean chatEmojiEnabled;
+
+void Con_InitChatEmojis(void) {
+    void* config = NULL;
+    long len = FS_ReadFile(EMOJI_CONFIG, &config);
+    Q_LoadEmojis(&chatEmojis, len > 0 && len < 16384 ? config : NULL, re.RegisterShaderNoMip);
+    if (config) FS_FreeFile(config);
+    chat.markMode = qfalse;
+    chatDirty = qtrue;
+}
+
+void Con_ResetChatFilters(void) {
+    Com_Memset(lastMessage, 0, sizeof(lastMessage));
+}
+
+// Called after cgame's mute checks, before playing the notification sound.
+qboolean Con_ChatMessage(const char* text, int sender, int channel, uint64_t steamId) {
+    int* last;
+    chatEntry_t* entry;
+    qtime_t now = {0};
+
+    if (!con_chat || !con_chat->integer || channel < 0 || channel >= 3 || sender < -1 || sender >= MAX_CLIENTS ||
+        (con_noprint && con_noprint->integer)) {
+        return qfalse;
+    }
+
+    last = &lastMessage[channel][sender + 1];
+    if ((con_chatAntiSpam->integer & (1 << channel)) && *last && messageCount - *last < CHAT_HISTORY) {
+        entry = &messages[(*last - 1) % CHAT_HISTORY];
+        if ((unsigned)cls.realtime - (unsigned)entry->received < CHAT_WINDOW_MS &&
+            steamId == entry->steamId && !strcmp(text, entry->text)) {
+            entry->count++;
+            chatDirty = qtrue;
+            return qtrue;
+        }
+    }
+
+    entry = &messages[messageCount++ % CHAT_HISTORY];
+    *last = messageCount;
+    Com_Memset(entry, 0, sizeof(*entry));
+    Q_strncpyz(entry->text, text, sizeof(entry->text));
+    Com_RealTime(&now);
+    Com_sprintf(entry->time, sizeof(entry->time), "%02d:%02d:%02d ", now.tm_hour, now.tm_min, now.tm_sec);
+    entry->received = cls.realtime;
+    entry->channel = channel;
+    entry->q3a = CL_UsesQ3A();
+    entry->sender = sender;
+    entry->steamId = steamId;
+    entry->count = 1;
+    // Once the ring wraps, drop the oldest rows on the next layout.
+    if (messageCount > CHAT_HISTORY) chatDirty = qtrue;
+    return qfalse;
+}
+
+static console_t* Con_FocusedPane(void) {
+    if (chatSplit && (chat.markMode || (!con.markMode && con.mouseSeen && con.mouseX >= chatSplit))) {
+        return &chat;
+    }
+    return &con;
+}
 
 cvar_t* con_background;
 cvar_t* con_height;
 cvar_t* con_matchlimit;
-cvar_t* con_noprint;
 cvar_t* con_opacity;
 cvar_t* con_scale;
 cvar_t* con_speed;
@@ -598,7 +682,9 @@ static void Con_DrawRowImage(int row, float rowTop, float cellH, float x0, float
     if (!shader) {
         return;
     }
-    Con_FitImage(shader, cls.glconfig.vidWidth * 0.4f, img->rows * cellH - cellH * 0.5f, &w, &h);
+    if (chatSplit && x0 + img->col * adv >= chatSplit) return;
+    Con_FitImage(shader, chatSplit ? MIN(cls.glconfig.vidWidth * 0.4f, chatSplit - x0 - img->col * adv)
+                                  : cls.glconfig.vidWidth * 0.4f, img->rows * cellH - cellH * 0.5f, &w, &h);
     top = rowTop - (row - img->line) * cellH + cellH * 0.25f;
     y0 = MAX(top, 0.0f);
     y1 = MIN(top + h, clipBottom);
@@ -614,26 +700,28 @@ void Con_SetPendingAvatar(uint64_t steamId, const char* icon) {
     Q_strncpyz(con.pendingIcon, icon ? icon : "", sizeof(con.pendingIcon));
 }
 
-static void Con_DrawRowAvatar(int row, float rowTop, float cellH, float x0, float adv) {
+static void Con_DrawRowAvatar(console_t* pane, int row, float rowTop, float cellH, float x0, float adv) {
     qhandle_t shader, flag;
     float size, x, gap, flagH, flagW;
     int i, fiw, fih;
+    const int count = MIN(pane->nextAvatar, CON_MAX_AVATARS);
 
-    for (i = 0; i < CON_MAX_AVATARS; i++) {
-        if ((con.avatars[i].steamId || con.avatars[i].icon[0]) && con.avatars[i].line == row) {
+    if (CL_UsesQ3A()) return;
+    for (i = 0; i < count; i++) {
+        if ((pane->avatars[i].steamId || pane->avatars[i].icon[0]) && pane->avatars[i].line == row) {
             break;
         }
     }
-    if (i == CON_MAX_AVATARS) {
+    if (i == count) {
         return;
     }
-    shader = con.avatars[i].steamId ? CL_SteamAvatarShader(con.avatars[i].steamId) : 0;
-    if (!shader && con.avatars[i].icon[0]) {
-        shader = re.RegisterShaderNoMip(con.avatars[i].icon);
+    shader = pane->avatars[i].avatar && pane->avatars[i].steamId ? CL_SteamAvatarShader(pane->avatars[i].steamId) : 0;
+    if (!shader && pane->avatars[i].icon[0]) {
+        shader = re.RegisterShaderNoMip(pane->avatars[i].icon);
     }
-    flag = con.avatars[i].flag ? CL_ClubKnownFlag(con.avatars[i].steamId) : 0;
+    flag = pane->avatars[i].flag ? CL_ClubKnownFlag(pane->avatars[i].steamId) : 0;
     size = cellH * 0.85f;
-    x = x0 + con.avatars[i].col * adv;
+    x = x0 + pane->avatars[i].col * adv;
     re.SetColor(NULL);
     if (!flag) {
         if (shader) {
@@ -648,7 +736,7 @@ static void Con_DrawRowAvatar(int row, float rowTop, float cellH, float x0, floa
         flagW = flagH * (float)fiw / (float)fih;
     }
     gap = shader ? size * 0.2f : 0.0f;
-    x += ((CON_AVATAR_CELLS + CON_FLAG_CELLS) * adv - (shader ? size : 0.0f) - gap - flagW) * 0.5f;
+    x += (((pane->avatars[i].avatar ? CON_AVATAR_CELLS : 0) + CON_FLAG_CELLS) * adv - (shader ? size : 0.0f) - gap - flagW) * 0.5f;
     if (shader) {
         re.DrawStretchPic(x, rowTop + (cellH - size) * 0.5f, size, size, 0.0f, 0.0f, 1.0f, 1.0f, shader);
         x += size + gap;
@@ -847,13 +935,13 @@ int Con_GetLineWidth(void) {
     return con.linewidth;
 }
 
-static int Con_FirstLine(void) {
-    const int first = con.current - con.totallines + 1;
+static int Con_FirstLine(console_t* pane) {
+    const int first = pane->current - pane->totallines + 1;
     return first > 0 ? first : 0;
 }
 
-static int Con_BottomRow(void) {
-    return con.x == 0 ? con.display - 1 : con.display;
+static int Con_BottomRow(console_t* pane) {
+    return pane->x == 0 ? pane->display - 1 : pane->display;
 }
 
 static void Con_GetLineText(int line, char* out, int outSize) {
@@ -871,17 +959,17 @@ static void Con_GetLineText(int line, char* out, int outSize) {
     }
 }
 
-static void Con_FixPosition(void) {
-    int minDisplay = con.current - con.totallines + 1;
+static void Con_FixPosition(console_t* pane) {
+    int minDisplay = pane->current - pane->totallines + 1;
 
     if (minDisplay < 1) {
         minDisplay = 1;
     }
-    if (con.display < minDisplay) {
-        con.display = minDisplay;
+    if (pane->display < minDisplay) {
+        pane->display = minDisplay;
     }
-    if (con.display > con.current) {
-        con.display = con.current;
+    if (pane->display > pane->current) {
+        pane->display = pane->current;
     }
 }
 
@@ -897,7 +985,7 @@ void Con_ToggleConsole_Forced(void) {
 
     Con_ClearNotify();
     Key_SetCatcher(Key_GetCatcher() ^ KEYCATCH_CONSOLE);
-    con.markMode = qfalse;
+    con.markMode = chat.markMode = qfalse;
 }
 
 void Con_ToggleConsole_f(void) {
@@ -962,17 +1050,22 @@ void Con_Clear_f(void) {
         con.text[i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
     }
 
-    Con_Bottom();
+    con.display = con.current;
+    con.x = 0;
+    messageCount = chatRendered = 0;
+    chatDirty = qtrue;
+    Con_ResetChatFilters();
     Com_Memset(con.lineBorn, 0, sizeof(con.lineBorn));
     Com_Memset(con.images, 0, sizeof(con.images));
     con.pendingImage[0] = '\0';
     Com_Memset(con.avatars, 0, sizeof(con.avatars));
+    con.nextAvatar = 0;
     con.pendingAvatar = 0;
     con.pendingIcon[0] = 0;
     con.scrollPos = con.display;
 
     con.searchStarted = qfalse;
-    con.markMode = qfalse;
+    con.markMode = chat.markMode = qfalse;
 }
 
 void Con_Dump_f(void) {
@@ -1052,9 +1145,84 @@ void Con_ClearNotify(void) {
     }
 }
 
+// The low 40 bits hold the byte and color. The first cell also records the
+// byte count of a soft-wrapped row so resizing can join it to the next row.
+#define CON_WRAP_SHIFT 40
+#define CON_CELL_MASK (((uint64_t)1 << CON_WRAP_SHIFT) - 1)
+
+static void Con_Reflow(int width) {
+    const int oldWidth = con.linewidth, oldRows = con.totallines;
+    const int first = con.current - oldRows + 1;
+    const int oldDisplay = con.display;
+    uint64_t* old = Z_Malloc(sizeof(con.text));
+    int* rows = Z_Malloc(oldRows * sizeof(int));
+    int i, j;
+    uint64_t* dst;
+
+    Com_Memcpy(old, con.text, sizeof(con.text));
+    con.linewidth = width;
+    con.totallines = CON_TEXTSIZE / width;
+    con.current = con.totallines - 1;
+    con.x = 0;
+    for (i = 0; i < CON_TEXTSIZE; i++) con.text[i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
+    dst = con.text + con.current * width;
+    for (i = 0; i < oldRows; i++) {
+        const uint64_t* src = old + ((first + i) % oldRows) * oldWidth;
+        int wrap = (int)(src[0] >> CON_WRAP_SHIFT);
+        int n = wrap ? wrap : oldWidth;
+        if (!wrap) {
+            while (n && (src[n - 1] & 255) == ' ') n--;
+        }
+        rows[i] = con.current;
+        for (j = 0; j < n; j++) {
+            int bytes = 1;
+            if ((src[j] & 255) >= 0xc0) {
+                while (bytes < 4 && j + bytes < n && (src[j + bytes] & 0xc0) == 0x80) bytes++;
+            }
+            if (con.x && con.x + bytes > width) {
+                for (int k = con.x; k < width; k++) dst[k] = ' ';
+                dst[0] |= (uint64_t)con.x << CON_WRAP_SHIFT;
+                dst = con.text + (++con.current % con.totallines) * width;
+                con.x = 0;
+            }
+            dst[con.x++] = src[j] & CON_CELL_MASK;
+        }
+        if (!wrap || i == oldRows - 1) {
+            for (j = con.x; j < width; j++) dst[j] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
+            if (i != oldRows - 1 || con.x == width) {
+                dst = con.text + (++con.current % con.totallines) * width;
+                con.x = 0;
+                if (i == oldRows - 1) {
+                    for (j = 0; j < width; j++) dst[j] = ' ';
+                }
+            }
+        }
+    }
+    con.display = oldDisplay >= first + oldRows - 1 ? con.current : rows[MAX(0, oldDisplay - first)];
+    Con_FixPosition(&con);
+    for (i = 0; i < CON_MAX_IMAGES; i++) {
+        conImage_t* img = &con.images[i];
+        if (!img->url[0]) continue;
+        if (img->line < first || img->line >= first + oldRows) img->url[0] = 0;
+        else img->line = rows[img->line - first];
+    }
+    for (i = 0; i < CON_MAX_AVATARS; i++) {
+        conAvatar_t* av = &con.avatars[i];
+        if (!av->steamId && !av->icon[0]) continue;
+        if (av->line < first || av->line >= first + oldRows || av->col >= width) {
+            av->steamId = 0;
+            av->icon[0] = 0;
+        } else {
+            av->line = rows[av->line - first];
+        }
+    }
+    Z_Free(rows);
+    Z_Free(old);
+    Con_ClearNotify();
+}
+
 void Con_CheckResize(void) {
-    int i, j, width, oldwidth, oldtotallines, numlines, numchars, oldcurrent;
-    uint64_t* tbuf;
+    int i, width;
 
     con.xadjust = 0;
     if (con_scale) {
@@ -1065,76 +1233,45 @@ void Con_CheckResize(void) {
     if (width > CON_MAXLINEWIDTH) {
         width = CON_MAXLINEWIDTH;
     }
-    if (width < 1) {
-        width = 78;
+    if (width < 4) {
+        width = cls.glconfig.vidWidth ? 4 : 78;
+    }
+
+    inputColumns = width;
+    chatSplit = 0;
+    if (con_chat && con_chat->integer && con_chatWidth && width >= 32 && cls.glconfig.vidWidth) {
+        const float cell = CON_CELL_WIDTH * Con_Scale();
+        int right;
+        chatSplit = (int)(cls.glconfig.vidWidth * (1.0f - con_chatWidth->value));
+        right = MIN(CON_MAXLINEWIDTH, (int)((cls.glconfig.vidWidth - chatSplit) / cell) - 2);
+        width = MIN(CON_MAXLINEWIDTH, (int)(chatSplit / cell) - 2);
+        if (right != chat.linewidth) {
+            chat.linewidth = right;
+            chat.totallines = CON_TEXTSIZE / right;
+            chat.markMode = qfalse;
+            chatDirty = qtrue;
+        }
+        chat.xadjust = chatSplit;
+    } else {
+        chat.markMode = qfalse;
     }
 
     if (width == con.linewidth)
         return;
 
-    oldcurrent = con.current;
-
-    /* Startup messages can reach the console before zone memory exists. */
     if (con.linewidth < 1) {
         con.linewidth = width;
-        con.totallines = CON_TEXTSIZE / con.linewidth;
-        for (i = 0; i < CON_TEXTSIZE; i++)
-            con.text[i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
+        con.totallines = CON_TEXTSIZE / width;
+        con.display = con.current = con.totallines - 1;
+        for (i = 0; i < CON_TEXTSIZE; i++) con.text[i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
     } else {
-        oldwidth = con.linewidth;
-        con.linewidth = width;
-        oldtotallines = con.totallines;
-        con.totallines = CON_TEXTSIZE / con.linewidth;
-        numlines = oldtotallines;
-
-        if (con.totallines < numlines)
-            numlines = con.totallines;
-
-        numchars = oldwidth;
-
-        if (con.linewidth < numchars)
-            numchars = con.linewidth;
-
-        tbuf = Z_Malloc(sizeof(con.text));
-        Com_Memcpy(tbuf, con.text, sizeof(con.text));
-        for (i = 0; i < CON_TEXTSIZE; i++)
-
-            con.text[i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
-
-        for (i = 0; i < numlines; i++) {
-            for (j = 0; j < numchars; j++) {
-                con.text[(con.totallines - 1 - i) * con.linewidth + j] =
-                    tbuf[((con.current - i + oldtotallines) %
-                          oldtotallines) *
-                             oldwidth +
-                         j];
-            }
-        }
-
-        Con_ClearNotify();
-        Z_Free(tbuf);
-    }
-
-    con.current = con.totallines - 1;
-    con.display = con.current;
-    for (i = 0; i < CON_MAX_IMAGES; i++) {
-        con.images[i].line += con.current - oldcurrent;
-        if (con.images[i].line + con.images[i].rows <= con.current - con.totallines + 1) {
-            con.images[i].url[0] = '\0';
-        }
-    }
-    for (i = 0; i < CON_MAX_AVATARS; i++) {
-        con.avatars[i].line += con.current - oldcurrent;
-        if (con.avatars[i].line <= con.current - con.totallines) {
-            con.avatars[i].steamId = 0;
-            con.avatars[i].icon[0] = 0;
-        }
+        Con_Reflow(width);
     }
     Com_Memset(con.lineBorn, 0, sizeof(con.lineBorn));
     con.scrollPos = con.display;
 
     con.searchStarted = qfalse;
-    con.markMode = qfalse;
+    con.markMode = chat.markMode = qfalse;
 }
 
 void Cmd_CompleteTxtName(char* args, int argNum) {
@@ -1228,7 +1365,7 @@ void Con_ContinueSearch(qboolean forward) {
         return;
     }
 
-    first = Con_FirstLine();
+    first = Con_FirstLine(&con);
     count = con.current - first + 1;
     if (con.searchLine < first || con.searchLine > con.current) {
         con.searchLine = con.current;
@@ -1254,12 +1391,12 @@ void Con_ContinueSearch(qboolean forward) {
         }
 
         if (Com_Filter(con.searchPattern, rawText, qfalse)) {
-            const int bottom = Con_BottomRow();
+            const int bottom = Con_BottomRow(&con);
 
             con.searchLine = line;
             if (line > bottom || line <= bottom - con.rowsVisible) {
                 con.display = line + (con.x == 0 ? 1 : 0);
-                Con_FixPosition();
+                Con_FixPosition(&con);
             }
             return;
         }
@@ -1288,6 +1425,23 @@ static void Con_ColorList_f(void) {
 
 void Con_Init(void) {
     int i;
+
+    con_chat = Cvar_Get("con_chat", "1", CVAR_ARCHIVE);
+    Cvar_CheckRange(con_chat, 0, 1, qtrue);
+    con_chatWidth = Cvar_Get("con_chatWidth", "0.5", CVAR_ARCHIVE);
+    Cvar_CheckRange(con_chatWidth, 0.25f, 0.75f, qfalse);
+    con_chatStyle = Cvar_Get("con_chatStyle", "7", CVAR_ARCHIVE);
+    Cvar_CheckRange(con_chatStyle, 0, 7, qtrue);
+    con_chatIcons = Cvar_Get("con_chatIcons", "3", CVAR_ARCHIVE);
+    Cvar_CheckRange(con_chatIcons, 0, 3, qtrue);
+    con_chatAntiSpam = Cvar_Get("con_chatAntiSpam", "7", CVAR_ARCHIVE);
+    Cvar_CheckRange(con_chatAntiSpam, 0, 7, qtrue);
+
+    Cvar_SetHelp("con_chat", "enable the right console chat pane and its repeat filters");
+    Cvar_SetHelp("con_chatWidth", "fraction of console width used for chat (0.25 to 0.75)");
+    Cvar_SetHelp("con_chatStyle", "chat labels (add values): 1 time, 2 channel, 4 player number");
+    Cvar_SetHelp("con_chatIcons", "chat icons in Quake Live (add values): 1 Steam avatars, 2 country flags");
+    Cvar_SetHelp("con_chatAntiSpam", "merge repeats within 5 seconds (add values): 1 public, 2 team, 4 private");
 
     con_background = Cvar_Get("con_background", "0", CVAR_ARCHIVE);
     Cvar_CheckRange(con_background, 0, 1, qtrue);
@@ -1421,29 +1575,266 @@ void Con_Shutdown(void) {
     Cmd_RemoveCommand("colorlist");
 }
 
-void Con_Linefeed(qboolean skipnotify) {
+static void Con_Linefeed(console_t* pane, qboolean skipnotify) {
     int i;
 
-    if (con.current >= 0) {
+    if (pane->current >= 0) {
         if (skipnotify)
-            con.times[con.current % NUM_CON_TIMES] = 0;
+            pane->times[pane->current % NUM_CON_TIMES] = 0;
         else
-            con.times[con.current % NUM_CON_TIMES] = cls.realtime;
+            pane->times[pane->current % NUM_CON_TIMES] = cls.realtime;
     }
 
-    con.x = 0;
-    if (con.display == con.current)
-        con.display++;
-    con.current++;
-    for (i = 0; i < con.linewidth; i++)
-        con.text[(con.current % con.totallines) * con.linewidth + i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
+    pane->x = 0;
+    if (pane->display == pane->current)
+        pane->display++;
+    pane->current++;
+    if (pane->current - pane->display >= pane->totallines) Con_FixPosition(pane);
+    for (i = 0; i < pane->linewidth; i++)
+        pane->text[(pane->current % pane->totallines) * pane->linewidth + i] = (ColorIndex(COLOR_WHITE) << 8) | ' ';
+}
+
+static void Con_Wrap(console_t* pane, qboolean skipnotify) {
+    pane->text[(pane->current % pane->totallines) * pane->linewidth] |= (uint64_t)pane->x << CON_WRAP_SHIFT;
+    Con_Linefeed(pane, skipnotify);
+}
+
+// Two space cells reserve a square. Use the unused color bits for a
+// one-based image index and the original capitalization. Bits 40+ hold wrap data.
+#define CHAT_EMOJI_START ((uint64_t)1 << 39)
+
+static void Con_WriteEmoji(const chatEmoji_t* item, const char* token) {
+    int i;
+    uint64_t* cells;
+    unsigned upper = 0;
+    if (chat.x + 2 > chat.linewidth) Con_Wrap(&chat, qtrue);
+    if (!chat.x) chat.lineBorn[chat.current % CON_ANIM_ROWS] = cls.realtime;
+    cells = chat.text + chat.current % chat.totallines * chat.linewidth + chat.x;
+    for (i = 0; i < item->length - 2; i++) {
+        if (token[i + 1] >= 'A' && token[i + 1] <= 'Z') upper |= 1u << i;
+    }
+    cells[0] = CHAT_EMOJI_START | ((uint64_t)(item - chatEmojis.entries + 1) << 8) | ' ';
+    cells[1] = ((uint64_t)upper << 8) | ' ';
+    chat.x += 2;
+    if (chat.x >= chat.linewidth) Con_Wrap(&chat, qtrue);
+}
+
+static const chatEmoji_t* Con_CellEmoji(uint64_t cell) {
+    int index = (int)((cell & (CHAT_EMOJI_START - 1)) >> 8) - 1;
+    return (cell & CHAT_EMOJI_START) && index >= 0 && index < chatEmojis.count ? &chatEmojis.entries[index] : NULL;
+}
+
+static void Con_WriteText(console_t* pane, const char* txt, qboolean skipnotify, const char* emojiBody) {
+    int y, l, color;
+    unsigned char c;
+    qboolean osp = Cvar_VariableIntegerValue("cl_ospText") != 0;
+
+    color = ColorIndex(COLOR_WHITE);
+
+    while ((c = *((unsigned char*)txt)) != 0) {
+        if (Q_IsConsoleColorString(txt)) {
+            color = CON_COLOR_CVAR + (txt[1] - COLOR_CON_CVAR);
+            txt += 2;
+            continue;
+        }
+
+        if (osp) {
+            int rgb;
+            int token = Q_OSPColorToken(txt, &rgb);
+            if (token) {
+                if (rgb >= 0) {
+                    color = CON_RGB_COLOR | rgb;
+                } else {
+                    int code = Con_ColorCode(txt);
+                    if (code >= 0) {
+                        color = code;
+                    }
+                }
+                txt += token;
+                continue;
+            }
+        } else {
+            int code = Con_ColorCode(txt);
+            if (code >= 0) {
+                color = code;
+                txt += 2;
+                continue;
+            }
+        }
+
+        if (emojiBody && txt >= emojiBody && c == ':') {
+            const chatEmoji_t* item = Q_FindEmoji(&chatEmojis, txt);
+            if (item) {
+                Con_WriteEmoji(item, txt);
+                txt += item->length;
+                continue;
+            }
+        }
+
+        if (emojiBody) {
+            const char* word = txt;
+            for (l = 0; l < pane->linewidth && *word > ' ';) {
+                const chatEmoji_t* item = word >= emojiBody && *word == ':' ? Q_FindEmoji(&chatEmojis, word) : NULL;
+                int token = osp ? Q_OSPColorToken(word, NULL) : (Con_ColorCode(word) >= 0 ? 2 : 0);
+                if (item) {
+                    l += 2;
+                    word += item->length;
+                } else {
+                    if (!token) l++;
+                    word += token ? token : 1;
+                }
+            }
+            l = MIN(l, pane->linewidth);
+        } else if (osp) {
+            const char* word = txt;
+            for (l = 0; l < pane->linewidth && *word > ' ';) {
+                int token = Q_OSPColorToken(word, NULL);
+                if (!token)
+                    l++;
+                word += token ? token : 1;
+            }
+        } else {
+            for (l = 0; l < pane->linewidth; l++) {
+                if (txt[l] <= ' ')
+                    break;
+            }
+        }
+
+        // Cells store bytes. Keep all bytes of a UTF-8 character on the same row.
+        if (c >= 0xc0) {
+            l = 1;
+            while (l < 4 && ((unsigned char)txt[l] & 0xc0) == 0x80) l++;
+        }
+        if (pane->x && ((c >= 0xc0 && pane->x + l > pane->linewidth) ||
+                        (c < 0x80 && l != pane->linewidth && pane->x + l >= pane->linewidth))) {
+            Con_Wrap(pane, skipnotify);
+        }
+
+        txt++;
+
+        switch (c) {
+            case '\n':
+                Con_Linefeed(pane, skipnotify);
+                break;
+            case '\r':
+                pane->x = 0;
+                break;
+            default:
+                if (pane->x == 0) {
+                    pane->lineBorn[pane->current % CON_ANIM_ROWS] = cls.realtime;
+                }
+                y = pane->current % pane->totallines;
+                pane->text[y * pane->linewidth + pane->x] = ((uint64_t)color << 8) | c;
+                pane->x++;
+                if (pane->x >= pane->linewidth)
+                    Con_Wrap(pane, skipnotify);
+                break;
+        }
+    }
+}
+
+static void Con_LayoutChat(void) {
+    static const char* labels[] = {"^2ALL ^7", "^5TEAM ^7", "^6PRIV ^7"};
+    static int poll;
+    const int style = con_chatStyle->integer;
+    const int icons = CL_UsesQ3A() ? 0 : con_chatIcons->integer;
+    const int first = MAX(0, messageCount - CHAT_HISTORY);
+    const int oldDisplay = chat.display;
+    const qboolean follow = chat.display == chat.current;
+    int i, anchor = first, offset = 0;
+
+    if (!chatSplit) return;
+    {
+        qboolean enabled = CL_UsesQ3A() && cls.cgameStarted && chatEmojis.count &&
+                           Cvar_VariableIntegerValue("cg_drawEmojis");
+        if (enabled != chatEmojiEnabled) {
+            chatEmojiEnabled = enabled;
+            chat.markMode = qfalse;
+            chatDirty = qtrue;
+        }
+    }
+    if (chatStyle != style || chatIcons != icons) {
+        chatStyle = style;
+        chatIcons = icons;
+        chatDirty = qtrue;
+    }
+
+    // Only reserve cells once a shader is available. Look up each player once per poll.
+    if (chatDirty || chatRendered != messageCount || cls.realtime < poll || cls.realtime - poll >= 500) {
+        uint64_t ids[MAX_CLIENTS] = {0};
+        qboolean avatars[MAX_CLIENTS], flags[MAX_CLIENTS];
+        poll = cls.realtime;
+        for (i = messageCount - 1; i >= first; i--) {
+            chatEntry_t* e = &messages[i % CHAT_HISTORY];
+            int n = e->sender;
+            if (n < 0 || !e->steamId || !icons) continue;
+            if (ids[n] != e->steamId) {
+                ids[n] = e->steamId;
+                avatars[n] = (icons & CHAT_AVATAR) && CL_SteamAvatarShader(e->steamId);
+                flags[n] = (icons & CHAT_FLAG) && CL_ClubFlag(e->steamId);
+            }
+            if (e->avatar != avatars[n] || e->flag != flags[n]) {
+                e->avatar = avatars[n];
+                e->flag = flags[n];
+                if (i < chatRendered) chatDirty = qtrue;
+            }
+        }
+    }
+    if (chat.markMode || (!chatDirty && chatRendered == messageCount)) return;
+
+    if (chatDirty) {
+        // Keep the bottom visible message anchored while reflowing older rows.
+        for (i = first; !follow && i < chatRendered; i++) {
+            chatEntry_t* e = &messages[i % CHAT_HISTORY];
+            if (e->firstRow >= oldDisplay) break;
+            anchor = i;
+            offset = oldDisplay - e->firstRow;
+        }
+        chat.current = chat.display = chat.x = chat.nextAvatar = 0;
+        Com_Memset(chat.avatars, 0, sizeof(chat.avatars));
+        for (i = 0; i < chat.linewidth; i++) chat.text[i] = ' ';
+        chatRendered = first;
+    }
+    for (i = chatRendered; i < messageCount; i++) {
+        chatEntry_t* e = &messages[i % CHAT_HISTORY];
+        char line[MAX_STRING_CHARS + 96], prefix[32], slot[20] = "", repeats[32] = "";
+        int cells, j;
+        e->firstRow = chat.current;
+        if ((style & CHAT_SLOT) && e->sender >= 0) Com_sprintf(slot, sizeof(slot), "^7[%d] ", e->sender);
+        if (e->count > 1) Com_sprintf(repeats, sizeof(repeats), " ^3(\xc3\x97%d)", e->count);
+        Com_sprintf(prefix, sizeof(prefix), "%s%s", (style & CHAT_TIME) ? e->time : "",
+                    (style & CHAT_TYPE) ? labels[e->channel] : "");
+        Con_WriteText(&chat, prefix, qtrue, NULL);
+        Com_sprintf(line, sizeof(line), "%s%s%s\n", slot, e->text, repeats);
+        cells = ((icons & CHAT_AVATAR) && e->avatar ? CON_AVATAR_CELLS : 0) +
+                ((icons & CHAT_FLAG) && e->flag ? CON_FLAG_CELLS : 0);
+        if (cells && cells < chat.linewidth) {
+            conAvatar_t* av = &chat.avatars[chat.nextAvatar++ % CON_MAX_AVATARS];
+            if (chat.x + cells >= chat.linewidth) Con_Wrap(&chat, qtrue);
+            av->line = chat.current;
+            av->col = chat.x;
+            av->steamId = e->steamId;
+            av->flag = (icons & CHAT_FLAG) && e->flag;
+            av->avatar = (icons & CHAT_AVATAR) && e->avatar;
+            chat.x += cells;
+        }
+        Con_WriteText(&chat, line, qtrue, chatEmojiEnabled && e->q3a && chat.linewidth >= 2 ?
+                      Q_EmojiBody(line + strlen(slot), e->sender) : NULL);
+        for (j = MAX(e->firstRow, chat.current - CON_ANIM_ROWS); j < chat.current; j++) {
+            chat.lineBorn[j % CON_ANIM_ROWS] = e->received;
+        }
+    }
+    if (chatDirty && !follow && messageCount) {
+        chat.display = messages[anchor % CHAT_HISTORY].firstRow + offset;
+        Con_FixPosition(&chat);
+    }
+    if (chatDirty) chat.scrollPos = chat.display;
+    chatRendered = messageCount;
+    chatDirty = qfalse;
 }
 
 void CL_ConsolePrint(char* txt) {
     int y, l;
-    unsigned char c;
-    int color;
-    qboolean osp = Cvar_VariableIntegerValue("cl_ospText") != 0;
     qboolean skipnotify = qfalse;
     int prev;
 
@@ -1492,17 +1883,17 @@ void CL_ConsolePrint(char* txt) {
             }
             y = con.current % con.totallines;
             con.text[y * con.linewidth + con.x] = (ColorIndex(COLOR_WHITE) << 8) | *p;
-            con.x++;
+            if (++con.x >= con.linewidth) Con_Linefeed(&con, skipnotify);
             p++;
         }
     }
 
     if (con.pendingAvatar || con.pendingIcon[0]) {
-        conAvatar_t* av = &con.avatars[con.nextAvatar];
+        conAvatar_t* av = &con.avatars[con.nextAvatar++ % CON_MAX_AVATARS];
 
-        con.nextAvatar = (con.nextAvatar + 1) % CON_MAX_AVATARS;
         av->line = con.current;
         av->col = con.x;
+        av->avatar = qtrue;
         av->steamId = con.pendingAvatar;
         av->flag = (qboolean)(av->steamId && CL_ClubFlag(av->steamId));
         Q_strncpyz(av->icon, con.pendingIcon, sizeof(av->icon));
@@ -1518,81 +1909,7 @@ void CL_ConsolePrint(char* txt) {
         }
         con.pendingCol = con.x;
     }
-
-    color = ColorIndex(COLOR_WHITE);
-
-    while ((c = *((unsigned char*)txt)) != 0) {
-        if (Q_IsConsoleColorString(txt)) {
-            color = CON_COLOR_CVAR + (txt[1] - COLOR_CON_CVAR);
-            txt += 2;
-            continue;
-        }
-
-        if (osp) {
-            int rgb;
-            int token = Q_OSPColorToken(txt, &rgb);
-            if (token) {
-                if (rgb >= 0) {
-                    color = CON_RGB_COLOR | rgb;
-                } else {
-                    int code = Con_ColorCode(txt);
-                    if (code >= 0) {
-                        color = code;
-                    }
-                }
-                txt += token;
-                continue;
-            }
-        } else {
-            int code = Con_ColorCode(txt);
-            if (code >= 0) {
-                color = code;
-                txt += 2;
-                continue;
-            }
-        }
-
-        if (osp) {
-            const char* word = txt;
-            for (l = 0; l < con.linewidth && *word > ' ';) {
-                int token = Q_OSPColorToken(word, NULL);
-                if (!token)
-                    l++;
-                word += token ? token : 1;
-            }
-        } else {
-            for (l = 0; l < con.linewidth; l++) {
-                if (txt[l] <= ' ')
-                    break;
-            }
-        }
-
-        if (l != con.linewidth && (con.x + l >= con.linewidth)) {
-            Con_Linefeed(skipnotify);
-        }
-
-        txt++;
-
-        switch (c) {
-            case '\n':
-                Con_Linefeed(skipnotify);
-                break;
-            case '\r':
-                con.x = 0;
-                break;
-            default:
-                if (con.x == 0) {
-                    con.lineBorn[con.current % CON_ANIM_ROWS] = cls.realtime;
-                }
-                y = con.current % con.totallines;
-                con.text[y * con.linewidth + con.x] = ((uint64_t)color << 8) | c;
-                con.x++;
-                if (con.x >= con.linewidth)
-                    Con_Linefeed(skipnotify);
-                break;
-        }
-    }
-
+    Con_WriteText(&con, txt, skipnotify, NULL);
     if (con.pendingImage[0] && con.x == 0) {
         Con_AddImage();
     }
@@ -1608,13 +1925,13 @@ void CL_ConsolePrint(char* txt) {
     }
 }
 
-static qboolean Con_MarkBounds(int* startX, int* startY, int* endX, int* endY) {
-    *startX = MIN(con.markStartX, con.markX);
-    *startY = MIN(con.markStartY, con.markY);
-    *endX = MAX(con.markStartX, con.markX);
-    *endY = MAX(con.markStartY, con.markY);
+static qboolean Con_MarkBounds(console_t* pane, int* startX, int* startY, int* endX, int* endY) {
+    *startX = MIN(pane->markStartX, pane->markX);
+    *startY = MIN(pane->markStartY, pane->markY);
+    *endX = MAX(pane->markStartX, pane->markX);
+    *endY = MAX(pane->markStartY, pane->markY);
 
-    if (!con.markMode) {
+    if (!pane->markMode) {
         return qfalse;
     }
     return (*endX != *startX || *endY != *startY || Sys_Milliseconds() % 1000 < 500) ? qtrue : qfalse;
@@ -1686,7 +2003,7 @@ void Con_DrawInput(void) {
     Con_DrawCharTTF((int)((CON_CELL_WIDTH + con.xadjust) * s), y, (int)(CON_CELL_WIDTH * s), (int)(CON_CELL_HEIGHT * s), ']');
 
     Con_DrawFieldTTF(&g_consoleField, (int)((2 * CON_CELL_WIDTH + con.xadjust) * s), y,
-                     (int)(CON_CELL_WIDTH * s), (int)(CON_CELL_HEIGHT * s), !con.markMode, white);
+                     (int)(CON_CELL_WIDTH * s), (int)(CON_CELL_HEIGHT * s), !Con_IsInMarkMode(), white);
 }
 
 void Con_DrawNotify(void) {
@@ -1830,7 +2147,7 @@ static void Con_DrawInputCNQ3(const conMetrics_t* m) {
         return;
     }
 
-    edit->widthInChars = con.linewidth > 2 ? con.linewidth - 1 : 1;
+    edit->widthInChars = MAX(inputColumns - 1, 1);
 
     drawLen = edit->widthInChars - 1;
     len = strlen(edit->buffer);
@@ -1892,7 +2209,7 @@ static void Con_DrawInputCNQ3(const conMetrics_t* m) {
     Con_DrawRuns(m, textX, baseline, chars, shadows, cols, drawLen, qtrue);
     Con_DrawRuns(m, textX, baseline, chars, ids, cols, drawLen, qfalse);
 
-    if (!con.markMode && !(cls.realtime & 0x100)) {
+    if (!Con_IsInMarkMode() && !(cls.realtime & 0x100)) {
         const int at = MIN(MAX(edit->cursor - prestep, 0), drawLen);
         float cursorX = textX + cols[at] * m->adv;
         if (!key_overstrikeMode) {
@@ -2044,39 +2361,58 @@ static void Con_DrawHelp(const conMetrics_t* m) {
     Com_PrintHelp(name, Con_HelpPrintf, qfalse, printModules, printAttribs);
 }
 
-static float Con_ScrollOffset(const conMetrics_t* m) {
-    const float target = (float)con.display;
+static float Con_ScrollOffset(console_t* pane, const conMetrics_t* m) {
+    const float target = (float)pane->display;
 
-    if (!con_animate->integer || cls.realtime - con.animDrawn > 100) {
-        con.scrollPos = target;
+    if (!con_animate->integer || cls.realtime - pane->animDrawn > 100) {
+        pane->scrollPos = target;
     }
-    con.animDrawn = cls.realtime;
-    if (con.scrollPos < target - 4) {
-        con.scrollPos = target - 4;
-    } else if (con.scrollPos > target + 4) {
-        con.scrollPos = target + 4;
+    pane->animDrawn = cls.realtime;
+    if (pane->scrollPos < target - 4) {
+        pane->scrollPos = target - 4;
+    } else if (pane->scrollPos > target + 4) {
+        pane->scrollPos = target + 4;
     }
-    con.scrollPos += (target - con.scrollPos) * MIN(1.0f, cls.realFrametime * 0.03f);
-    if (fabs(target - con.scrollPos) < 0.01f) {
-        con.scrollPos = target;
+    pane->scrollPos += (target - pane->scrollPos) * MIN(1.0f, cls.realFrametime * 0.03f);
+    if (fabs(target - pane->scrollPos) < 0.01f) {
+        pane->scrollPos = target;
     }
-    return (target - con.scrollPos) * m->cellH;
+    return (target - pane->scrollPos) * m->cellH;
 }
 
-static void Con_DrawRowCNQ3(const conMetrics_t* m, float x0, float y, int row, qboolean drawMark, int markStartX,
+static void Con_DrawChatEmojis(const uint64_t* text, float x, float top, float adv, float height) {
+    vec4_t color = {1, 1, 1, conRowAlpha};
+    float size = MIN(height, 2 * adv);
+    int i, col;
+    if (!chatEmojiEnabled) return;
+    for (i = col = 0; i + 1 < chat.linewidth; i++) {
+        if (text[i] & CHAT_EMOJI_START) {
+            const chatEmoji_t* item = Con_CellEmoji(text[i]);
+            if (item) {
+                re.SetColor(color);
+                re.DrawStretchPic(x + (col + 1) * adv - size / 2, top + (height - size) / 2,
+                                  size, size, 0, 0, 1, 1, item->shader);
+                re.SetColor(NULL);
+            }
+        }
+        if ((text[i] & 0xc0) != 0x80) col++;
+    }
+}
+
+static void Con_DrawRowCNQ3(console_t* pane, const conMetrics_t* m, float x0, float y, int row, qboolean drawMark, int markStartX,
                             int markStartY, int markEndX, int markEndY) {
     char chars[CON_MAXLINEWIDTH];
     int ids[CON_MAXLINEWIDTH];
     int shadows[CON_MAXLINEWIDTH];
     short cols[CON_MAXLINEWIDTH];
-    const int count = MIN(con.linewidth, CON_MAXLINEWIDTH);
-    const uint64_t* text = con.text + (row % con.totallines) * con.linewidth;
+    const int count = MIN(pane->linewidth, CON_MAXLINEWIDTH);
+    const uint64_t* text = pane->text + (row % pane->totallines) * pane->linewidth;
     const qboolean markRow = (drawMark && row >= markStartY && row <= markEndY) ? qtrue : qfalse;
     int x;
 
     conRowAlpha = 1.0f;
-    if (con_animate->integer && con.current - row < CON_ANIM_ROWS && con.lineBorn[row % CON_ANIM_ROWS]) {
-        conRowAlpha = (cls.realtime - con.lineBorn[row % CON_ANIM_ROWS]) / 150.0f;
+    if (con_animate->integer && pane->current - row < CON_ANIM_ROWS && pane->lineBorn[row % CON_ANIM_ROWS]) {
+        conRowAlpha = (cls.realtime - pane->lineBorn[row % CON_ANIM_ROWS]) / 150.0f;
         conRowAlpha = conRowAlpha < 0 ? 0 : conRowAlpha > 1 ? 1 : conRowAlpha;
     }
 
@@ -2096,23 +2432,85 @@ static void Con_DrawRowCNQ3(const conMetrics_t* m, float x0, float y, int row, q
 
     Con_DrawRuns(m, x0, y, chars, shadows, cols, count, qtrue);
 
-    if (con.searchStarted && row == con.searchLine) {
+    if (pane->searchStarted && row == pane->searchLine) {
         re.SetColor(con_colors[CC_SEARCH].color);
         re.Font_DrawString((int)(x0 - m->cellW), (int)y, ">", CON_FONT_MONO, m->fontSize, -1, NULL, CON_TEXT_LITERAL);
     }
 
     Con_DrawRuns(m, x0, y, chars, ids, cols, count, qfalse);
 
+    if (pane == &chat) Con_DrawChatEmojis(text, x0, y - m->asc, m->adv, m->cellH);
     Con_RowLinks(text, count, x0, y, m->adv, m->asc, m->cellH);
     conRowAlpha = 1.0f;
 }
 
-static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
-    conMetrics_t m;
-    int i, k, x, row, rows, lines, len;
+static void Con_DrawPaneCNQ3(console_t* pane, int lines, conMetrics_t m) {
+    int i, k, x, row, rows;
     int markStartX, markStartY, markEndX, markEndY;
     qboolean drawMark;
-    float y, x0, off, limit;
+    float y, x0 = pane->xadjust + m.cellW, off, limit;
+
+    rows = (int)((lines - m.cellH) / m.cellH);
+    y = lines - m.cellH * 3;
+
+    if (pane->display != pane->current) {
+        re.SetColor(con_colors[CC_ARROW].color);
+        for (x = 0; x < pane->linewidth; x += 4) {
+            re.Font_DrawString((int)(x0 + x * m.adv), (int)(y + m.cellH), "^", CON_FONT_MONO, m.fontSize, -1, NULL, CON_TEXT_LITERAL);
+        }
+        y -= m.cellH;
+        rows--;
+    }
+
+    row = pane->display;
+    if (pane->x == 0) {
+        row--;
+    }
+
+    drawMark = Con_MarkBounds(pane, &markStartX, &markStartY, &markEndX, &markEndY);
+
+    off = Con_ScrollOffset(pane, &m);
+    limit = y + (pane->display == pane->current ? m.cellH : 0);
+    for (k = 1; off < 0 && k <= 4; k++) {
+        const float by = y + k * m.cellH + off;
+
+        if (row + k > pane->current || (row + k == pane->current && pane->x == 0) || by > limit + 0.5f) {
+            break;
+        }
+        Con_DrawRowCNQ3(pane, &m, x0, by, row + k, drawMark, markStartX, markStartY, markEndX, markEndY);
+        if (pane == &con) Con_DrawRowImage(row + k, by - m.asc, m.cellH, x0, m.adv, limit - m.asc + m.cellH);
+        Con_DrawRowAvatar(pane, row + k, by - m.asc, m.cellH, x0, m.adv);
+    }
+
+    pane->rowsVisible = 0;
+    for (i = 0; i < rows + (off > 0 ? 1 : 0); i++, y -= m.cellH, row--) {
+        if (row < 0) {
+            break;
+        }
+        if (pane->current - row >= pane->totallines) {
+            continue;
+        }
+        if (i < rows && y - m.asc >= 0) {
+            pane->rowsVisible++;
+        }
+        if (y + off > limit + 0.5f) {
+            continue;
+        }
+        Con_DrawRowCNQ3(pane, &m, x0, y + off, row, drawMark, markStartX, markStartY, markEndX, markEndY);
+        if (pane == &con) Con_DrawRowImage(row, y + off - m.asc, m.cellH, x0, m.adv, limit - m.asc + m.cellH);
+        Con_DrawRowAvatar(pane, row, y + off - m.asc, m.cellH, x0, m.adv);
+    }
+
+}
+
+static void Con_DrawDivider(int lines, float cellH) {
+    const vec4_t divider = {1, 1, 1, 0.28f};
+    if (lines > 2 * cellH) Con_FillRectPx(chatSplit, 0, 1, lines - 2 * cellH, divider);
+}
+
+static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
+    conMetrics_t m;
+    int lines, len;
 
     lines = (int)(cls.glconfig.vidHeight * frac);
     if (lines <= 0) {
@@ -2124,7 +2522,6 @@ static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
 
     Con_GetMetrics(&m);
     con.xadjust = 0;
-    x0 = m.cellW;
 
     if (con_background->value != 0) {
         re.SetColor(NULL);
@@ -2145,55 +2542,10 @@ static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
     con.vislines = lines;
     Con_DrawInputCNQ3(&m);
 
-    rows = (int)((lines - m.cellH) / m.cellH);
-    y = lines - m.cellH * 3;
-
-    if (con.display != con.current) {
-        re.SetColor(con_colors[CC_ARROW].color);
-        for (x = 0; x < con.linewidth; x += 4) {
-            re.Font_DrawString((int)(x0 + x * m.adv), (int)(y + m.cellH), "^", CON_FONT_MONO, m.fontSize, -1, NULL, CON_TEXT_LITERAL);
-        }
-        y -= m.cellH;
-        rows--;
-    }
-
-    row = con.display;
-    if (con.x == 0) {
-        row--;
-    }
-
-    drawMark = Con_MarkBounds(&markStartX, &markStartY, &markEndX, &markEndY);
-
-    off = Con_ScrollOffset(&m);
-    limit = y + (con.display == con.current ? m.cellH : 0);
-    for (k = 1; off < 0 && k <= 4; k++) {
-        const float by = y + k * m.cellH + off;
-
-        if (row + k > con.current || (row + k == con.current && con.x == 0) || by > limit + 0.5f) {
-            break;
-        }
-        Con_DrawRowCNQ3(&m, x0, by, row + k, drawMark, markStartX, markStartY, markEndX, markEndY);
-        Con_DrawRowImage(row + k, by - m.asc, m.cellH, x0, m.adv, limit - m.asc + m.cellH);
-        Con_DrawRowAvatar(row + k, by - m.asc, m.cellH, x0, m.adv);
-    }
-
-    con.rowsVisible = 0;
-    for (i = 0; i < rows + (off > 0 ? 1 : 0); i++, y -= m.cellH, row--) {
-        if (row < 0) {
-            break;
-        }
-        if (con.current - row >= con.totallines) {
-            continue;
-        }
-        if (i < rows && y - m.asc >= 0) {
-            con.rowsVisible++;
-        }
-        if (y + off > limit + 0.5f) {
-            continue;
-        }
-        Con_DrawRowCNQ3(&m, x0, y + off, row, drawMark, markStartX, markStartY, markEndX, markEndY);
-        Con_DrawRowImage(row, y + off - m.asc, m.cellH, x0, m.adv, limit - m.asc + m.cellH);
-        Con_DrawRowAvatar(row, y + off - m.asc, m.cellH, x0, m.adv);
+    Con_DrawPaneCNQ3(&con, lines, m);
+    if (chatSplit) {
+        Con_DrawDivider(lines, m.cellH);
+        Con_DrawPaneCNQ3(&chat, lines, m);
     }
 
     if (drawHelp) {
@@ -2203,16 +2555,122 @@ static void Con_DrawSolidConsoleCNQ3(float frac, qboolean drawHelp) {
     re.SetColor(NULL);
 }
 
-static void Con_DrawSolidConsole(float frac, qboolean drawHelp) {
+static void Con_DrawPane(console_t* pane, int lines) {
     const float s = Con_Scale();
     char line[CON_LINEBUFFER];
     conMetrics_t m = {0};
-    vec4_t color;
-    int i, x, y, lines, rows, row, n, last, currentColor, len;
+    int i, x, y, rows, row, n, last, currentColor;
     int markStartX, markStartY, markEndX, markEndY;
     qboolean drawMark, haveMetrics = qfalse;
     float bottom;
 
+    rows = (int)((lines - CON_CELL_WIDTH * s) / (CON_CELL_WIDTH * s));
+    y = (int)(lines - CON_CELL_HEIGHT * s * 3);
+
+    if (pane->display != pane->current) {
+        re.SetColor(g_color_table[ColorIndex(COLOR_RED)]);
+        for (x = 0; x < pane->linewidth; x += 4) {
+            Con_DrawCharTTF((int)((x + 1) * CON_CELL_WIDTH * s + pane->xadjust), y,
+                            (int)(CON_CELL_WIDTH * s), (int)(CON_CELL_HEIGHT * s), '^');
+        }
+        y = (int)(y - CON_CELL_HEIGHT * s);
+        rows--;
+    }
+
+    row = pane->display;
+    if (pane->x == 0) {
+        row--;
+    }
+
+    re.SetColor(g_color_table[ColorIndex(COLOR_WHITE)]);
+    currentColor = ColorIndex(COLOR_WHITE);
+
+    Con_GetMetrics(&m);
+    haveMetrics = qtrue;
+    drawMark = Con_MarkBounds(pane, &markStartX, &markStartY, &markEndX, &markEndY);
+    pane->rowsVisible = 0;
+    bottom = y - m.asc + m.cellH;
+
+    for (i = 0; i < rows; i++, y = (int)(y - CON_CELL_HEIGHT * s), row--) {
+        const uint64_t* text;
+        qboolean markRow;
+
+        if (row < 0) {
+            break;
+        }
+        if (pane->current - row >= pane->totallines) {
+            continue;
+        }
+        if (y - CON_CELL_HEIGHT * s >= 0) {
+            pane->rowsVisible++;
+        }
+
+        text = pane->text + (row % pane->totallines) * pane->linewidth;
+        markRow = (drawMark && row >= markStartY && row <= markEndY) ? qtrue : qfalse;
+
+        if (haveMetrics && markRow) {
+            const int c0 = Con_CellColumn(text, MAX(markStartX, 0));
+            const int c1 = Con_CellColumn(text, MIN(markEndX, pane->linewidth - 1));
+            Con_FillRectPx(CON_CELL_WIDTH * s + pane->xadjust + c0 * m.adv, y - m.asc,
+                           (c1 - c0 + 1) * m.adv, m.cellH, con_colors[CC_MKBG].color);
+            re.SetColor(g_color_table[ColorIndex(COLOR_WHITE)]);
+        }
+        if (haveMetrics && pane->searchStarted && row == pane->searchLine) {
+            re.SetColor(con_colors[CC_SEARCH].color);
+            re.Font_DrawString((int)pane->xadjust, y, ">", CON_FONT_MONO, m.fontSize, -1, NULL, CON_TEXT_LITERAL);
+            re.SetColor(g_color_table[ColorIndex(COLOR_WHITE)]);
+        }
+
+        n = 0;
+        last = 0;
+        for (x = 0; x < pane->linewidth; x++) {
+            const int ch = text[x] & 0xff;
+            int code;
+
+            if (ch == ' ') {
+                line[n++] = ' ';
+                continue;
+            }
+
+            code = (int)(text[x] >> 8);
+            if (!(code & CON_RGB_COLOR))
+                code = Con_RetailColor(code);
+            if (markRow && x >= markStartX && x <= markEndX) {
+                code = 0;
+            }
+            if (code != currentColor) {
+                currentColor = code;
+                if (code & CON_RGB_COLOR) {
+                    Com_sprintf(line + n, sizeof(line) - n, "^X%06x", (unsigned)(code & 0xffffff));
+                    n += 8;
+                } else {
+                    line[n++] = Q_COLOR_ESCAPE;
+                    line[n++] = (char)Q_ColorCodeChar(currentColor);
+                }
+            }
+            line[n++] = ch;
+            last = n;
+        }
+        line[last] = '\0';
+
+        re.Font_DrawString((int)(CON_CELL_WIDTH * s + pane->xadjust), y, line, CON_FONT_MONO,
+                           CON_CELL_WIDTH * s * CON_FONT_SCALE, -1, NULL, TEXT_CONSOLE_COLORS);
+
+        if (pane == &chat) Con_DrawChatEmojis(text, CON_CELL_WIDTH * s + pane->xadjust, y - m.asc, m.adv, m.cellH);
+        Con_RowLinks(text, pane->linewidth, CON_CELL_WIDTH * s + pane->xadjust, (float)y, m.adv, m.asc, m.cellH);
+        if (pane == &con) Con_DrawRowImage(row, y - m.asc, m.cellH, CON_CELL_WIDTH * s + pane->xadjust, m.adv, bottom);
+        Con_DrawRowAvatar(pane, row, y - m.asc, m.cellH, CON_CELL_WIDTH * s + pane->xadjust, m.adv);
+        re.SetColor(g_color_table[ColorIndex(currentColor)]);
+    }
+
+    re.SetColor(NULL);
+}
+
+static void Con_DrawSolidConsole(float frac, qboolean drawHelp) {
+    vec4_t color;
+    int y, lines, len;
+
+    Con_LayoutChat();
     if (Con_GetStyle() == 1) {
         Con_DrawSolidConsoleCNQ3(frac, drawHelp);
         return;
@@ -2250,105 +2708,11 @@ static void Con_DrawSolidConsole(float frac, qboolean drawHelp) {
     con.vislines = lines;
     Con_DrawInput();
 
-    rows = (int)((lines - CON_CELL_WIDTH * s) / (CON_CELL_WIDTH * s));
-    y = (int)(lines - CON_CELL_HEIGHT * s * 3);
-
-    if (con.display != con.current) {
-        re.SetColor(g_color_table[ColorIndex(COLOR_RED)]);
-        for (x = 0; x < con.linewidth / s; x += 4) {
-            Con_DrawCharTTF((int)(((x + 1) * CON_CELL_WIDTH + con.xadjust) * s), y,
-                            (int)(CON_CELL_WIDTH * s), (int)(CON_CELL_HEIGHT * s), '^');
-        }
-        y = (int)(y - CON_CELL_HEIGHT * s);
-        rows--;
+    Con_DrawPane(&con, lines);
+    if (chatSplit) {
+        Con_DrawDivider(lines, CON_CELL_HEIGHT * Con_Scale());
+        Con_DrawPane(&chat, lines);
     }
-
-    row = con.display;
-    if (con.x == 0) {
-        row--;
-    }
-
-    re.SetColor(g_color_table[ColorIndex(COLOR_WHITE)]);
-    currentColor = ColorIndex(COLOR_WHITE);
-
-    Con_GetMetrics(&m);
-    haveMetrics = qtrue;
-    drawMark = Con_MarkBounds(&markStartX, &markStartY, &markEndX, &markEndY);
-    con.rowsVisible = 0;
-    bottom = y - m.asc + m.cellH;
-
-    for (i = 0; i < rows; i++, y = (int)(y - CON_CELL_HEIGHT * s), row--) {
-        const uint64_t* text;
-        qboolean markRow;
-
-        if (row < 0) {
-            break;
-        }
-        if (con.current - row >= con.totallines) {
-            continue;
-        }
-        if (y - CON_CELL_HEIGHT * s >= 0) {
-            con.rowsVisible++;
-        }
-
-        text = con.text + (row % con.totallines) * con.linewidth;
-        markRow = (drawMark && row >= markStartY && row <= markEndY) ? qtrue : qfalse;
-
-        if (haveMetrics && markRow) {
-            const int c0 = Con_CellColumn(text, MAX(markStartX, 0));
-            const int c1 = Con_CellColumn(text, MIN(markEndX, con.linewidth - 1));
-            Con_FillRectPx(CON_CELL_WIDTH * s + con.xadjust + c0 * m.adv, y - m.asc,
-                           (c1 - c0 + 1) * m.adv, m.cellH, con_colors[CC_MKBG].color);
-            re.SetColor(g_color_table[ColorIndex(COLOR_WHITE)]);
-        }
-        if (haveMetrics && con.searchStarted && row == con.searchLine) {
-            re.SetColor(con_colors[CC_SEARCH].color);
-            re.Font_DrawString((int)con.xadjust, y, ">", CON_FONT_MONO, m.fontSize, -1, NULL, CON_TEXT_LITERAL);
-            re.SetColor(g_color_table[ColorIndex(COLOR_WHITE)]);
-        }
-
-        n = 0;
-        last = 0;
-        for (x = 0; x < con.linewidth; x++) {
-            const int ch = text[x] & 0xff;
-            int code;
-
-            if (ch == ' ') {
-                line[n++] = ' ';
-                continue;
-            }
-
-            code = (int)(text[x] >> 8);
-            if (!(code & CON_RGB_COLOR))
-                code = Con_RetailColor(code);
-            if (markRow && x >= markStartX && x <= markEndX) {
-                code = 0;
-            }
-            if (code != currentColor) {
-                currentColor = code;
-                if (code & CON_RGB_COLOR) {
-                    Com_sprintf(line + n, sizeof(line) - n, "^X%06x", (unsigned)(code & 0xffffff));
-                    n += 8;
-                } else {
-                    line[n++] = Q_COLOR_ESCAPE;
-                    line[n++] = (char)Q_ColorCodeChar(currentColor);
-                }
-            }
-            line[n++] = ch;
-            last = n;
-        }
-        line[last] = '\0';
-
-        re.Font_DrawString((int)(CON_CELL_WIDTH * s + con.xadjust), y, line, CON_FONT_MONO,
-                           CON_CELL_WIDTH * s * CON_FONT_SCALE, -1, NULL, TEXT_CONSOLE_COLORS);
-
-        Con_RowLinks(text, con.linewidth, CON_CELL_WIDTH * s + con.xadjust, (float)y, m.adv, m.asc, m.cellH);
-        Con_DrawRowImage(row, y - m.asc, m.cellH, CON_CELL_WIDTH * s + con.xadjust, m.adv, bottom);
-        Con_DrawRowAvatar(row, y - m.asc, m.cellH, CON_CELL_WIDTH * s + con.xadjust, m.adv);
-        re.SetColor(g_color_table[ColorIndex(currentColor)]);
-    }
-
-    re.SetColor(NULL);
 }
 
 typedef struct {
@@ -2608,46 +2972,42 @@ void Con_RunConsole(void) {
 }
 
 void Con_PageUp(void) {
-    con.display -= 2;
-    if (con.current - con.display >= con.totallines) {
-        con.display = con.current - con.totallines + 1;
-    }
+    Con_ScrollLines(-2);
 }
 
 void Con_PageDown(void) {
-    con.display += 2;
-    if (con.display > con.current) {
-        con.display = con.current;
-    }
+    Con_ScrollLines(2);
 }
 
 void Con_Top(void) {
-    con.display = con.totallines;
-    if (con.current - con.display >= con.totallines) {
-        con.display = con.current - con.totallines + 1;
-    }
+    console_t* pane = Con_FocusedPane();
+    pane->display = pane == &chat ? 1 : pane->totallines;
+    Con_FixPosition(pane);
 }
 
 void Con_Bottom(void) {
-    con.display = con.current;
+    console_t* pane = Con_FocusedPane();
+    pane->display = pane->current;
 }
 
 void Con_ScrollLines(int lines) {
+    console_t* pane = Con_FocusedPane();
     if (lines == 0) {
         return;
     }
 
-    con.display += lines;
-    Con_FixPosition();
+    pane->display += lines;
+    Con_FixPosition(pane);
 }
 
 void Con_ScrollPages(int pages) {
+    console_t* pane = Con_FocusedPane();
     if (pages == 0) {
         return;
     }
 
-    con.display += pages * MAX(con.rowsVisible - 1, 1);
-    Con_FixPosition();
+    pane->display += pages * MAX(pane->rowsVisible - 1, 1);
+    Con_FixPosition(pane);
 }
 
 void Con_Close(void) {
@@ -2659,43 +3019,43 @@ void Con_Close(void) {
     Key_SetCatcher(Key_GetCatcher() & ~KEYCATCH_CONSOLE);
     con.finalFrac = 0;
     con.displayFrac = 0;
-    con.markMode = qfalse;
+    con.markMode = chat.markMode = qfalse;
 }
 
-static int Con_LastMarkLine(void) {
-    const int last = con.x == 0 ? con.current - 1 : con.current;
+static int Con_LastMarkLine(console_t* pane) {
+    const int last = pane->x == 0 ? pane->current - 1 : pane->current;
     return last > 0 ? last : 0;
 }
 
-static void Con_AutoScrollMarkPosition(void) {
-    const int bottom = Con_BottomRow();
-    int visible = con.rowsVisible;
+static void Con_AutoScrollMarkPosition(console_t* pane) {
+    const int bottom = Con_BottomRow(pane);
+    int visible = pane->rowsVisible;
 
-    if (con.display == con.current) {
+    if (pane->display == pane->current) {
         visible--;
     }
     if (visible < 1) {
         visible = 1;
     }
 
-    if (con.markY > bottom) {
-        con.display += con.markY - bottom;
-    } else if (con.markY < bottom - visible + 1) {
-        con.display -= (bottom - visible + 1) - con.markY;
+    if (pane->markY > bottom) {
+        pane->display += pane->markY - bottom;
+    } else if (pane->markY < bottom - visible + 1) {
+        pane->display -= (bottom - visible + 1) - pane->markY;
     }
-    Con_FixPosition();
+    Con_FixPosition(pane);
 }
 
-static void Con_CopyMark(void) {
+static void Con_CopyMark(console_t* pane) {
     static char markText[CON_TEXTSIZE * 2 + 1];
     const char* const end = markText + sizeof(markText) - 3;
     int startX, startY, endX, endY, x, y;
     char* dst = markText;
 
-    Con_MarkBounds(&startX, &startY, &endX, &endY);
+    Con_MarkBounds(pane, &startX, &startY, &endX, &endY);
 
     for (y = startY; y <= endY && dst < end; y++) {
-        const uint64_t* const text = con.text + (y % con.totallines) * con.linewidth;
+        const uint64_t* const text = pane->text + (y % pane->totallines) * pane->linewidth;
         char* lineStart;
 
         if (y > startY) {
@@ -2704,9 +3064,38 @@ static void Con_CopyMark(void) {
         }
 
         lineStart = dst;
-        for (x = startX; x <= endX && x < con.linewidth && dst < end; x++) {
-            const int c = text[x] & 0xff;
-            *dst++ = (c >= ' ' && c < 127) ? (char)c : ' ';
+        // A rectangular selection can start or end inside a UTF-8 character.
+        x = startX;
+        if (pane == &chat && x > 0 && x < pane->linewidth && (text[x - 1] & CHAT_EMOJI_START)) x--;
+        while (x > 0 && x < pane->linewidth && (text[x] & 0xc0) == 0x80) x--;
+        while (x <= endX && x < pane->linewidth && dst < end) {
+            const int c = text[x] & 255;
+            int bytes = 1;
+            if (pane == &chat && x + 1 < pane->linewidth && (text[x] & CHAT_EMOJI_START)) {
+                const chatEmoji_t* item = Con_CellEmoji(text[x]);
+                if (item) {
+                    unsigned upper = (unsigned)(text[x + 1] >> 8);
+                    int i;
+                    if (end - dst < item->length) break;
+                    *dst++ = ':';
+                    for (i = 0; i < item->length - 2; i++) {
+                        char ch = item->name[i];
+                        if (ch >= 'A' && ch <= 'Z') ch += 'a' - 'A';
+                        if (upper & (1u << i)) ch -= 'a' - 'A';
+                        *dst++ = ch;
+                    }
+                    *dst++ = ':';
+                    x += 2;
+                    continue;
+                }
+            }
+            if (c >= 0xc0) {
+                while (bytes < 4 && x + bytes < pane->linewidth && (text[x + bytes] & 0xc0) == 0x80) bytes++;
+            }
+            if (end - dst < bytes) break;
+            *dst++ = (c < ' ' || c == 127) ? ' ' : (char)c;
+            x++;
+            while (--bytes > 0) *dst++ = (char)(text[x++] & 255);
         }
         while (dst > lineStart && dst[-1] == ' ') {
             dst--;
@@ -2717,37 +3106,38 @@ static void Con_CopyMark(void) {
     Sys_SetClipboardData(markText);
 }
 
-static void Con_MarkMoved(qboolean shiftDown) {
+static void Con_MarkMoved(console_t* pane, qboolean shiftDown) {
     if (!shiftDown) {
-        con.markStartX = con.markX;
-        con.markStartY = con.markY;
+        pane->markStartX = pane->markX;
+        pane->markStartY = pane->markY;
     }
-    Con_AutoScrollMarkPosition();
+    Con_AutoScrollMarkPosition(pane);
 }
 
 qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
-    const int firstLine = Con_FirstLine();
-    const int lastLine = Con_LastMarkLine();
+    console_t* pane = Con_FocusedPane();
+    const int firstLine = Con_FirstLine(pane);
+    const int lastLine = Con_LastMarkLine(pane);
 
     if (ctrlDown && (key == 'm' || key == 'M')) {
-        con.markMode = !con.markMode;
-        if (con.markMode) {
-            int line = Con_BottomRow();
+        pane->markMode = !pane->markMode;
+        if (pane->markMode) {
+            int line = Con_BottomRow(pane);
             if (line > lastLine) {
                 line = lastLine;
             }
             if (line < firstLine) {
                 line = firstLine;
             }
-            con.markX = 0;
-            con.markY = line;
-            con.markStartX = 0;
-            con.markStartY = line;
+            pane->markX = 0;
+            pane->markY = line;
+            pane->markStartX = 0;
+            pane->markStartY = line;
         }
         return qtrue;
     }
 
-    if (!con.markMode) {
+    if (!pane->markMode) {
         return qfalse;
     }
 
@@ -2756,24 +3146,24 @@ qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
             if (ctrlDown) {
                 return qfalse;
             }
-            con.markX = 0;
-            Con_MarkMoved(shiftDown);
+            pane->markX = 0;
+            Con_MarkMoved(pane, shiftDown);
             return qtrue;
 
         case K_END:
             if (ctrlDown) {
                 return qfalse;
             }
-            con.markX = con.linewidth - 1;
+            pane->markX = pane->linewidth - 1;
             if (shiftDown) {
-                const int startY = MIN(con.markStartY, con.markY);
-                const int endY = MAX(con.markStartY, con.markY);
-                while (con.markX > 0) {
+                const int startY = MIN(pane->markStartY, pane->markY);
+                const int endY = MAX(pane->markStartY, pane->markY);
+                while (pane->markX > 0) {
                     qboolean skip = qtrue;
                     int y;
                     for (y = startY; y <= endY; y++) {
-                        const uint64_t* const text = con.text + (y % con.totallines) * con.linewidth;
-                        if ((text[con.markX] & 0xff) != ' ') {
+                        const uint64_t* const text = pane->text + (y % pane->totallines) * pane->linewidth;
+                        if ((text[pane->markX] & 0xff) != ' ') {
                             skip = qfalse;
                             break;
                         }
@@ -2781,35 +3171,35 @@ qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
                     if (!skip) {
                         break;
                     }
-                    con.markX--;
+                    pane->markX--;
                 }
             } else {
-                const uint64_t* const text = con.text + (con.markY % con.totallines) * con.linewidth;
-                while (con.markX > 0 && (text[con.markX] & 0xff) == ' ') {
-                    con.markX--;
+                const uint64_t* const text = pane->text + (pane->markY % pane->totallines) * pane->linewidth;
+                while (pane->markX > 0 && (text[pane->markX] & 0xff) == ' ') {
+                    pane->markX--;
                 }
             }
-            Con_MarkMoved(shiftDown);
+            Con_MarkMoved(pane, shiftDown);
             return qtrue;
 
         case K_LEFTARROW:
-            con.markX = MAX(con.markX - 1, 0);
-            Con_MarkMoved(shiftDown);
+            pane->markX = MAX(pane->markX - 1, 0);
+            Con_MarkMoved(pane, shiftDown);
             return qtrue;
 
         case K_RIGHTARROW:
-            con.markX = MIN(con.markX + 1, con.linewidth - 1);
-            Con_MarkMoved(shiftDown);
+            pane->markX = MIN(pane->markX + 1, pane->linewidth - 1);
+            Con_MarkMoved(pane, shiftDown);
             return qtrue;
 
         case K_UPARROW:
-            con.markY = MAX(con.markY - 1, firstLine);
-            Con_MarkMoved(shiftDown);
+            pane->markY = MAX(pane->markY - 1, firstLine);
+            Con_MarkMoved(pane, shiftDown);
             return qtrue;
 
         case K_DOWNARROW:
-            con.markY = MIN(con.markY + 1, lastLine);
-            Con_MarkMoved(shiftDown);
+            pane->markY = MIN(pane->markY + 1, lastLine);
+            Con_MarkMoved(pane, shiftDown);
             return qtrue;
 
         case K_PGUP:
@@ -2817,8 +3207,8 @@ qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
             if (!shiftDown) {
                 return qfalse;
             }
-            con.markY = key == K_PGUP ? MAX(con.markY - 6, firstLine) : MIN(con.markY + 6, lastLine);
-            Con_AutoScrollMarkPosition();
+            pane->markY = key == K_PGUP ? MAX(pane->markY - 6, firstLine) : MIN(pane->markY + 6, lastLine);
+            Con_AutoScrollMarkPosition(pane);
             return qtrue;
 
         case K_MWHEELUP:
@@ -2827,8 +3217,8 @@ qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
 
         case K_ENTER:
         case K_KP_ENTER:
-            Con_CopyMark();
-            con.markMode = qfalse;
+            Con_CopyMark(pane);
+            pane->markMode = qfalse;
             return qtrue;
 
         default:
@@ -2836,8 +3226,8 @@ qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
     }
 
     if (ctrlDown && (key == 'c' || key == 'C')) {
-        Con_CopyMark();
-        con.markMode = qfalse;
+        Con_CopyMark(pane);
+        pane->markMode = qfalse;
         con.swallowCtrlC = qtrue;
         return qtrue;
     }
@@ -2846,11 +3236,11 @@ qboolean Con_HandleMarkMode(qboolean ctrlDown, qboolean shiftDown, int key) {
 }
 
 qboolean Con_IsInMarkMode(void) {
-    return con.markMode;
+    return con.markMode || chat.markMode;
 }
 
 qboolean Con_SwallowCharEvent(int ch) {
-    if (con.markMode) {
+    if (Con_IsInMarkMode()) {
         return qtrue;
     }
 

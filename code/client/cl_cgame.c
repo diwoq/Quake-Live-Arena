@@ -698,6 +698,9 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
         case CG_R_SHADERIMAGESIZE:
             return re.ShaderImageSize(args[1], VMA(2), VMA(3));
 
+        case CG_CONSOLE_CHAT:
+            return Con_ChatMessage(VMA(1), args[2], args[3],
+                                   ((uint64_t)(unsigned int)args[5] << 32) | (unsigned int)args[4]);
         case CG_CONSOLE_AVATAR:
             Con_SetPendingAvatar(((uint64_t)(unsigned int)args[2] << 32) | (unsigned int)args[1], VMA(3));
             return 0;
@@ -922,6 +925,7 @@ void CL_InitCGame(void) {
 
     VM_Call(cgvm, CG_INIT, clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum,
             clc.wasSpectating);
+    if (CL_UsesQ3A()) Con_InitChatEmojis();
 
     if (!clc.demoplaying && !cl_connectedToCheatServer)
         Cvar_SetCheatState();

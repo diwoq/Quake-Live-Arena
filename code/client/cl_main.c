@@ -1707,6 +1707,7 @@ void CL_Disconnect(qboolean showMainMenu) {
 
     Cvar_Set("r_uiFullScreen", "1");
 
+    Con_ResetChatFilters();
     CL_ReplayDisconnect();
 
     if (clc.demorecording) {

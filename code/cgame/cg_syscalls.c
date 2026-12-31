@@ -288,6 +288,10 @@ qhandle_t trap_ClubFlag(uint64_t steamId) {
     return (qhandle_t)syscall(CG_CLUB_FLAG, (int)(steamId & 0xffffffffu), (int)(steamId >> 32));
 }
 
+qboolean trap_ConsoleChat(const char* text, int sender, int channel, uint64_t steamId) {
+    return (qboolean)syscall(CG_CONSOLE_CHAT, text, sender, channel, (int)steamId, (int)(steamId >> 32));
+}
+
 void trap_ConsoleAvatar(uint64_t steamId, const char* icon) {
     syscall(CG_CONSOLE_AVATAR, (int)(steamId & 0xffffffffu), (int)(steamId >> 32), icon);
 }

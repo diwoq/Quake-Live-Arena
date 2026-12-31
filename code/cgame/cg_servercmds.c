@@ -2788,6 +2788,7 @@ static void CG_MapRestart(void) {
     CG_ResetSpecItemTimers();
 }
 
+#ifndef CGAME_Q3A
 static void CG_ChatConsoleAvatar(int sender) {
     const clientInfo_t* ci;
 
@@ -2798,6 +2799,8 @@ static void CG_ChatConsoleAvatar(int sender) {
     trap_ConsoleAvatar(ci->steamId,
                        va("models/players/%s/icon_%s.tga", ci->headModelName, ci->headSkinName));
 }
+
+#endif
 
 static void CG_RemoveChatEscapeChar(char* text) {
     int i, l;
@@ -3038,7 +3041,7 @@ static int CG_ChatSenderByName(const char* text) {
     return match;
 }
 
-static int CG_CopyPlayerChat(char* text, int size) {
+static int CG_CopyPlayerChat(char* text, int size, qboolean* tell) {
     char message[MAX_STRING_CHARS], id[MAX_STRING_CHARS];
     const char *p, *digits;
     int sender = 0;
@@ -3057,6 +3060,7 @@ static int CG_CopyPlayerChat(char* text, int size) {
     if (!*id && sender >= 0 && CG_ChatSenderByName(message) >= 0) sender = -1;
 #endif
     p = !*id && sender >= 0 ? p + 1 : message;
+    *tell = p[0] == '\x19' && p[1] == '[';
     if ((int)strlen(p) >= size) size = Q_UTF8_Start(p, size) + 1;
     Q_strncpyz(text, p, size);
     CG_RemoveChatEscapeChar(text);
@@ -3223,18 +3227,30 @@ static void CG_ServerCommand(void) {
 
     if (!strcmp(cmd, "chat") || !strcmp(cmd, "tchat")) {
         qboolean team = !strcmp(cmd, "tchat");
-        int sender = CG_CopyPlayerChat(text, sizeof(text));
+        qboolean tell;
+        int sender = CG_CopyPlayerChat(text, sizeof(text), &tell);
+        uint64_t steamId = 0;
 
         if ((sender < 0 && (cg_ignoreServerMessages.integer & IGNORE_SERVER_CHAT)) ||
             (!team && cg_teamChatsOnly.integer) || CG_PlayerMuted(sender, qfalse) ||
             (sender >= 0 && trap_VoiceIsIgnored(cgs.clientinfo[sender].steamId))) {
             return;
         }
+#ifndef CGAME_Q3A
+        if (sender >= 0 && cgs.clientinfo[sender].infoValid) {
+            steamId = cgs.clientinfo[sender].steamId;
+        }
+#endif
+        if (trap_ConsoleChat(text, sender, team ? 1 : tell ? 2 : 0, steamId)) {
+            return;
+        }
         if ((sender >= 0 || cg_chatServerMessages.integer) &&
             (team ? cg_teamChatBeep.integer : cg_chatbeep.integer)) {
             trap_S_StartLocalSound(cgs.media.talkSound, CHAN_LOCAL_SOUND);
         }
+#ifndef CGAME_Q3A
         CG_ChatConsoleAvatar(sender);
+#endif
         CG_Printf("%s\n", text);
         CG_StreamerChat(sender, team, text);
         if (sender < 0 && !cg_chatServerMessages.integer) return;
