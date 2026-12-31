@@ -1454,6 +1454,28 @@ static qboolean CG_ChatMuted(const char* arg) {
     return trap_VoiceIsIgnored(cgs.clientinfo[sender].steamId);
 }
 
+#define CHAT_REPEAT_TIME 10000
+
+static qboolean CG_ChatRepeated(const char* arg) {
+    static struct {
+        char text[MAX_STRING_CHARS];
+        int time;
+        int copies;
+    } last[MAX_CLIENTS];
+    int sender = CG_ChatSender(arg);
+
+    if (cg_chatMaxRepeats.integer <= 0 || sender < 0 || sender >= MAX_CLIENTS) {
+        return qfalse;
+    }
+    if (cg.time < last[sender].time || cg.time - last[sender].time > CHAT_REPEAT_TIME ||
+        strcmp(last[sender].text, arg)) {
+        Q_strncpyz(last[sender].text, arg, sizeof(last[sender].text));
+        last[sender].copies = 0;
+    }
+    last[sender].time = cg.time;
+    return ++last[sender].copies > cg_chatMaxRepeats.integer;
+}
+
 static void CG_ChatConsoleAvatar(int sender) {
     const clientInfo_t* ci;
 
@@ -1767,7 +1789,7 @@ static void CG_ServerCommand(void) {
     }
 
     if (!strcmp(cmd, "chat")) {
-        if (cg_teamChatsOnly.integer || CG_ChatMuted(CG_Argv(1))) {
+        if (cg_teamChatsOnly.integer || CG_ChatMuted(CG_Argv(1)) || CG_ChatRepeated(CG_Argv(1))) {
             return;
         }
         if (cg_chatbeep.integer) {
@@ -1822,7 +1844,7 @@ static void CG_ServerCommand(void) {
     }
 
     if (!strcmp(cmd, "tchat")) {
-        if (CG_ChatMuted(CG_Argv(1))) {
+        if (CG_ChatMuted(CG_Argv(1)) || CG_ChatRepeated(CG_Argv(1))) {
             return;
         }
         if (cg_teamChatBeep.integer) {

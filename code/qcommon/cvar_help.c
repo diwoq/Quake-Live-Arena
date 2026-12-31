@@ -133,6 +133,8 @@ static const cvarHelp_t cvarHelp[] = {
                              HV("7") "Pulses and takes a colour by the kind of hit\n"
                              HV("8") "Pulses and takes " HC("cg_crosshairHitColor")},
     {"cg_crosshairHitColor", "crosshair colour after a hit, from the " HC("cg_crosshairColor") " palette"},
+    {"cg_crosshairReload", "changes the crosshair colour while your railgun or shotgun reloads; 0 leaves it as it is"},
+    {"cg_crosshairReloadColor", "crosshair colour while reloading, from the " HC("cg_crosshairColor") " palette"},
     {"cg_crosshairHitTime", "milliseconds the crosshair hit effect lasts"},
     {"cg_crosshairStyle", "which crosshair is drawn\n"
                           HV("0") "One of the stock crosshairs, see " HC("cg_drawCrosshair") "\n"
@@ -329,6 +331,7 @@ static const cvarHelp_t cvarHelp[] = {
                          HV("0") "Off\n"
                          HV("1") "Only near the middle of the screen\n"
                          HV("2") "Always"},
+    {"cg_overheadNamesScale", "size of the names, boxes and bars over players, from 0.5 to 2; 1 is the standard size"},
     {"cg_overheadNamesWidth", "most width of the names over players"},
     {"cg_teammatePOIs", "markers over your teammates when " HC("cg_teammateNames") " is 0"},
     {"cg_teammatePOIsMaxWidth", "largest size of the teammate markers"},
@@ -337,6 +340,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_drawDeadFriendTime", "milliseconds a marker stays where a teammate died"},
     {"cg_flagPOIs", "markers over the flags"},
     {"cg_powerupPOIs", "markers over the powerups; 0 turns them off"},
+    {"cg_poiMaxSize", "largest size on screen of the icons over players and items, out of 480; 0 for no limit, as in Quake Live"},
     {"cg_poiMaxWidth", "largest size of the flag and powerup markers"},
     {"cg_poiMinWidth", "smallest size of the flag and powerup markers"},
     {"cg_drawSprites", "sprites over players: chat balloon, medals and markers"},
@@ -351,6 +355,8 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_teamChatTime", "milliseconds chat lines stay on the screen"},
     {"cg_teamChatHeight", "lines of chat kept on the screen"},
     {"cg_chatHistoryLength", "lines kept in the chat history"},
+    {"cg_chatMaxRepeats", "copies of the same message shown when someone repeats it within 10 seconds; 0 shows them all"},
+    {"cg_chatWidth", "widest a chat line gets before it continues below, out of 640; 0 for no limit"},
 
     {"cg_specItemTimers", "spectators: item respawn timers down the left; add the values\n"
                           HV("1") "Powerups\n"

@@ -1734,6 +1734,22 @@ qhandle_t CG_ChatBalloonShader(void) {
     return cgs.media.balloonShader;
 }
 
+static float CG_SpriteRadius(const vec3_t origin, float radius) {
+    vec3_t delta;
+    float depth, most;
+
+    if (cg_poiMaxSize.value <= 0.0f) {
+        return radius;
+    }
+    VectorSubtract(origin, cg.refdef.vieworg, delta);
+    depth = DotProduct(delta, cg.refdef.viewaxis[0]);
+    if (depth <= 0.0f) {
+        return radius;
+    }
+    most = cg_poiMaxSize.value / 480.0f * depth * tan(cg.refdef.fov_y * M_PI / 360.0f);
+    return radius < most ? radius : most;
+}
+
 static void CG_PlayerFloatSprite(centity_t* cent, qhandle_t shader, qboolean sameTeam) {
     floatingEffect_t* fx;
     refEntity_t ent;
@@ -1748,7 +1764,7 @@ static void CG_PlayerFloatSprite(centity_t* cent, qhandle_t shader, qboolean sam
         ent.origin[2] += 48;
         ent.reType = RT_SPRITE;
         ent.customShader = shader;
-        ent.radius = 10;
+        ent.radius = CG_SpriteRadius(ent.origin, 10);
         ent.renderfx = ownHead ? RF_THIRD_PERSON : 0;
         ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
         trap_R_AddRefEntityToScene(&ent);

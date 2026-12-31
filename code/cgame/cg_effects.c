@@ -581,6 +581,9 @@ void CG_DrawFloatingEffects(void) {
         if (CG_ProjectFloatingEffect(top, &tx, &ty) && size <= fabs(ty - sy) * 2.0f) {
             size = fabs(ty - sy) * 2.0f;
         }
+        if (!fx->text[0] && cg_poiMaxSize.value > 0.0f && size > cg_poiMaxSize.value) {
+            size = cg_poiMaxSize.value;
+        }
 
         if (fx->holdMs > 0.0f && fx->lifeRate > fx->holdMs) {
             life = (cg.time - fx->spawnTime - fx->holdMs) / (fx->lifeRate - fx->holdMs);

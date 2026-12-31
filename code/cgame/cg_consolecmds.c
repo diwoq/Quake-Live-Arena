@@ -684,10 +684,70 @@ static qboolean CG_ChatLineShowing(const chatLine_t* line) {
 
 static float chatGrow = 1.0f;
 
-static float CG_DrawChatLine(float x, float y, float scale, float* color, chatLine_t* line, int style) {
+#define MAX_CHAT_ROWS 6
+
+static int CG_WrapChat(const char* text, float scale, float width, char rows[MAX_CHAT_ROWS][CHAT_LINE_TEXT]) {
+    char color = 0;
+    int count = 0;
+
+    while (*text && count < MAX_CHAT_ROWS) {
+        char* row = rows[count];
+        int len = 0, space = 0, spaceAt = 0, i = 0, next;
+        char spaceColor = color;
+
+        if (color && count) {
+            row[len++] = Q_COLOR_ESCAPE;
+            row[len++] = color;
+        }
+        for (; text[i]; i = next) {
+            next = Q_IsColorString(text + i) ? i + 2 : Q_UTF8_Next(text, i);
+            if (next <= i || len + next - i >= CHAT_LINE_TEXT) {
+                break;
+            }
+            if (text[i] == ' ' && i) {
+                space = len;
+                spaceAt = i + 1;
+                spaceColor = color;
+            }
+            memcpy(row + len, text + i, next - i);
+            row[len + next - i] = '\0';
+            if (i && count < MAX_CHAT_ROWS - 1 && CG_DrawTextWidth(row, scale, CHAT_LINE_TEXT, 1) > width) {
+                break;
+            }
+            len += next - i;
+            if (Q_IsColorString(text + i)) {
+                color = text[i + 1];
+            }
+        }
+        if (text[i] && space) {
+            len = space;
+            i = spaceAt;
+            color = spaceColor;
+        }
+        row[len] = '\0';
+        if (!i) {
+            break;
+        }
+        text += i;
+        count++;
+    }
+    return count;
+}
+
+static int CG_DrawChatLine(float x, float y, float scale, float* color, chatLine_t* line, int style) {
+    static char rows[MAX_CHAT_ROWS][CHAT_LINE_TEXT];
     qhandle_t pic = 0;
     qhandle_t flag = 0;
     float size;
+    int count = 0;
+    int i;
+
+    if (cg_chatWidth.value > 0.0f) {
+        count = CG_WrapChat(line->text, scale, cg_chatWidth.value, rows);
+        if (count > 1) {
+            y -= (count - 1) * CHAT_LINE_HEIGHT;
+        }
+    }
 
     if (cg_drawProfileImages.integer && line->sender >= 0 && line->sender < MAX_CLIENTS) {
         if (line->steamId) {
@@ -719,14 +779,23 @@ static float CG_DrawChatLine(float x, float y, float scale, float* color, chatLi
     }
     if (ch_chatScale.value > 1.0f || chatGrow > 1.0f) {
         float room = MAX(640.0f, 480.0f * cgs.glconfig.vidWidth / cgs.glconfig.vidHeight) - x;
-        float width = CG_DrawTextWidth(line->text, scale, 256, 1);
+        float width = count > 1 ? 0.0f : CG_DrawTextWidth(line->text, scale, 256, 1);
 
+        for (i = 0; count > 1 && i < count; i++) {
+            width = MAX(width, CG_DrawTextWidth(rows[i], scale, 256, 1));
+        }
         if (width > room && room > 0.0f) {
             scale *= room / width;
         }
     }
+    if (count > 1) {
+        for (i = 0; i < count; i++) {
+            CG_DrawText(x, y + i * CHAT_LINE_HEIGHT, 1, scale, color, rows[i], 0, 256, style);
+        }
+        return count;
+    }
     CG_DrawText(x, y, 1, scale, color, line->text, 0, 256, style);
-    return x;
+    return 1;
 }
 
 static void CG_DrawCpmaChat(float x, float bottom, float scale) {
@@ -784,8 +853,7 @@ static void CG_DrawCpmaChat(float x, float bottom, float scale) {
             continue;
         }
         color[3] = CG_CpmaFade(line->fadeTime, CHAT_FADEIN, CG_ChatLineHold(line), CHAT_FADEOUT);
-        CG_DrawChatLine(x, bottom + CHAT_LINE_HEIGHT * (slide - row), scale, color, line, 3);
-        row++;
+        row += CG_DrawChatLine(x, bottom + CHAT_LINE_HEIGHT * (slide - row), scale, color, line, 3);
     }
     CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
@@ -810,7 +878,7 @@ static void CG_DrawChatHistory(float x, float bottom, float scale, int lines, fl
     int style = lines > 10 ? 0 : 3;
     chatLine_t* line;
     float slide = 0.0f;
-    int n;
+    int n, row = 0;
 
     if (cg.chatSlideStart && cg.chatSlideIn && cg.time < cg.chatSlideStart + CHAT_FADEOUT) {
         slide = 1.0f - CG_CpmaSlide(cg.chatSlideStart, CHAT_FADEOUT);
@@ -828,10 +896,11 @@ static void CG_DrawChatHistory(float x, float bottom, float scale, int lines, fl
             }
         }
         if (alpha <= 0.0f) {
+            row++;
             continue;
         }
         color[3] = alpha;
-        CG_DrawChatLine(x, bottom + CHAT_LINE_HEIGHT * (slide - n), scale, color, line, n ? style : 3);
+        row += CG_DrawChatLine(x, bottom + CHAT_LINE_HEIGHT * (slide - row), scale, color, line, n ? style : 3);
     }
     CG_SetWidescreen(WIDESCREEN_STRETCH);
 }
@@ -876,7 +945,7 @@ void CG_DrawChat(float x, float y, float w, float h, float scale) {
 
     if (cg.currentChatLine.startTime != 0) {
         CG_SetWidescreen(WIDESCREEN_LEFT);
-        CG_DrawChatLine(x, bottom, scale, colorWhite, &cg.currentChatLine, 3);
+        bottom -= CHAT_LINE_HEIGHT * (CG_DrawChatLine(x, bottom, scale, colorWhite, &cg.currentChatLine, 3) - 1);
         CG_SetWidescreen(WIDESCREEN_STRETCH);
     }
 
@@ -892,7 +961,7 @@ void CG_DrawChat(float x, float y, float w, float h, float scale) {
         do {
             bottom -= CHAT_LINE_HEIGHT;
             CG_SetWidescreen(WIDESCREEN_LEFT);
-            CG_DrawChatLine(x, bottom, scale, colorWhite, &cg.chatLines[i], style);
+            bottom -= CHAT_LINE_HEIGHT * (CG_DrawChatLine(x, bottom, scale, colorWhite, &cg.chatLines[i], style) - 1);
             CG_SetWidescreen(WIDESCREEN_STRETCH);
             if (--i < 0) {
                 i = MAX_CHAT_LINES - 1;

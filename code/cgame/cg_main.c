@@ -293,6 +293,8 @@ vmCvar_t cg_buzzerSound;
 vmCvar_t cg_crosshairBrightness;
 vmCvar_t cg_crosshairColor;
 vmCvar_t cg_crosshairHitColor;
+vmCvar_t cg_crosshairReload;
+vmCvar_t cg_crosshairReloadColor;
 vmCvar_t cg_crosshairHitStyle;
 vmCvar_t cg_crosshairHitTime;
 vmCvar_t cg_crosshairAutoScale;
@@ -546,6 +548,8 @@ vmCvar_t cg_specTeamVitalsWidth;
 vmCvar_t cg_specTeamVitalsY;
 
 vmCvar_t cg_chatHistoryLength;
+vmCvar_t cg_chatMaxRepeats;
+vmCvar_t cg_chatWidth;
 vmCvar_t cg_complaintWarning;
 vmCvar_t cg_drawCrosshairTeamHealthSize;
 vmCvar_t cg_drawInputCmdsSize;
@@ -565,6 +569,7 @@ vmCvar_t cg_useItemWarning;
 vmCvar_t cg_voiceChatIndicator;
 
 vmCvar_t cg_flagPOIs;
+vmCvar_t cg_poiMaxSize;
 vmCvar_t cg_poiMaxWidth;
 vmCvar_t cg_poiMinWidth;
 vmCvar_t cg_powerupPOIs;
@@ -600,6 +605,7 @@ vmCvar_t cg_autoProjectileNudge;
 vmCvar_t cg_predictLocalRailshots;
 
 vmCvar_t cg_latchedHookOffset;
+vmCvar_t cg_overheadNamesScale;
 vmCvar_t cg_overheadNamesWidth;
 vmCvar_t cg_preferredStartingWeapons;
 vmCvar_t cg_projectileNudge;
@@ -787,6 +793,8 @@ static cvarTable_t cvarTable[] = {
     {&cg_crosshairBrightness, "cg_crosshairBrightness", "1.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.0", "1.0"},
     {&cg_crosshairColor, "cg_crosshairColor", "25", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "26"},
     {&cg_crosshairHitColor, "cg_crosshairHitColor", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "1", "26"},
+    {&cg_crosshairReload, "cg_crosshairReload", "0", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "1"},
+    {&cg_crosshairReloadColor, "cg_crosshairReloadColor", "1", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "1", "26"},
     {&cg_crosshairHitStyle, "cg_crosshairHitStyle", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "8"},
     {&cg_crosshairHitTime, "cg_crosshairHitTime", "200.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.0", "1000.0"},
     {&cg_crosshairAutoScale, "cg_crosshairAutoScale", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
@@ -1041,6 +1049,8 @@ static cvarTable_t cvarTable[] = {
     {&cg_specTeamVitalsWidth, "cg_specTeamVitalsWidth", "100", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "60", "120"},
     {&cg_specTeamVitalsY, "cg_specTeamVitalsY", "85", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "480"},
 
+    {&cg_chatMaxRepeats, "cg_chatMaxRepeats", "0", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "10"},
+    {&cg_chatWidth, "cg_chatWidth", "0", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "640"},
     {&cg_chatHistoryLength, "cg_chatHistoryLength", "6", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "24"},
     {&cg_complaintWarning, "cg_complaintWarning", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_drawCrosshairTeamHealthSize, "cg_drawCrosshairTeamHealthSize", "0.12", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0.10", "0.26"},
@@ -1061,6 +1071,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_voiceChatIndicator, "cg_voiceChatIndicator", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
 
     {&cg_flagPOIs, "cg_flagPOIs", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
+    {&cg_poiMaxSize, "cg_poiMaxSize", "0", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0", "480"},
     {&cg_poiMaxWidth, "cg_poiMaxWidth", "32.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "16.0", "32.0"},
     {&cg_poiMinWidth, "cg_poiMinWidth", "16.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "2.0", "16.0"},
     {&cg_powerupPOIs, "cg_powerupPOIs", "2", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "2"},
@@ -1095,6 +1106,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_autoAction, "cg_autoAction", "3", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_USERINFO | CVAR_ARCHIVE, "0", "3"},
     {&cg_autoProjectileNudge, "cg_autoProjectileNudge", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_latchedHookOffset, "cg_latchedHookOffset", "1.0", CVAR_ROM},
+    {&cg_overheadNamesScale, "cg_overheadNamesScale", "1", CVAR_USERSAVE | CVAR_ARCHIVE | CVAR_CG_RANGE, "0.5", "2"},
     {&cg_overheadNamesWidth, "cg_overheadNamesWidth", "75", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "50", "100"},
     {&cg_preferredStartingWeapons, "cg_preferredStartingWeapons", "", CVAR_USERSAVE | CVAR_REPLICATE | CVAR_ARCHIVE},
     {&cg_predictLocalRailshots, "cg_predictLocalRailshots", "1", 0},
