@@ -2,7 +2,7 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
-## Unreleased
+## 0.0.3
 
 - Open the console to see chat on the right. Use `con_chat 0` to hide it or `con_chatWidth 0.4` to give chat 40% of the width
 - On Q3A servers, try `:smile:` in chat and run `emojilist` to see the available codes

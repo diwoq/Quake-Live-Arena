@@ -2,7 +2,7 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
-## Unreleased
+## 0.0.3 (2026-12-31)
 
 - The console now shows player chat in a separate pane by default. Use `con_chat 0` to hide the pane, `con_chatWidth` to resize it and `con_chatAntiSpam` to control which channels merge repeated messages within five seconds. Adjust labels with `con_chatStyle` and Quake Live avatars and flags with `con_chatIcons`.
 - On Quake III Arena servers, type `:smile:` in chat to show an emoji. Run `emojilist` or `emojilist 2` to browse the available codes. Set `cg_drawEmojis 0` to display plain text.
