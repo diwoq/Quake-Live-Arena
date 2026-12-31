@@ -38,6 +38,7 @@ Ajusta la ruta si es necesario y vuelve a abrir el launcher. Esto elimina la cua
 - Editor de HUD, miras personalizables, íconos HD y más ajustes de imagen y sonido. Puedes guardar tus miras y HUDs con nombre.
 - Reproducción de demos, exportación de video, repetición instantánea y modo streamer con overlays para OBS y datos locales para crear los tuyos.
 - Launcher con actualizaciones automáticas, navegador de servidores e integración con Quake Club.
+- Física opcional para los cuerpos al morir, desactivada por defecto.
 
 Consulta las [notas de cada versión](https://github.com/foressssst/quakezero/releases) para conocer los cambios y la [lista de comandos](https://quakeclub.com/quakezero/commands) para ver las opciones de configuración.
 
@@ -105,6 +106,7 @@ Adjust the path if necessary, then open the launcher again. This removes quarant
 - In-game HUD editor, customizable crosshairs, HD icons and additional graphics and audio settings. You can save crosshairs and HUDs by name.
 - Demo playback, video export, instant replay and Streamer Mode with OBS overlays and local data for building your own.
 - Launcher with automatic updates, a server browser and Quake Club integration.
+- Optional ragdoll physics, off by default.
 
 See the [release notes](https://github.com/foressssst/quakezero/releases) for version-specific changes and the [command reference](https://quakeclub.com/quakezero/commands) for configuration options.
 

@@ -121,6 +121,7 @@ Los workflows [build.yml](.github/workflows/build.yml) y [macos-intel.yml](.gith
 | --- | --- |
 | `code/client`, `code/server`, `code/qcommon` | Motor |
 | `code/cgame`, `code/game`, `code/ui` | Módulos del juego |
+| `code/ragdoll`, `code/box3d` | Física de los cuerpos |
 | `code/renderergl1`, `code/renderergl2`, `code/renderervk` | Renderers |
 | `content/pak01` | Recursos de Quake Zero incluidos en `pak01.pk3` |
 | `misc/msvc` | Solución de Visual Studio |
@@ -252,6 +253,7 @@ The [build workflow](.github/workflows/build.yml) and [Intel macOS workflow](.gi
 | --- | --- |
 | `code/client`, `code/server`, `code/qcommon` | Engine |
 | `code/cgame`, `code/game`, `code/ui` | Game modules |
+| `code/ragdoll`, `code/box3d` | Ragdoll physics |
 | `code/renderergl1`, `code/renderergl2`, `code/renderervk` | Renderers |
 | `content/pak01` | Quake Zero assets, packed into `pak01.pk3` |
 | `misc/msvc` | Visual Studio solution |
