@@ -2407,6 +2407,16 @@ static qboolean CG_CrosshairShown(void) {
 	return xhCur.draw > 0 && xhCur.draw % NUM_CROSSHAIRS != 0;
 }
 
+static void CG_CrosshairReload(vec4_t color) {
+	const playerState_t* ps = &cg.predictedPlayerState;
+
+	if (!cg_crosshairReload.integer || ps->weaponTime <= 0 || ps->weaponstate != WEAPON_FIRING ||
+		(ps->weapon != WP_RAILGUN && ps->weapon != WP_SHOTGUN)) {
+		return;
+	}
+	Vector4Copy(CG_CrosshairPaletteColor(cg_crosshairReloadColor.integer), color);
+}
+
 static void CG_CrosshairBaseColor(vec4_t color) {
 	if (cg_crosshairUseRGB.integer) {
 		char text[64];
@@ -2422,6 +2432,7 @@ static void CG_CrosshairBaseColor(vec4_t color) {
 	} else {
 		Vector4Copy(CG_CrosshairPaletteColor(xhCur.color), color);
 	}
+	CG_CrosshairReload(color);
 	VectorScale(color, xhCur.brightness, color);
 	color[3] = 1.0f;
 }
@@ -2571,6 +2582,7 @@ static void CG_DrawCrosshair(void) {
 	} else {
 		Vector4Copy(CG_CrosshairPaletteColor(xhCur.color), color);
 	}
+	CG_CrosshairReload(color);
 	VectorScale(color, xhCur.brightness, color);
 	color[3] = 1.0f;
 	trap_R_SetColor(color);
@@ -2946,8 +2958,8 @@ static void CG_DrawTeammateNames(void) {
 		return;
 	}
 
-	scale = cgs.screenYScale;
-	fontSize = CG_FontPixelSize(CG_EngineFont(1), 0.12f);
+	scale = cgs.screenYScale * cg_overheadNamesScale.value;
+	fontSize = CG_FontPixelSize(CG_EngineFont(1), 0.12f * cg_overheadNamesScale.value);
 	localTeam = CG_MarkerTeam(&cg.snap->ps);
 
 	entityCount = cgs.maxclients;

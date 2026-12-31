@@ -189,6 +189,7 @@ void CG_DemoRewind(int snapshotNum, int serverCommandSequence) {
     qboolean showJoinMenu = cg.showJoinMenu;
     int i;
 
+    CG_RagdollReset();
     memset(&cg, 0, sizeof(cg));
     memset(cg_entities, 0, sizeof(cg_entities));
     cg.demoPlayback = qtrue;
@@ -376,6 +377,7 @@ void CG_SetInitialSnapshot(snapshot_t* snap) {
     cgs.q3aFollowWeaponTime = cg.time;
     memset(cg.frozenBodies, 0, sizeof(cg.frozenBodies));
 #endif
+    CG_RagdollOnSnapshot(snap);
 
     BG_PlayerStateToEntityState(&snap->ps, &cg_entities[snap->ps.clientNum].currentState, qfalse);
 
@@ -448,6 +450,7 @@ static void CG_TransitionSnapshot(void) {
     }
 #endif
     CG_UpdateFollowTarget(oldFrame);
+    CG_RagdollOnSnapshot(cg.snap);
 
     BG_PlayerStateToEntityState(&cg.snap->ps, &cg_entities[cg.snap->ps.clientNum].currentState, qfalse);
     cg_entities[cg.snap->ps.clientNum].interpolate = qfalse;

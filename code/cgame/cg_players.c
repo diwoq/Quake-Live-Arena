@@ -518,6 +518,10 @@ static void CG_LoadClientInfo(int clientNum, clientInfo_t* ci) {
 
     ci->deferred = qfalse;
 
+    if (modelloaded) {
+        CG_RagdollPrecacheClientModel(ci);
+    }
+
     for (i = 0; i < MAX_GENTITIES; i++) {
         if (cg_entities[i].currentState.clientNum == clientNum && cg_entities[i].currentState.eType == ET_PLAYER) {
             CG_ResetPlayerEntity(&cg_entities[i]);
@@ -529,6 +533,8 @@ static void CG_CopyClientInfoModel(clientInfo_t* from, clientInfo_t* to) {
     VectorCopy(from->headOffset, to->headOffset);
     to->footsteps = from->footsteps;
     to->gender = from->gender;
+    to->fixedlegs = from->fixedlegs;
+    to->fixedtorso = from->fixedtorso;
 
     to->legsModel = from->legsModel;
     to->legsSkin = from->legsSkin;
@@ -1895,6 +1901,22 @@ qhandle_t CG_ChatBalloonShader(void) {
     return cgs.media.balloonShader;
 }
 
+static float CG_SpriteRadius(const vec3_t origin, float radius) {
+    vec3_t delta;
+    float depth, most;
+
+    if (cg_poiMaxSize.value <= 0.0f) {
+        return radius;
+    }
+    VectorSubtract(origin, cg.refdef.vieworg, delta);
+    depth = DotProduct(delta, cg.refdef.viewaxis[0]);
+    if (depth <= 0.0f) {
+        return radius;
+    }
+    most = cg_poiMaxSize.value / 480.0f * depth * tan(cg.refdef.fov_y * M_PI / 360.0f);
+    return radius < most ? radius : most;
+}
+
 static void CG_PlayerFloatSprite(centity_t* cent, qhandle_t shader, qboolean sameTeam) {
     floatingEffect_t* fx;
     refEntity_t ent;
@@ -1909,7 +1931,7 @@ static void CG_PlayerFloatSprite(centity_t* cent, qhandle_t shader, qboolean sam
         ent.origin[2] += 48;
         ent.reType = RT_SPRITE;
         ent.customShader = shader;
-        ent.radius = 10;
+        ent.radius = CG_SpriteRadius(ent.origin, 10);
         ent.renderfx = ownHead ? RF_THIRD_PERSON : 0;
         ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
         trap_R_AddRefEntityToScene(&ent);
@@ -2082,7 +2104,7 @@ static void CG_PlayerSprites(centity_t* cent) {
 }
 
 #define SHADOW_DISTANCE 128
-static qboolean CG_PlayerShadow(centity_t* cent, float* shadowPlane) {
+qboolean CG_PlayerShadowAt(centity_t* cent, const vec3_t traceOrigin, float* shadowPlane) {
     vec3_t end, mins = {-15, -15, 0}, maxs = {15, 15, 2};
     trace_t trace;
     float alpha;
@@ -2093,14 +2115,14 @@ static qboolean CG_PlayerShadow(centity_t* cent, float* shadowPlane) {
         return qfalse;
     }
 
-    if (cent->currentState.powerups & (1 << PW_INVIS)) {
+    if (cent && (cent->currentState.powerups & (1 << PW_INVIS))) {
         return qfalse;
     }
 
-    VectorCopy(cent->lerpOrigin, end);
+    VectorCopy(traceOrigin, end);
     end[2] -= SHADOW_DISTANCE;
 
-    trap_CM_BoxTrace(&trace, cent->lerpOrigin, end, mins, maxs, 0, MASK_PLAYERSOLID);
+    trap_CM_BoxTrace(&trace, traceOrigin, end, mins, maxs, 0, MASK_PLAYERSOLID);
 
     if (trace.fraction == 1.0 || trace.startsolid || trace.allsolid) {
         return qfalse;
@@ -2115,9 +2137,13 @@ static qboolean CG_PlayerShadow(centity_t* cent, float* shadowPlane) {
     alpha = 1.0 - trace.fraction;
 
     CG_ImpactMark(cgs.media.shadowMarkShader, trace.endpos, trace.plane.normal,
-                  cent->pe.legs.yawAngle, alpha, alpha, alpha, 1, qfalse, 24, qtrue);
+                  cent ? cent->pe.legs.yawAngle : 0.0f, alpha, alpha, alpha, 1, qfalse, 24, qtrue);
 
     return qtrue;
+}
+
+static qboolean CG_PlayerShadow(centity_t* cent, float* shadowPlane) {
+    return CG_PlayerShadowAt(cent, cent->lerpOrigin, shadowPlane);
 }
 
 static void CG_PlayerSplash(centity_t* cent) {
@@ -2361,7 +2387,7 @@ void CG_PreparePlayerRendering(void) {
     }
 }
 
-static qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity_t* torso, refEntity_t* head) {
+qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity_t* torso, refEntity_t* head) {
     int viewerTeam;
     int playerTeam;
     qboolean useEnemy;
@@ -2802,7 +2828,7 @@ void CG_Player(centity_t* cent) {
     int clientNum;
     int renderfx;
     qboolean shadow;
-    float shadowPlane;
+    float shadowPlane = 0.0f;
     refEntity_t skull;
     refEntity_t powerup;
     int t;
@@ -2836,6 +2862,20 @@ void CG_Player(centity_t* cent) {
                 return;
             }
         }
+    }
+
+    if (CG_RagdollPrepareEntity(cent)) {
+        vec3_t ragShadowOrigin;
+        shadow = qfalse;
+        if (CG_RagdollGetShadowOrigin(cent, ragShadowOrigin)) {
+            shadow = CG_PlayerShadowAt(cent, ragShadowOrigin, &shadowPlane);
+        }
+        if (cg_shadows.integer == 3 && shadow) {
+            renderfx |= RF_SHADOW_PLANE;
+        }
+        renderfx |= RF_LIGHTING_ORIGIN;
+        CG_RagdollDrawEntity(cent, renderfx, shadowPlane);
+        return;
     }
 
     memset(&legs, 0, sizeof(legs));

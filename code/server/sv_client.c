@@ -981,6 +981,9 @@ static void SV_UpdateUserinfo_f(client_t* cl) {
     Q_strncpyz(cl->userinfo, Cmd_Argv(1), sizeof(cl->userinfo));
 
     SV_UserinfoChanged(cl);
+    if (cl->state < CS_CONNECTED) {
+        return;
+    }
     SV_GameClientUserinfoChanged(cl - svs.clients);
 }
 

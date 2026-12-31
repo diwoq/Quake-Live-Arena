@@ -211,6 +211,8 @@ SDLDIR=$(MOUNT_DIR)/sdl
 SYSDIR=$(MOUNT_DIR)/sys
 GDIR=$(MOUNT_DIR)/game
 CGDIR=$(MOUNT_DIR)/cgame
+RAGDOLLDIR=$(MOUNT_DIR)/ragdoll
+BOX3DDIR=$(MOUNT_DIR)/box3d
 BLIBDIR=$(MOUNT_DIR)/botlib
 NDIR=$(MOUNT_DIR)/null
 UIDIR=$(MOUNT_DIR)/ui
@@ -1290,6 +1292,7 @@ makedirs:
 	@$(MKDIR) $(B)/tools
 	@$(MKDIR) $(B)/$(BASEGAME)/cgame
 	@$(MKDIR) $(B)/$(BASEGAME)/cgame_q3a
+	@$(MKDIR) $(B)/box3d
 	@$(MKDIR) $(B)/$(BASEGAME)/game
 	@$(MKDIR) $(B)/$(BASEGAME)/ui
 	@$(MKDIR) $(B)/$(BASEGAME)/qcommon
@@ -1481,6 +1484,7 @@ Q3R2OBJ = \
   $(B)/renderergl2/tr_mesh.o \
   $(B)/renderergl2/tr_model.o \
   $(B)/renderergl2/tr_model_iqm.o \
+  $(B)/renderergl2/ragdoll_rig.o \
   $(B)/renderergl2/tr_noise.o \
   $(B)/renderergl2/tr_postprocess.o \
   $(B)/renderergl2/tr_qlpost.o \
@@ -1551,6 +1555,7 @@ Q3R1OBJ = \
   $(B)/renderergl1/tr_mesh.o \
   $(B)/renderergl1/tr_model.o \
   $(B)/renderergl1/tr_model_iqm.o \
+  $(B)/renderergl1/ragdoll_rig.o \
   $(B)/renderergl1/tr_qlpost.o \
   $(B)/renderergl1/tr_scene.o \
   $(B)/renderergl1/tr_shade.o \
@@ -1600,6 +1605,7 @@ Q3RVKOBJ = \
   $(B)/renderervk/tr_mesh.o \
   $(B)/renderervk/tr_model.o \
   $(B)/renderervk/tr_model_iqm.o \
+  $(B)/renderervk/ragdoll_rig.o \
   $(B)/renderervk/tr_qlpost.o \
   $(B)/renderervk/tr_scene.o \
   $(B)/renderervk/tr_shade.o \
@@ -2104,6 +2110,8 @@ Q3CGOBJ_ = \
   $(B)/$(BASEGAME)/cgame/cg_teamtasks_selwheel.o \
   $(B)/$(BASEGAME)/cgame/cg_teamtasks_utils.o \
   $(B)/$(BASEGAME)/cgame/cg_teamtasks_cmds.o \
+  $(B)/$(BASEGAME)/cgame/cg_ragdoll.o \
+  $(B)/$(BASEGAME)/cgame/ragdoll_rig.o \
   $(B)/$(BASEGAME)/cgame/cg_playerstate.o \
   $(B)/$(BASEGAME)/cgame/cg_predict.o \
   $(B)/$(BASEGAME)/cgame/cg_scoreboard.o \
@@ -2119,6 +2127,9 @@ Q3CGOBJ_ = \
   $(B)/$(BASEGAME)/qcommon/q_math.o \
   $(B)/$(BASEGAME)/qcommon/q_shared.o
 
+BOX3D_SRC = $(notdir $(wildcard $(BOX3DDIR)/src/*.c))
+BOX3DOBJ = $(addprefix $(B)/box3d/,$(BOX3D_SRC:.c=.o))
+
 Q3CGOBJ = $(Q3CGOBJ_) $(B)/$(BASEGAME)/cgame/cg_syscalls.o
 Q3ACGDIR = $(B)/$(BASEGAME)/cgame_q3a
 Q3ACGOBJ = $(patsubst $(B)/$(BASEGAME)/cgame/%,$(Q3ACGDIR)/%,\
@@ -2127,13 +2138,13 @@ Q3ACGOBJ = $(patsubst $(B)/$(BASEGAME)/cgame/%,$(Q3ACGDIR)/%,\
   $(Q3ACGDIR)/cg_emoji.o $(B)/$(BASEGAME)/qcommon/q_emoji.o \
   $(Q3ACGDIR)/bg_promode_q3a.o $(Q3ACGDIR)/cg_predict_q3a.o $(Q3ACGDIR)/cg_unlagged_q3a.o $(Q3ACGDIR)/q_math.o
 
-$(B)/$(BASEGAME)/cgame$(SHLIBNAME): $(Q3CGOBJ)
+$(B)/$(BASEGAME)/cgame$(SHLIBNAME): $(Q3CGOBJ) $(BOX3DOBJ)
 	$(echo_cmd) "LD $@"
-	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3CGOBJ)
+	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3CGOBJ) $(BOX3DOBJ) $(THREAD_LIBS)
 
-$(B)/$(BASEGAME)/cgame_q3a$(SHLIBNAME): $(Q3ACGOBJ)
+$(B)/$(BASEGAME)/cgame_q3a$(SHLIBNAME): $(Q3ACGOBJ) $(BOX3DOBJ)
 	$(echo_cmd) "LD $@"
-	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3ACGOBJ)
+	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3ACGOBJ) $(BOX3DOBJ) $(THREAD_LIBS)
 
 Q3GOBJ_ = \
   $(B)/$(BASEGAME)/game/g_main.o \
@@ -2370,6 +2381,22 @@ ifeq ($(USE_GIT),1)
   $(B)/client/common.o : .git
 endif
 
+$(B)/box3d/%.o: $(BOX3DDIR)/src/%.c
+	$(echo_cmd) "BOX3D_CC $<"
+	$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -I$(BOX3DDIR)/include -I$(BOX3DDIR)/src -DBOX3D_DISABLE_AVX2 -std=gnu17 -fno-fast-math -ffp-contract=off -w -o $@ -c $<
+
+$(Q3ACGDIR)/ragdoll_rig.o $(B)/$(BASEGAME)/cgame/ragdoll_rig.o: $(RAGDOLLDIR)/ragdoll_rig.c
+	$(DO_CGAME_CC)
+
+$(B)/renderergl2/ragdoll_rig.o: $(RAGDOLLDIR)/ragdoll_rig.c
+	$(DO_REF_CC)
+
+$(B)/renderergl1/ragdoll_rig.o: $(RAGDOLLDIR)/ragdoll_rig.c
+	$(DO_REF1_CC)
+
+$(B)/renderervk/ragdoll_rig.o: $(RAGDOLLDIR)/ragdoll_rig.c
+	$(DO_REFVK_CC)
+
 $(B)/$(BASEGAME)/cgame/bg_%.o: $(GDIR)/bg_%.c
 	$(DO_CGAME_CC)
 
@@ -2408,6 +2435,7 @@ $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
 OBJ = $(Q3OBJ) $(Q3R2OBJ) $(Q3R1OBJ) $(Q3RVKOBJ) $(JPGOBJ) \
   $(Q3GOBJ) $(Q3CGOBJ) $(Q3ACGOBJ) $(Q3UIOBJ)
 STRINGOBJ = $(Q3R2STRINGOBJ)
+OBJ += $(BOX3DOBJ)
 
 copyfiles: release
 	@if [ ! -d $(COPYDIR)/$(BASEGAME) ]; then echo "You need to set COPYDIR to where your Quake Live data is!"; fi

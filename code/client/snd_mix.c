@@ -25,6 +25,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define PAINT_SCALE (1.0f / (256.0f * 32768.0f))
 #define PAINT_MAX (32767.0f / 32768.0f)
 #define DOPPLER_FETCH 16384
+#define MIX_RATE 22050
+#define MIX_CUTOFF 0.965
+#define MIX_BETA 6.5
+#define MIX_HALF 24
+#define MIX_TAPS 96
+#define MIX_BINS 1024
+#define MIX_FLOOR 1e-5
 
 typedef struct {
     float left;
@@ -34,18 +41,82 @@ typedef struct {
 } blockGain_t;
 
 static paintSample_t paintbuffer[PAINTBUFFER_SIZE];
+static paintSample_t streambuffer[PAINTBUFFER_SIZE];
 static channel_t mixChannels[MAX_CHANNELS];
 static channel_t mixLoops[MAX_CHANNELS];
 static int numMixChannels;
 static int numMixLoops;
 static float snd_vol;
 
+static float mixCoef[MIX_TAPS];
+static float mixIn[2][MIX_TAPS - 1 + PAINTBUFFER_SIZE];
+static float mixOut[2][PAINTBUFFER_SIZE];
+
+static double S_MixBessel(double x) {
+    double sum = 1.0, term = 1.0;
+    int k;
+
+    for (k = 1; k < 32; k++) {
+        term *= (x / (2.0 * k)) * (x / (2.0 * k));
+        sum += term;
+    }
+    return sum;
+}
+
+static double S_MixResponse(double hz) {
+    double sum = 0.0, all = 0.0;
+    int i;
+
+    if (hz >= MIX_RATE) {
+        return MIX_FLOOR;
+    }
+    for (i = -MIX_HALF * 2 + 1; i < MIX_HALF * 2; i++) {
+        const double d = i * 0.5;
+        const double u = d / MIX_HALF;
+        const double x = M_PI * MIX_CUTOFF * d;
+        const double h = (i ? sin(x) / x : 1.0) * S_MixBessel(MIX_BETA * sqrt(1.0 - u * u));
+
+        sum += h * cos(2.0 * M_PI * hz * d / MIX_RATE);
+        all += h;
+    }
+    return MAX(fabs(sum / all), MIX_FLOOR);
+}
+
+void S_MixFilter(void) {
+    double level[MIX_BINS], cepstrum[MIX_TAPS], h[MIX_TAPS];
+    double sum = 0.0;
+    int i, k;
+
+    for (i = 0; i < MIX_BINS; i++) {
+        level[i] = log(S_MixResponse((i + 0.5) * dma.speed / (2.0 * MIX_BINS)));
+    }
+    for (k = 0; k < MIX_TAPS; k++) {
+        cepstrum[k] = 0.0;
+        for (i = 0; i < MIX_BINS; i++) {
+            cepstrum[k] += level[i] * cos(M_PI * k * (i + 0.5) / MIX_BINS);
+        }
+        cepstrum[k] *= (k ? 2.0 : 1.0) / MIX_BINS;
+    }
+    for (i = 0; i < MIX_TAPS; i++) {
+        h[i] = i ? 0.0 : exp(cepstrum[0]);
+        for (k = 1; k <= i; k++) {
+            h[i] += k * cepstrum[k] * h[i - k] / i;
+        }
+        sum += h[i];
+    }
+    for (i = 0; i < MIX_TAPS; i++) {
+        mixCoef[MIX_TAPS - 1 - i] = (float)(h[i] / sum);
+    }
+    Com_Memset(mixIn, 0, sizeof(mixIn));
+}
+
 static float S_ClampSample(float val) {
-    val *= PAINT_SCALE;
     return val > PAINT_MAX ? PAINT_MAX : val < -1.0f ? -1.0f : val;
 }
 
 static void S_TransferPaintBuffer(float* out, int count) {
+    float* left = mixIn[0] + MIX_TAPS - 1;
+    float* right = mixIn[1] + MIX_TAPS - 1;
     int i;
 
     if (s_testsound->integer) {
@@ -53,15 +124,24 @@ static void S_TransferPaintBuffer(float* out, int count) {
             paintbuffer[i].left = paintbuffer[i].right = sin((s_paintedtime + i) * 0.1) * 20000 * 256;
     }
 
+    for (i = 0; i < count; i++) {
+        left[i] = S_ClampSample(paintbuffer[i].left * PAINT_SCALE);
+        right[i] = S_ClampSample(paintbuffer[i].right * PAINT_SCALE);
+    }
+    for (i = 0; i < 2; i++) {
+        S_Convolve(mixCoef, MIX_TAPS, mixIn[i], count, mixOut[i]);
+        memmove(mixIn[i], mixIn[i] + count, (MIX_TAPS - 1) * sizeof(float));
+    }
+
     if (dma.channels == 1) {
         for (i = 0; i < count; i++) {
-            out[i] = S_ClampSample(paintbuffer[i].left);
+            out[i] = S_ClampSample(mixOut[0][i] + streambuffer[i].left * PAINT_SCALE);
         }
         return;
     }
     for (i = 0; i < count; i++) {
-        out[i * 2] = S_ClampSample(paintbuffer[i].left);
-        out[i * 2 + 1] = S_ClampSample(paintbuffer[i].right);
+        out[i * 2] = S_ClampSample(mixOut[0][i] + streambuffer[i].left * PAINT_SCALE);
+        out[i * 2 + 1] = S_ClampSample(mixOut[1][i] + streambuffer[i].right * PAINT_SCALE);
     }
 }
 
@@ -328,8 +408,10 @@ static void S_PaintVoice(int count) {
         if (duck > 1)
             duck = 1;
         volume = 1 - duck * (1 - cl_voipGameVolume->value);
-        paintbuffer[i].left = paintbuffer[i].left * volume + voice[i];
-        paintbuffer[i].right = paintbuffer[i].right * volume + voice[i];
+        paintbuffer[i].left *= volume;
+        streambuffer[i].left = streambuffer[i].left * volume + voice[i];
+        paintbuffer[i].right *= volume;
+        streambuffer[i].right = streambuffer[i].right * volume + voice[i];
     }
 }
 
@@ -338,7 +420,7 @@ void S_PaintStreams(int count) {
     int stream;
     int i;
 
-    Com_Memset(paintbuffer, 0, count * sizeof(paintbuffer[0]));
+    Com_Memset(streambuffer, 0, count * sizeof(streambuffer[0]));
     for (stream = 0; stream < MAX_RAW_STREAMS; stream++) {
         const paintSample_t* rawsamples = s_rawsamples[stream];
         const int stop = MIN(end, s_rawend[stream]);
@@ -346,8 +428,8 @@ void S_PaintStreams(int count) {
         for (i = s_paintedtime; i < stop; i++) {
             const int s = i & (MAX_RAW_SAMPLES - 1);
 
-            paintbuffer[i - s_paintedtime].left += rawsamples[s].left;
-            paintbuffer[i - s_paintedtime].right += rawsamples[s].right;
+            streambuffer[i - s_paintedtime].left += rawsamples[s].left;
+            streambuffer[i - s_paintedtime].right += rawsamples[s].right;
         }
     }
 
@@ -373,6 +455,7 @@ void S_PaintChannels(float* out, int count) {
     int i;
 
     snd_vol = s_volume->value * 255.0f;
+    Com_Memset(paintbuffer, 0, count * sizeof(paintbuffer[0]));
 
     for (i = 0; i < numMixChannels; i++) {
         channel_t* ch = &mixChannels[i];

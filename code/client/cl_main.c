@@ -60,6 +60,7 @@ cvar_t* cl_autoTimeNudge;
 cvar_t* cl_autoNudge;
 cvar_t* cl_showTimeDelta;
 cvar_t* cl_smoothClock;
+static cvar_t* cl_saveMutes;
 cvar_t* cl_freezeDemo;
 
 cvar_t* cl_shownet;
@@ -2998,6 +2999,8 @@ static qboolean CL_DemoWorkshopMap(void) {
     return qtrue;
 }
 
+static netadr_t cl_workshopServer;
+
 qboolean CL_InitDownloads(void) {
     char copy[BIG_INFO_STRING];
     const char* list;
@@ -3007,7 +3010,15 @@ qboolean CL_InitDownloads(void) {
 
     list = cl.gameState.stringData + cl.gameState.stringOffsets[CS_STEAM_WORKSHOP_IDS];
     if (!com_sv_running->integer) {
-        Steam_WorkshopServerItems(list);
+        const qboolean sameServer =
+            (qboolean)(!clc.demoplaying && NET_CompareAdr(clc.serverAddress, cl_workshopServer));
+
+        Steam_WorkshopServerItems(list, sameServer);
+        if (clc.demoplaying) {
+            Com_Memset(&cl_workshopServer, 0, sizeof(cl_workshopServer));
+        } else {
+            cl_workshopServer = clc.serverAddress;
+        }
     }
     if (list[0]) {
         Com_Printf(clc.demoplaying ? "Demo uses the following workshop items: %s\n"
@@ -5378,7 +5389,7 @@ void CL_Init(void) {
     cl_shownet = Cvar_Get("cl_shownet", "0", CVAR_TEMP);
     cl_showSend = Cvar_Get("cl_showSend", "0", CVAR_TEMP);
     cl_showTimeDelta = Cvar_Get("cl_showTimeDelta", "0", CVAR_TEMP);
-    cl_smoothClock = Cvar_Get("cl_smoothClock", "1", CVAR_ARCHIVE);
+    cl_smoothClock = Cvar_Get("cl_smoothClock", "1", CVAR_ARCHIVE | CVAR_USERSAVE);
     cl_freezeDemo = Cvar_Get("cl_freezeDemo", "0", CVAR_TEMP);
     rcon_client_password = Cvar_Get("rconPassword", "", CVAR_TEMP);
     cl_activeAction = Cvar_Get("activeAction", "", CVAR_TEMP);
@@ -5386,12 +5397,12 @@ void CL_Init(void) {
     cl_timedemo = Cvar_Get("timedemo", "0", 0);
     cl_timedemoLog = Cvar_Get("cl_timedemoLog", "", CVAR_ARCHIVE);
     Cvar_GetRange("cg_q3aAutoAction", "0", "0", "31", CVAR_ARCHIVE);
-    cl_autoRecordDemo = Cvar_Get("cl_autoRecordDemo", "0", CVAR_ARCHIVE);
-    cl_gametypeConfig = Cvar_Get("cl_gametypeConfig", "0", CVAR_ARCHIVE);
-    cl_mapConfig = Cvar_Get("cl_mapConfig", "0", CVAR_ARCHIVE);
-    cl_matchAlerts = Cvar_Get("cl_matchAlerts", "7", CVAR_ARCHIVE);
-    cl_videoFrameRate = Cvar_Get("cl_videoFrameRate", "60", CVAR_ARCHIVE);
-    cl_videoCrf = Cvar_Get("cl_videoCrf", "16", CVAR_ARCHIVE);
+    cl_autoRecordDemo = Cvar_Get("cl_autoRecordDemo", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
+    cl_gametypeConfig = Cvar_Get("cl_gametypeConfig", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
+    cl_mapConfig = Cvar_Get("cl_mapConfig", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
+    cl_matchAlerts = Cvar_Get("cl_matchAlerts", "7", CVAR_ARCHIVE | CVAR_USERSAVE);
+    cl_videoFrameRate = Cvar_Get("cl_videoFrameRate", "60", CVAR_ARCHIVE | CVAR_USERSAVE);
+    cl_videoCrf = Cvar_Get("cl_videoCrf", "16", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cvar_Get("cl_videoRecording", "0", CVAR_ROM);
     cl_aviMotionJpeg = Cvar_Get("cl_aviMotionJpeg", "1", CVAR_ARCHIVE);
     cl_forceavidemo = Cvar_Get("cl_forceavidemo", "0", 0);
@@ -5428,7 +5439,7 @@ void CL_Init(void) {
     cl_followRedirect = Cvar_Get("cl_followRedirect", "1", CVAR_ARCHIVE);
     Cvar_Get("cl_q3aFavorites", "", CVAR_ARCHIVE | CVAR_NORESTART);
     Cvar_Get("cl_q3aHistory", "", CVAR_ARCHIVE | CVAR_NORESTART);
-    cl_autoReconnect = Cvar_Get("cl_autoReconnect", "1", CVAR_ARCHIVE);
+    cl_autoReconnect = Cvar_Get("cl_autoReconnect", "1", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cvar_Get("cl_redirectButtons", "", CVAR_ROM);
     CL_UpdateInit();
 #ifdef USE_CURL_DLOPEN
@@ -5441,6 +5452,7 @@ void CL_Init(void) {
 #else
     cl_inGameVideo = Cvar_Get("r_inGameVideo", "1", CVAR_ARCHIVE);
 #endif
+    cl_saveMutes = Cvar_Get("cl_saveMutes", "1", CVAR_ARCHIVE | CVAR_USERSAVE);
 
     cl_serverStatusResendTime = Cvar_Get("cl_serverStatusResendTime", "750", 0);
 
@@ -6332,7 +6344,7 @@ static void CL_LoadVoiceMutes(void) {
     char *data, *line, *end, *name;
     fileHandle_t file;
     int len;
-    if (cl_voiceMutesLoaded) return;
+    if (!cl_saveMutes->integer || cl_voiceMutesLoaded) return;
     cl_voiceMutesLoaded = qtrue;
     len = FS_FOpenFileRead(CL_VOICE_FILTER, &file, qtrue);
     if (!file) return;
@@ -6372,6 +6384,7 @@ static void CL_SetVoiceMute(uint64_t steamId, const char* name, qboolean mute) {
         *link = entry->next;
         Z_Free(entry);
     }
+    if (!cl_saveMutes->integer) return;
     file = FS_FOpenFileWrite(CL_VOICE_FILTER);
     if (!file) {
         Com_Printf("^1Could not save " CL_VOICE_FILTER "\n");

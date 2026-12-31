@@ -1114,10 +1114,10 @@ void R_Register(void) {
 
     r_ext_texture_filter_anisotropic = ri.Cvar_Get("r_ext_texture_filter_anisotropic",
                                                    "0", CVAR_ARCHIVE | CVAR_LATCH);
-    r_ext_max_anisotropy = ri.Cvar_Get("r_ext_max_anisotropy", "2", CVAR_ARCHIVE | CVAR_LATCH);
+    r_ext_max_anisotropy = ri.Cvar_Get("r_ext_max_anisotropy", "2", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
 
     r_picmip = ri.Cvar_Get("r_picmip", "0", CVAR_ARCHIVE | CVAR_LATCH | CVAR_REPLICATE | CVAR_USERSAVE);
-    r_picmipExplosions = ri.Cvar_Get("r_picmipExplosions", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_picmipExplosions = ri.Cvar_Get("r_picmipExplosions", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     r_roundImagesDown = ri.Cvar_Get("r_roundImagesDown", "1", CVAR_ARCHIVE | CVAR_LATCH);
     r_colorMipLevels = ri.Cvar_Get("r_colorMipLevels", "0", CVAR_LATCH);
     ri.Cvar_CheckRange(r_picmip, 0, 16, qtrue);
@@ -1126,13 +1126,13 @@ void R_Register(void) {
     r_colorbits = ri.Cvar_Get("r_colorbits", "32", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_stencilbits = ri.Cvar_Get("r_stencilbits", "0", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_depthbits = ri.Cvar_Get("r_depthbits", "0", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
-    r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_ext_multisample = ri.Cvar_Get("r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     ri.Cvar_CheckRange(r_ext_multisample, 0, 4, qtrue);
     r_overBrightBits = ri.Cvar_Get("r_overBrightBits", "1", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_ignorehwgamma = ri.Cvar_Get("r_ignorehwgamma", "0", CVAR_ARCHIVE | CVAR_LATCH);
     r_mode = ri.Cvar_Get("r_mode", "-2", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_fullscreen = ri.Cvar_Get("r_fullscreen", "1", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
-    r_noborder = ri.Cvar_Get("r_noborder", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_noborder = ri.Cvar_Get("r_noborder", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     r_customwidth = ri.Cvar_Get("r_customWidth", "1600", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_customheight = ri.Cvar_Get("r_customHeight", "1024", CVAR_ARCHIVE | CVAR_LATCH | CVAR_USERSAVE);
     r_customPixelAspect = ri.Cvar_Get("r_customPixelAspect", "1", CVAR_ARCHIVE | CVAR_LATCH);
@@ -1145,14 +1145,14 @@ void R_Register(void) {
     r_uiFullScreen = ri.Cvar_Get("r_uifullscreen", "0", 0);
     r_subdivisions = ri.Cvar_Get("r_subdivisions", "4", CVAR_ROM);
     r_stereoEnabled = ri.Cvar_Get("r_stereoEnabled", "0", CVAR_ARCHIVE | CVAR_LATCH);
-    r_greyscale = ri.Cvar_Get("r_greyscale", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_greyscale = ri.Cvar_Get("r_greyscale", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     ri.Cvar_CheckRange(r_greyscale, 0, 1, qfalse);
 
     r_externalGLSL = ri.Cvar_Get("r_externalGLSL", "0", CVAR_LATCH);
 
-    r_hdr = ri.Cvar_Get("r_hdr", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_hdr = ri.Cvar_Get("r_hdr", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     r_floatLightmap = ri.Cvar_Get("r_floatLightmap", "0", CVAR_ARCHIVE | CVAR_LATCH);
-    r_postProcess = ri.Cvar_Get("r_postProcess", "1", CVAR_ARCHIVE);
+    r_postProcess = ri.Cvar_Get("r_postProcess", "1", CVAR_ARCHIVE | CVAR_USERSAVE);
 
     R_QLPostRegister();
 
@@ -1189,7 +1189,7 @@ void R_Register(void) {
     r_baseSpecular = ri.Cvar_Get("r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH);
     r_baseGloss = ri.Cvar_Get("r_baseGloss", "0.3", CVAR_ARCHIVE | CVAR_LATCH);
     r_glossType = ri.Cvar_Get("r_glossType", "1", CVAR_ARCHIVE | CVAR_LATCH);
-    r_dlightMode = ri.Cvar_Get("r_dlightMode", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_dlightMode = ri.Cvar_Get("r_dlightMode", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     r_pshadowDist = ri.Cvar_Get("r_pshadowDist", "128", CVAR_ARCHIVE);
     r_mergeLightmaps = ri.Cvar_Get("r_mergeLightmaps", "1", CVAR_ARCHIVE | CVAR_LATCH);
     r_imageUpsample = ri.Cvar_Get("r_imageUpsample", "0", CVAR_ARCHIVE | CVAR_LATCH);
@@ -1237,7 +1237,7 @@ void R_Register(void) {
     r_dynamiclight = ri.Cvar_Get("r_dynamicLight", "1", CVAR_ARCHIVE | CVAR_USERSAVE);
     r_dlightBacks = ri.Cvar_Get("r_dlightBacks", "1", CVAR_ARCHIVE);
     r_finish = ri.Cvar_Get("r_finish", "0", CVAR_ARCHIVE);
-    r_maxQueuedFrames = ri.Cvar_Get("r_maxQueuedFrames", "0", CVAR_ARCHIVE);
+    r_maxQueuedFrames = ri.Cvar_Get("r_maxQueuedFrames", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
     r_textureMode = ri.Cvar_Get("r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE | CVAR_USERSAVE);
     r_textureSharpness = ri.Cvar_Get("r_textureSharpness", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
     ri.Cvar_CheckRange(r_textureSharpness, 0, 2, qfalse);
@@ -1539,6 +1539,7 @@ refexport_t* GetRefAPI(int apiVersion, refimport_t* rimp) {
     re.BeginRegistration = RE_BeginRegistration;
     re.RegisterModel = RE_RegisterModel;
     re.RegisterSkin = RE_RegisterSkin;
+    re.RegisterRagdollModel = RE_RegisterRagdollModel;
     re.RegisterShader = RE_RegisterShader;
     re.RegisterShaderNoMip = RE_RegisterShaderNoMip;
     re.ShaderImageSize = RE_ShaderImageSize;
@@ -1555,6 +1556,7 @@ refexport_t* GetRefAPI(int apiVersion, refimport_t* rimp) {
 
     re.ClearScene = RE_ClearScene;
     re.AddRefEntityToScene = RE_AddRefEntityToScene;
+    re.AddSkinnedRefEntityToScene = RE_AddSkinnedRefEntityToScene;
     re.AddPolyToScene = RE_AddPolyToScene;
     re.LightForPoint = R_LightForPoint;
     re.AddLightToScene = RE_AddLightToScene;

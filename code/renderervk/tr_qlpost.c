@@ -80,7 +80,7 @@ void R_QLPostRegister( void ) {
 	r_bloomSaturation = ri.Cvar_GetRange( "r_bloomSaturation", "0.8", "0.0", "10.0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE );
 	r_bloomSceneIntensity = ri.Cvar_GetRange( "r_bloomSceneIntensity", "1.0", "0.0", "10.0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE );
 	r_bloomSceneSaturation = ri.Cvar_GetRange( "r_bloomSceneSaturation", "1.0", "0.0", "10.0", CVAR_ARCHIVE | CVAR_REPLICATE | CVAR_USERSAVE );
-	r_bloomFusion = ri.Cvar_Get( "r_bloomFusion", "1", CVAR_ARCHIVE_ND );
+	r_bloomFusion = ri.Cvar_Get( "r_bloomFusion", "1", CVAR_ARCHIVE_ND | CVAR_USERSAVE );
 	r_colorBlind = ri.Cvar_GetRange( "r_colorBlind", "0", "0", "3", CVAR_ARCHIVE | CVAR_USERSAVE );
 	r_colorBlindStrength = ri.Cvar_GetRange( "r_colorBlindStrength", "100", "0", "100", CVAR_ARCHIVE | CVAR_USERSAVE );
 	r_colorCorrectActive = ri.Cvar_Get( "r_colorCorrectActive", "0", CVAR_ROM | CVAR_TEMP );

@@ -2731,6 +2731,9 @@ static void CG_MapRestart(void) {
     CG_InitLocalEntities();
     CG_InitMarkPolys();
     CG_ClearParticles();
+    if (CG_RagdollEnabled()) {
+        CG_RagdollReset();
+    }
 
     cg.damageTime = 0;
     cg.intermissionStarted = qfalse;
@@ -2786,6 +2789,27 @@ static void CG_MapRestart(void) {
     trap_Cvar_Set("cg_thirdPerson", "0");
     trap_Cvar_Set("ui_voteactive", "0");
     CG_ResetSpecItemTimers();
+}
+
+#define CHAT_REPEAT_TIME 10000
+
+static qboolean CG_ChatRepeated(int sender, const char* arg) {
+    static struct {
+        char text[MAX_STRING_CHARS];
+        int time;
+        int copies;
+    } last[MAX_CLIENTS];
+
+    if (cg_chatMaxRepeats.integer <= 0 || sender < 0 || sender >= MAX_CLIENTS) {
+        return qfalse;
+    }
+    if (cg.time < last[sender].time || cg.time - last[sender].time > CHAT_REPEAT_TIME ||
+        strcmp(last[sender].text, arg)) {
+        Q_strncpyz(last[sender].text, arg, sizeof(last[sender].text));
+        last[sender].copies = 0;
+    }
+    last[sender].time = cg.time;
+    return ++last[sender].copies > cg_chatMaxRepeats.integer;
 }
 
 #ifndef CGAME_Q3A
@@ -3233,6 +3257,7 @@ static void CG_ServerCommand(void) {
 
         if ((sender < 0 && (cg_ignoreServerMessages.integer & IGNORE_SERVER_CHAT)) ||
             (!team && cg_teamChatsOnly.integer) || CG_PlayerMuted(sender, qfalse) ||
+            CG_ChatRepeated(sender, text) ||
             (sender >= 0 && trap_VoiceIsIgnored(cgs.clientinfo[sender].steamId))) {
             return;
         }

@@ -1280,6 +1280,8 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
         return 0;
     }
 
+    CG_RagdollFrame();
+
 #ifdef CGAME_Q3A
     // OSP updates team locations every second. A server may stop sending
     // tinfo without a final empty roster when spectator permissions change.
@@ -1363,6 +1365,7 @@ int CG_DrawActiveFrame(int serverTime, stereoFrame_t stereoView, qboolean demoPl
         CG_AddParticles();
         CG_AddLocalEntities();
         CG_SpawnPeekAddEntities();
+        CG_RagdollPostEntities();
     }
     CG_AddViewWeapon(&cg.predictedPlayerState);
 

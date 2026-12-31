@@ -584,3 +584,12 @@ qboolean trap_VoiceIsIgnored(uint64_t steamId) {
 qboolean trap_VoiceToggleIgnore(uint64_t steamId) {
     return (qboolean)syscall(CG_VOICE_TOGGLE_IGNORE, (int)(steamId & 0xffffffffu), (int)(steamId >> 32));
 }
+
+void trap_R_AddSkinnedRefEntityToScene(const refEntity_t* re, const float* poseMatrices, int numJoints) {
+    CG_SplitRecordSkinnedEntity(re, poseMatrices, numJoints);
+    syscall(CG_R_ADD_SKINNEDREFENTITYTOSCENE, re, poseMatrices, numJoints);
+}
+
+qhandle_t trap_R_RegisterRagdollModel(const char* modelName, const char* headModelName, int part) {
+    return syscall(CG_R_REGISTER_RAGDOLL_MODEL, modelName, headModelName, part);
+}

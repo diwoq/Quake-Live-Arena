@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../../ui/menudef.h"
 
 #define SP_MAX_ENTS 2048
+#define SP_MAX_POSES (MAX_SKINNED_POSES / 2)
 #define SP_MAX_POLYS 4096
 #define SP_MAX_VERTS 65536
 #define SP_MAX_LIGHTS 64
@@ -32,6 +33,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 typedef struct {
     refEntity_t ent;
     int owner;
+    const float* pose;
 } spEnt_t;
 
 typedef struct {
@@ -50,6 +52,8 @@ typedef struct {
 
 static spEnt_t spEnts[SP_MAX_ENTS];
 static int spNumEnts;
+static float spPoses[SP_MAX_POSES][MAX_SKINNED_JOINTS * 12];
+static int spNumPoses;
 static spPoly_t spPolys[SP_MAX_POLYS];
 static int spNumPolys;
 static polyVert_t spVerts[SP_MAX_VERTS];
@@ -185,7 +189,7 @@ qboolean CG_SplitActive(void) {
 void CG_SplitBeginFrame(void) {
     int left;
 
-    spNumEnts = spNumPolys = spNumVerts = spNumLights = 0;
+    spNumEnts = spNumPoses = spNumPolys = spNumVerts = spNumLights = 0;
     spOwner = -1;
     spFrame = qfalse;
     spRecording = qfalse;
@@ -224,7 +228,17 @@ void CG_SplitRecordEntity(const refEntity_t* re) {
     }
     spEnts[spNumEnts].ent = *re;
     spEnts[spNumEnts].owner = spOwner;
+    spEnts[spNumEnts].pose = NULL;
     spNumEnts++;
+}
+
+void CG_SplitRecordSkinnedEntity(const refEntity_t* re, const float* pose, int numJoints) {
+    if (!spRecording || spNumEnts >= SP_MAX_ENTS || spNumPoses >= SP_MAX_POSES || numJoints != MAX_SKINNED_JOINTS) {
+        return;
+    }
+    CG_SplitRecordEntity(re);
+    memcpy(spPoses[spNumPoses], pose, sizeof(spPoses[0]));
+    spEnts[spNumEnts - 1].pose = spPoses[spNumPoses++];
 }
 
 void CG_SplitRecordPolys(qhandle_t shader, int numVerts, const polyVert_t* verts, int num) {
@@ -333,6 +347,10 @@ qboolean CG_SplitRender(void) {
         }
         ent = s->ent;
         ent.renderfx &= ~RF_THIRD_PERSON;
+        if (s->pose) {
+            trap_R_AddSkinnedRefEntityToScene(&ent, s->pose, MAX_SKINNED_JOINTS);
+            continue;
+        }
         trap_R_AddRefEntityToScene(&ent);
     }
     for (i = 0; i < spNumPolys; i++) {

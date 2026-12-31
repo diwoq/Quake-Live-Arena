@@ -208,122 +208,155 @@ int S_ResampleStream(resampleStream_t* st, resampleTable_t* table, int inRate, c
     return n;
 }
 
-static short* S_ConvertSound(const byte* data, const snd_info_t* info, int speed, int* outFrames, float* gain) {
+#define RESAMPLE_WIDE 1.066
+
+typedef struct {
+    short* pcm;
+    int frames;
+    int seam;
+    int channels;
+    qboolean valid;
+    float gain;
+} sound_t;
+
+static float S_SourceSample(const byte* data, int width, int at) {
+    return width == 2 ? ((const short*)data)[at] : (float)((data[at] - 128) * 256);
+}
+
+static float* S_SourceSamples(const byte* data, const snd_info_t* info) {
+    const int chans = info->channels;
+    const size_t stride = (size_t)info->samples + RESAMPLE_HALF * 2;
+    float* out = (float*)calloc(stride * chans, sizeof(float));
+    int i, c;
+
+    for (c = 0; out && c < chans; c++) {
+        float* x = out + stride * c + RESAMPLE_HALF;
+
+        for (i = 0; i < info->samples; i++) {
+            x[i] = S_SourceSample(data, info->width, i * chans + c);
+        }
+    }
+    return out;
+}
+
+static float S_ResampleDot(const float* h, const float* s, int count) {
+    float a = 0.0f, b = 0.0f, c = 0.0f, d = 0.0f;
+    int k;
+
+    for (k = 0; k < count; k += 4) {
+        a += h[k] * s[k];
+        b += h[k + 1] * s[k + 1];
+        c += h[k + 2] * s[k + 2];
+        d += h[k + 3] * s[k + 3];
+    }
+    return a + b + c + d;
+}
+
+static qboolean S_ConvertSound(const byte* data, const snd_info_t* info, int speed, sound_t* sound) {
     const int chans = info->channels;
     const int frames = info->samples;
-    int divisor, up, down, phases, c, i, k;
+    const int half = RESAMPLE_HALF;
+    int divisor, up, down, phases, seam, total, c, i, k;
     int64_t count;
+    double cutoff;
     float peak = 0.0f;
     float* in;
     float* wide;
     float* table;
-    short* out;
 
-    *gain = 1.0f;
-    if ((chans != 1 && chans != 2) || !S_SupportedRate(info->rate) || frames < 1 || speed < 1) {
-        return NULL;
+    Com_Memset(sound, 0, sizeof(*sound));
+    if ((chans != 1 && chans != 2) || !S_SupportedRate(info->rate) || frames < 0 || speed < 1) {
+        return qfalse;
     }
+    sound->channels = chans;
+    sound->gain = 1.0f;
+    if ((int64_t)frames * speed / info->rate < 1) {
+        sound->valid = qtrue;
+        return qtrue;
+    }
+    if (((int64_t)frames * speed / info->rate * chans) / SND_CHUNK_SIZE >= soundChunks) {
+        return qfalse;
+    }
+    in = S_SourceSamples(data, info);
+    if (!in) {
+        return qfalse;
+    }
+
     divisor = S_ResampleDivisor(info->rate, speed);
     up = speed / divisor;
     down = info->rate / divisor;
-    count = (int64_t)frames * up / down;
-    if (count < 1 || (count * chans + SND_CHUNK_SIZE - 1) / SND_CHUNK_SIZE > soundChunks) {
-        return NULL;
-    }
-    *outFrames = (int)count;
-
-    out = (short*)malloc((size_t)count * chans * sizeof(short));
-    if (!out) {
-        return NULL;
-    }
-    if (up == down) {
-        for (i = 0; i < frames * chans; i++) {
-            out[i] = info->width == 2 ? ((const short*)data)[i] : (short)((data[i] - 128) * 256);
-        }
-        return out;
-    }
-
     phases = MIN(up, RESAMPLE_MAX_PHASES);
-    in = (float*)malloc(((size_t)frames + RESAMPLE_HALF * 2) * sizeof(float));
-    wide = (float*)malloc((size_t)count * chans * sizeof(float));
-    table = (float*)malloc((size_t)phases * RESAMPLE_HALF * 2 * sizeof(float));
-    if (!in || !wide || !table) {
+    cutoff = up < down ? 0.95 * up / down : RESAMPLE_WIDE;
+    count = (int64_t)frames * up / down;
+    seam = up == down ? 0 : (int)MIN(((int64_t)half * up + down - 1) / down, count / 2);
+    total = (int)count + seam * 2;
+
+    wide = count < 1 ? NULL : (float*)malloc((size_t)total * chans * sizeof(float));
+    table = (float*)malloc((size_t)phases * half * 2 * sizeof(float));
+    sound->pcm = count < 1 ? NULL : (short*)malloc((size_t)total * chans * sizeof(short));
+    if (!wide || !table || !sound->pcm) {
         free(in);
         free(wide);
         free(table);
-        free(out);
-        return NULL;
+        free(sound->pcm);
+        sound->pcm = NULL;
+        return qfalse;
     }
     for (i = 0; i < phases; i++) {
-        S_ResampleKernel(table + i * RESAMPLE_HALF * 2, RESAMPLE_HALF, (double)i / phases,
-                         up < down ? 0.95 * up / down : 1.0);
+        S_ResampleKernel(table + i * half * 2, half, (double)i / phases, cutoff);
     }
 
     for (c = 0; c < chans; c++) {
-        float* x = in + RESAMPLE_HALF - 1;
-        float top = 1.0f;
+        const float* x = in + ((size_t)frames + RESAMPLE_HALF * 2) * c + RESAMPLE_HALF;
         int index = 0, phase = 0;
 
-        for (i = 0; i < frames; i++) {
-            const int at = i * chans + c;
+        for (i = 0; i < count; i++) {
+            const float* h = table + (int)((int64_t)phase * phases / up) * half * 2;
+            const int from = index - (half - 1);
+            const float v = up == down ? x[index] : S_ResampleDot(h, x + from, half * 2);
 
-            x[i] = info->width == 2 ? ((const short*)data)[at] : (float)((data[at] - 128) * 256);
-            top = MAX(top, fabsf(x[i]));
-        }
-        if (fabsf(x[0] - x[frames - 1]) <= top * 0.0625f) {
-            for (i = 0; i < RESAMPLE_HALF - 1; i++) {
-                in[i] = x[(frames - (RESAMPLE_HALF - 1 - i) % frames) % frames];
-            }
-            for (i = 0; i <= RESAMPLE_HALF; i++) {
-                x[frames + i] = x[i % frames];
-            }
-        } else {
-            for (i = 0; i < RESAMPLE_HALF - 1; i++) {
-                in[i] = 0.0f;
-            }
-            for (i = 0; i <= RESAMPLE_HALF; i++) {
-                x[frames + i] = 0.0f;
-            }
-        }
-
-        for (i = 0; i < *outFrames; i++) {
-            const float* h = table + (int)((int64_t)phase * phases / up) * RESAMPLE_HALF * 2;
-            const float* s = in + index;
-            float v = 0.0f;
-
-            if (!phase && up > down) {
-                v = s[RESAMPLE_HALF - 1];
-            } else {
-                for (k = 0; k < RESAMPLE_HALF * 2; k++) {
-                    v += h[k] * s[k];
-                }
-            }
             wide[i * chans + c] = v;
             peak = MAX(peak, fabsf(v));
+            if (i < seam || i >= count - seam) {
+                const int at = (int)count + (i < seam ? i : i - (int)count + seam * 2);
+                float w = 0.0f;
+
+                for (k = 0; k < half * 2; k++) {
+                    if (from + k < 0 || from + k >= frames) {
+                        w += h[k] * x[((from + k) % frames + frames) % frames];
+                    }
+                }
+                wide[at * chans + c] = w;
+            }
             phase += down;
             index += phase / up;
             phase %= up;
         }
     }
 
-    if (peak > 32767.0f) {
-        *gain = peak / 32767.0f;
+    sound->gain = peak > 32767.0f ? peak / 32767.0f : 1.0f;
+    for (i = 0; i < total * chans; i++) {
+        sound->pcm[i] = S_ResampleRound(wide[i] / sound->gain);
     }
-    for (i = 0; i < *outFrames * chans; i++) {
-        out[i] = S_ResampleRound(wide[i] / *gain);
-    }
+    sound->frames = (int)count;
+    sound->seam = seam;
+    sound->valid = qtrue;
     free(in);
     free(wide);
     free(table);
-    return out;
+    return qtrue;
 }
 
-static qboolean S_SetSound(sfx_t* sfx, const short* pcm, int frames, int channels, float gain) {
+static qboolean S_SetSound(sfx_t* sfx, const sound_t* sound) {
     sndBuffer* chunks = NULL;
     sndBuffer* last = NULL;
-    int left = pcm ? frames * channels : 0;
-    const short* in = pcm;
+    int left = (sound->frames + sound->seam * 2) * sound->channels;
+    const short* in = sound->pcm;
+    const qboolean fits = (qboolean)(sound->valid && (left + SND_CHUNK_SIZE - 1) / SND_CHUNK_SIZE <= soundChunks);
 
+    if (!fits) {
+        left = 0;
+    }
     while (left > 0) {
         const int run = MIN(left, SND_CHUNK_SIZE);
         sndBuffer* chunk = SND_malloc();
@@ -341,12 +374,45 @@ static qboolean S_SetSound(sfx_t* sfx, const short* pcm, int frames, int channel
 
     SNDDMA_Lock();
     sfx->soundData = chunks;
-    sfx->soundLength = pcm ? frames : 0;
-    sfx->soundChannels = pcm ? channels : 0;
-    sfx->gain = gain;
+    sfx->soundLength = fits ? sound->frames : 0;
+    sfx->soundChannels = fits ? sound->channels : 0;
+    sfx->seam = fits ? sound->seam : 0;
+    sfx->gain = sound->gain;
     sfx->loading = qfalse;
     SNDDMA_Unlock();
-    return pcm ? qtrue : qfalse;
+    return fits;
+}
+
+static short* S_SoundSample(sfx_t* sfx, int at) {
+    sndBuffer* chunk = sfx->soundData;
+
+    while (chunk && at >= SND_CHUNK_SIZE) {
+        chunk = chunk->next;
+        at -= SND_CHUNK_SIZE;
+    }
+    return chunk ? &chunk->sndChunk[at] : NULL;
+}
+
+void S_CloseLoop(sfx_t* sfx) {
+    const int chans = sfx->soundChannels;
+    const int seam = sfx->seam * chans;
+    const int length = sfx->soundLength * chans;
+    int i;
+
+    if (!seam || sfx->loading || !sfx->soundData) {
+        return;
+    }
+    SNDDMA_Lock();
+    for (i = 0; i < seam * 2; i++) {
+        short* to = S_SoundSample(sfx, i < seam ? i : length - seam * 2 + i);
+        const short* add = S_SoundSample(sfx, length + i);
+
+        if (to && add) {
+            *to = S_ResampleRound((float)*to + *add);
+        }
+    }
+    sfx->seam = 0;
+    SNDDMA_Unlock();
 }
 
 #define MAX_SOUND_JOBS 1024
@@ -355,10 +421,8 @@ typedef struct {
     sfx_t* sfx;
     byte* file;
     int fileLen;
-    short* pcm;
-    int frames;
+    sound_t sound;
     int speed;
-    float gain;
     snd_info_t info;
     Q_ATOMIC int state;
 } soundJob_t;
@@ -378,7 +442,7 @@ static void S_DecodeJob(void* data) {
         job->state = 3;
         return;
     }
-    job->pcm = S_ConvertSound(pcm + job->info.dataofs, &job->info, job->speed, &job->frames, &job->gain);
+    S_ConvertSound(pcm + job->info.dataofs, &job->info, job->speed, &job->sound);
     free(pcm);
     job->state = 2;
 }
@@ -386,7 +450,7 @@ static void S_DecodeJob(void* data) {
 
 void S_AsyncLoadBegin(void) {
     if (!s_asyncLoad) {
-        s_asyncLoad = Cvar_Get("s_asyncLoad", "1", CVAR_ARCHIVE);
+        s_asyncLoad = Cvar_Get("s_asyncLoad", "1", CVAR_ARCHIVE | CVAR_USERSAVE);
     }
     S_AsyncLoadFinish();
     s_asyncActive = (qboolean)(Com_JobWorkers() > 0 && s_asyncLoad->integer);
@@ -401,7 +465,7 @@ void S_AsyncLoadFinish(void) {
         while (job->state == 1) {
             Sys_ThreadYield();
         }
-        if (job->state == 2 && !S_SetSound(job->sfx, job->pcm, job->frames, job->info.channels, job->gain)) {
+        if (job->state == 2 && !S_SetSound(job->sfx, &job->sound)) {
             Com_Printf(S_COLOR_YELLOW "WARNING: %s does not fit in sound memory\n", job->sfx->soundName);
             job->sfx->defaultSound = qtrue;
         } else if (job->state != 2) {
@@ -409,9 +473,9 @@ void S_AsyncLoadFinish(void) {
             Com_Printf(S_COLOR_YELLOW "WARNING: couldn't load sound: %s\n", job->sfx->soundName);
             job->sfx->defaultSound = qtrue;
         }
-        if (job->pcm) {
-            free(job->pcm);
-            job->pcm = NULL;
+        if (job->sound.pcm) {
+            free(job->sound.pcm);
+            job->sound.pcm = NULL;
         }
         if (job->file) {
             free(job->file);
@@ -432,9 +496,9 @@ void S_AsyncLoadDiscard(void) {
             Sys_ThreadYield();
         }
         job->sfx->loading = qfalse;
-        if (job->pcm) {
-            free(job->pcm);
-            job->pcm = NULL;
+        if (job->sound.pcm) {
+            free(job->sound.pcm);
+            job->sound.pcm = NULL;
         }
         if (job->file) {
             free(job->file);
@@ -477,7 +541,7 @@ static qboolean S_LoadSoundAsync(sfx_t* sfx, const char* name) {
 
     job->sfx = sfx;
     job->fileLen = len;
-    job->pcm = NULL;
+    Com_Memset(&job->sound, 0, sizeof(job->sound));
     job->speed = dma.speed;
     job->state = 1;
     s_soundJobCount++;
@@ -511,9 +575,7 @@ qboolean S_LoadSound(sfx_t* sfx) {
     char name[MAX_QPATH];
     int64_t start;
     qboolean fits;
-    short* pcm;
-    int frames = 0;
-    float gain;
+    sound_t sound;
 
     start = Sys_Microseconds();
     Q_strncpyz(name, sfx->soundName, sizeof(name));
@@ -546,9 +608,9 @@ qboolean S_LoadSound(sfx_t* sfx) {
     }
 
     start = Sys_Microseconds();
-    pcm = S_ConvertSound(data + info.dataofs, &info, dma.speed, &frames, &gain);
-    fits = S_SetSound(sfx, pcm, frames, info.channels, gain);
-    free(pcm);
+    S_ConvertSound(data + info.dataofs, &info, dma.speed, &sound);
+    fits = S_SetSound(sfx, &sound);
+    free(sound.pcm);
     s_loadResampleUs += Sys_Microseconds() - start;
     Hunk_FreeTempMemory(data);
     if (!fits) {

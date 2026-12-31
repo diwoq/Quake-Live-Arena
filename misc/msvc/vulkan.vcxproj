@@ -382,6 +382,7 @@
     <ClCompile Include="..\..\code\renderervk\tr_model.c" />
     <ClCompile Include="..\..\code\renderervk\tr_model_iqm.c" />
     <ClCompile Include="..\..\code\renderervk\tr_qlpost.c" />
+    <ClCompile Include="..\..\code\ragdoll\ragdoll_rig.c" />
     <ClCompile Include="..\..\code\renderervk\tr_scene.c" />
     <ClCompile Include="..\..\code\renderervk\tr_shade.c" />
     <ClCompile Include="..\..\code\renderervk\tr_shade_calc.c" />

@@ -6052,6 +6052,8 @@ static void UI_RegisterCrosshairCvars(void) {
         {"cg_crosshairHitStyle", "1"},
         {"cg_crosshairHitColor", "1"},
         {"cg_crosshairHitTime", "200.0"},
+        {"cg_crosshairReload", "0"},
+        {"cg_crosshairReloadColor", "1"},
         {"cg_crosshairStyle", "0"},
         {"cg_crosshairShape", "1"},
         {"cg_crosshairSides", "15"},

@@ -265,7 +265,7 @@ static void CL_FavoriteJoin_f(void) {
 }
 
 void CL_FavoritesInit(void) {
-    cl_favoriteAlert = Cvar_Get("cl_favoriteAlert", "0", CVAR_ARCHIVE);
+    cl_favoriteAlert = Cvar_Get("cl_favoriteAlert", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cmd_AddCommand("joinfavorite", CL_FavoriteJoin_f);
 }
 

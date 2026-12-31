@@ -97,6 +97,25 @@ int bg_weaponReloadTime[WP_NUM_WEAPONS] = {
     75,
 };
 
+const char* const bg_killBeepSounds[NUM_KILL_BEEPS] = {
+    "sound/feedback/impact1.ogg",
+    "sound/feedback/impact2.ogg",
+    "sound/feedback/impact3.ogg",
+    "sound/feedback/impact4.ogg",
+    "sound/feedback/impact5.ogg",
+    "sound/feedback/impact6.ogg",
+    "sound/world/bell_01.ogg",
+    "sound/misc/chaching.ogg",
+    "sound/feedback/tonal_impact_d.wav",
+    "sound/feedback/tonal_impact_e.wav",
+    "sound/feedback/tonal_impact_fs.wav",
+    "sound/feedback/tonal_impact_g.wav",
+    "sound/feedback/cork_pop.wav",
+    "sound/feedback/cash_register.wav",
+    "sound/pure3/grapple/dink.wav",
+    "sound/feedback/impact_qc.ogg",
+};
+
 const byte bg_brightWeaponColors[WP_NUM_WEAPONS][3] = {
     { 255, 255, 255 },
     { 0, 215, 255 },

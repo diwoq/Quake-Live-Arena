@@ -779,14 +779,45 @@ static void CG_GrenadeTrail(centity_t* ent, const weaponInfo_t* wi) {
     CG_RocketTrail(ent, wi);
 }
 
+static const char* const cg_weaponShortNames[] = {
+    "g", "mg", "sg", "gl", "rl", "lg", "rg", "pg", "bfg", "gh", "ng", "pl", "cg", "hmg",
+};
+static sfxHandle_t cg_ownWeaponSound[WP_NUM_WEAPONS][2];
+
+void CG_RegisterOwnWeaponSounds(void) {
+    static const char* const endings[2][2] = {{".wav", ".ogg"}, {"_loop.wav", "_loop.ogg"}};
+    int weapon, loop, i;
+
+    memset(cg_ownWeaponSound, 0, sizeof(cg_ownWeaponSound));
+    if (!cg_ownWeaponSounds.integer) {
+        return;
+    }
+    for (weapon = WP_GAUNTLET; weapon < WP_NUM_WEAPONS; weapon++) {
+        for (loop = 0; loop < 2; loop++) {
+            for (i = 0; i < 2 && !cg_ownWeaponSound[weapon][loop]; i++) {
+                const char* name = va("sound/own/%s%s", cg_weaponShortNames[weapon - WP_GAUNTLET], endings[loop][i]);
+
+                if (trap_FS_FOpenFile(name, NULL, FS_READ) > 0) {
+                    cg_ownWeaponSound[weapon][loop] = trap_S_RegisterSound(name, qfalse);
+                }
+            }
+        }
+    }
+}
+
+static sfxHandle_t CG_WeaponSound(int number, int weapon, int loop, sfxHandle_t original) {
+    if (cg_ownWeaponSounds.integer && number == cg.predictedPlayerState.clientNum &&
+        weapon < WP_NUM_WEAPONS && cg_ownWeaponSound[weapon][loop]) {
+        return cg_ownWeaponSound[weapon][loop];
+    }
+    return original;
+}
+
 int CG_WeaponForShortName(const char* name) {
-    static const char* shortNames[] = {
-        "g", "mg", "sg", "gl", "rl", "lg", "rg", "pg", "bfg", "gh", "ng", "pl", "cg", "hmg",
-    };
     int i;
 
-    for (i = 0; i < (int)ARRAY_LEN(shortNames); i++) {
-        if (!Q_stricmp(name, shortNames[i])) {
+    for (i = 0; i < (int)ARRAY_LEN(cg_weaponShortNames); i++) {
+        if (!Q_stricmp(name, cg_weaponShortNames[i])) {
             return WP_GAUNTLET + i;
         }
     }
@@ -1567,7 +1598,7 @@ void CG_AddPlayerWeapon(refEntity_t* parent, playerState_t* ps, centity_t* cent,
             CG_OwnFiringSoundAllowed(cent->currentState.number)) {
             if (VectorCompare(cg.snap->ps.grapplePoint, vec3_origin)) {
                 trap_S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
-                                       weapon->firingSound);
+                                       CG_WeaponSound(cent->currentState.number, weaponNum, 1, weapon->firingSound));
             } else {
                 trap_S_AddLoopingSound(cent->currentState.number, cent->lerpOrigin, vec3_origin,
                                        weapon->pullSound);
@@ -1816,7 +1847,7 @@ void CG_AddViewWeapon(playerState_t* ps) {
             cg.predictedPlayerEntity.pe.lightningFiring = qtrue;
             sfx = weapon->pullSound;
             if (!sfx || VectorCompare(cg.snap->ps.grapplePoint, vec3_origin)) {
-                sfx = weapon->firingSound;
+                sfx = CG_WeaponSound(ps->clientNum, ps->weapon, 1, weapon->firingSound);
             }
         } else {
             sfx = weapon->readySound;
@@ -2306,7 +2337,8 @@ void CG_FireWeapon(centity_t* cent) {
     if (c > 0) {
         c = rand() % c;
         if (weap->flashSound[c]) {
-            trap_S_StartSound(NULL, ent->number, CHAN_WEAPON, weap->flashSound[c]);
+            trap_S_StartSound(NULL, ent->number, CHAN_WEAPON,
+                              CG_WeaponSound(ent->number, ent->weapon, 0, weap->flashSound[c]));
         }
     }
 

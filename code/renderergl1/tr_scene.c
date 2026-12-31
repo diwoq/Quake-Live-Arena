@@ -37,6 +37,8 @@ static int			r_firstScenePoly;
 
 static int			r_numpolyverts;
 
+static int r_numSkinnedPoses;
+
 void R_InitNextFrame( void ) {
 
 	if ( glConfig.smpActive ) {
@@ -61,6 +63,8 @@ void R_InitNextFrame( void ) {
 
 	r_numentities = 0;
 	r_firstSceneEntity = 0;
+
+	r_numSkinnedPoses = 0;
 
 	r_numpolys = 0;
 	r_firstScenePoly = 0;
@@ -187,8 +191,28 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
+	backEndData->entities[r_numentities].skinnedPose = NULL;
 
 	r_numentities++;
+}
+
+void RE_AddSkinnedRefEntityToScene( const refEntity_t *ent, const float *poseMatrices, int numJoints ) {
+	const int slot = r_numentities;
+	float *pose;
+
+	if ( !poseMatrices || numJoints < 1 || numJoints > MAX_SKINNED_JOINTS || r_numSkinnedPoses >= MAX_SKINNED_POSES ) {
+		return;
+	}
+	RE_AddRefEntityToScene( ent );
+	if ( r_numentities == slot ) {
+		return;
+	}
+	if ( !backEndData->skinnedPoses ) {
+		backEndData->skinnedPoses = ri.Hunk_Alloc( MAX_SKINNED_POSES * sizeof( *backEndData->skinnedPoses ), h_low );
+	}
+	pose = backEndData->skinnedPoses[r_numSkinnedPoses++];
+	Com_Memcpy( pose, poseMatrices, numJoints * 12 * sizeof( float ) );
+	backEndData->entities[slot].skinnedPose = pose;
 }
 
 static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float r, float g, float b, int additive ) {

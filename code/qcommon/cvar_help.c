@@ -138,6 +138,8 @@ static const cvarHelp_t cvarHelp[] = {
                              HV("7") "Pulses and takes a colour by the kind of hit\n"
                              HV("8") "Pulses and takes " HC("cg_crosshairHitColor")},
     {"cg_crosshairHitColor", "crosshair colour after a hit, from the " HC("cg_crosshairColor") " palette"},
+    {"cg_crosshairReload", "changes the crosshair colour while your railgun or shotgun reloads; 0 leaves it as it is"},
+    {"cg_crosshairReloadColor", "crosshair colour while reloading, from the " HC("cg_crosshairColor") " palette"},
     {"cg_crosshairHitTime", "milliseconds the crosshair hit effect lasts"},
     {"cg_crosshairStyle", "which crosshair is drawn\n"
                           HV("0") "One of the stock crosshairs, see " HC("cg_drawCrosshair") "\n"
@@ -336,6 +338,7 @@ static const cvarHelp_t cvarHelp[] = {
                          HV("0") "Off\n"
                          HV("1") "Only near the middle of the screen\n"
                          HV("2") "Always"},
+    {"cg_overheadNamesScale", "size of the names, boxes and bars over players, from 0.5 to 2; 1 is the standard size"},
     {"cg_overheadNamesWidth", "most width of the names over players"},
     {"cg_teammatePOIs", "on-screen teammate markers: 0 off, 1 through walls"},
     {"cg_drawHudMarkers", "point toward off-screen teammates independently of teammate POIs, names and sprites"},
@@ -347,6 +350,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_drawDeadFriendTime", "milliseconds a marker stays where a teammate died"},
     {"cg_flagPOIs", "markers over the flags"},
     {"cg_powerupPOIs", "markers over the powerups; 0 turns them off"},
+    {"cg_poiMaxSize", "largest size on screen of the icons over players and items, out of 480; 0 for no limit, as in Quake Live"},
     {"cg_poiMaxWidth", "largest size of the flag and powerup markers"},
     {"cg_poiMinWidth", "smallest size of the flag and powerup markers"},
     {"cg_drawSprites", "sprites over players: chat balloon, medals and markers"},
@@ -371,6 +375,8 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_teamChatTime", "milliseconds chat lines stay on the screen"},
     {"cg_teamChatHeight", "lines of chat kept on the screen"},
     {"cg_chatHistoryLength", "lines kept in the chat history"},
+    {"cg_chatMaxRepeats", "copies of the same message shown when someone repeats it within 10 seconds; 0 shows them all"},
+    {"cg_chatWidth", "widest a chat line gets before it continues below, out of 640; 0 for no limit"},
 
     {"cg_specItemTimers", "spectators: item respawn timers down the left; add the values\n"
                           HV("1") "Powerups\n"
@@ -460,6 +466,9 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_damageSoundVolume", "Adjust the volume of " HC("cg_damageSound") "."},
     {"s_announcerVolume", "volume of the announcer"},
     {"s_playSoundVolume", "volume of the sounds a server plays on its own, like a plugin's; 0 turns them off"},
+    {"s_ownJumpVolume", "volume of your own jump sound, from 0 to 1; other players sound the same"},
+    {"cg_ownWeaponSounds", "uses your own files for the sounds of your weapons, from baseqz/sound/own: rl.wav for the rocket launcher, lg.wav and lg_loop.wav for the lightning gun, and so on with g, mg, sg, gl, rg, pg, bfg, gh, ng, pl, cg and hmg; .ogg works too, a missing file keeps the original sound and other players sound the same"},
+    {"s_ownPainVolume", "volume of your own pain and fall sounds, from 0 to 1; other players sound the same"},
     {"s_ambient", "the maps' ambient sounds"},
 
     {"cg_freezeTotals", "Team totals on the Freeze Tag scoreboard.\n"
@@ -517,6 +526,13 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_screenDamageAlpha", "strength of the flash when an enemy hurts you"},
     {"cg_screenDamageAlpha_Team", "strength of the flash when a teammate hurts you"},
 
+    {"cg_ragdoll", "dead bodies fall with physics\n"
+                   "0 = original\n"
+                   "1 = they come apart, with blood\n"
+                   "2 = they come apart, no blood\n"
+                   "3 = they stay whole, no blood"},
+    {"cg_ragdollGibLifetime", "milliseconds the pieces of a body stay, with " HC("cg_ragdoll")},
+    {"cg_ragdollMax", "bodies with physics at once; past this the oldest goes back to the original body, with " HC("cg_ragdoll")},
     {"cg_railStyle", "rail trail\n"
                      HV("1") "Beam\n"
                      HV("2") "Spiral"},
@@ -1154,6 +1170,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"com_zoneMegs", "megabytes of zone memory"},
     {"com_ansiColor", "colours in the terminal"},
     {"com_pipefile", "file the game reads commands from"},
+    {"cl_saveMutes", "keeps the players you mute muted the next time you play; 0 forgets them when you close the game"},
     {"cl_allowConsoleChat", "text typed in the console without a slash is said in chat"},
     {"com_allowConsole", "lets the console be opened with the console key or toggleconsole"},
     {"cl_demoRecordMessage", "the recording indicator while a demo is being recorded: 0 none, 1 full, 2 short"},
@@ -1289,6 +1306,7 @@ static const cvarHelp_t cvarHelp[] = {
     {"s_pvs", "only plays the sounds of what you could see from where you stand"},
     {"s_voiceStep", "extra time incoming voice waits before it plays, in seconds"},
     {"r_availableModes", "set by the game: the screen modes the card and the screen take"},
+    {"r_availableRefresh", "set by the game: the refresh rates the screen takes, in hertz"},
     {"r_customPixelAspect", "shape of the pixel for " HC("r_mode") " -1; 1 is square"},
     {"r_dlightSaturation", "colour of the dynamic lights; 1 is the full colour and 0 is grey"},
     {"r_mapOverBrightCap", "brightest the map's lighting is allowed to get"},
@@ -2032,6 +2050,7 @@ static const char* const cvarDecimal[] = {
     "cg_drawTeamOverlayOpacity",
     "cg_enemyCrosshairNamesOpacity",
     "cg_kickScale",
+    "cg_lightningOpacity",
     "cg_playerLean",
     "cg_railImpactScale",
     "cg_teammateCrosshairNamesOpacity",
@@ -2040,6 +2059,8 @@ static const char* const cvarDecimal[] = {
     "s_announcerVolume",
     "s_damageSoundVolume",
     "s_hitBeepVolume",
+    "s_ownJumpVolume",
+    "s_ownPainVolume",
     "s_playSoundVolume",
 };
 

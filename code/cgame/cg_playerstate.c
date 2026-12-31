@@ -358,7 +358,11 @@ void CG_CheckPlayerstateEvents(playerState_t* ps, playerState_t* ops) {
         cent->currentState.eventParm = ps->externalEventParm;
         if (!CG_EventIsStale() && ((ps->externalEvent & ~EV_EVENT_BITS) != EV_ITEM_PICKUP ||
                                    !CG_ConfirmPickup(ps->externalEventParm))) {
-            CG_EntityEvent(cent, cent->lerpOrigin);
+            if (CG_RagdollEnabled()) {
+                CG_RagdollOwnEvent(ps, cent);
+            } else {
+                CG_EntityEvent(cent, cent->lerpOrigin);
+            }
         }
     }
 
@@ -383,7 +387,10 @@ void CG_CheckPlayerstateEvents(playerState_t* ps, playerState_t* ops) {
                 if (play) CG_Q3APredictFire(i);
             }
 #endif
-            if (play) CG_EntityEvent(cent, cent->lerpOrigin);
+            if (play) {
+                CG_RagdollSetEventTime(cg.snap ? cg.snap->serverTime : cg.time);
+                CG_EntityEvent(cent, cent->lerpOrigin);
+            }
 
             cg.predictableEvents[i & (MAX_PREDICTED_EVENTS - 1)] = event;
 

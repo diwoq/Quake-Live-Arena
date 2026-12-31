@@ -86,6 +86,7 @@ typedef struct {
     refEntity_t e;
 
     float axisLength;
+    const float* skinnedPose;
 
     qboolean needDlights;
     qboolean lightingCalculated;
@@ -1969,6 +1970,8 @@ void R_InitNextFrame(void);
 
 void RE_ClearScene(void);
 void RE_AddRefEntityToScene(const refEntity_t* ent);
+void RE_AddSkinnedRefEntityToScene(const refEntity_t* ent, const float* poseMatrices, int numJoints);
+qhandle_t RE_RegisterRagdollModel(const char* modelName, const char* headModelName, int part);
 void RE_AddPolyToScene(qhandle_t hShader, int numVerts, const polyVert_t* verts, int num);
 void RE_AddLightToScene(const vec3_t org, float intensity, float r, float g, float b);
 void RE_AddAdditiveLightToScene(const vec3_t org, float intensity, float r, float g, float b);
@@ -2179,6 +2182,7 @@ typedef struct {
     drawSurf_t drawSurfs[MAX_DRAWSURFS];
     dlight_t dlights[MAX_DLIGHTS];
     trRefEntity_t entities[MAX_REFENTITIES];
+    float (*skinnedPoses)[MAX_SKINNED_JOINTS * 12];
     srfPoly_t* polys;
     polyVert_t* polyVerts;
     pshadow_t pshadows[MAX_CALC_PSHADOWS];

@@ -197,7 +197,9 @@ typedef enum {
     CG_VOICE_PLAYER_MUTED,
     CG_CM_MODELREACH,
     CG_BENCHMARK_VIEW,
-    CG_CONSOLE_CHAT
+    CG_CONSOLE_CHAT,
+    CG_R_REGISTER_RAGDOLL_MODEL,
+    CG_R_ADD_SKINNEDREFENTITYTOSCENE
 } cgameImport_t;
 
 // Frame result flags. Legacy modules return zero.

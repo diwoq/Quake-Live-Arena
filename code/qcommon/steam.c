@@ -2308,6 +2308,7 @@ int Steam_ServerDetailsLatest(unsigned int* ip, unsigned short* port, int* ping,
 
 #define STEAM_WORKSHOP_FOLDERS 1024
 #define STEAM_WORKSHOP_QUEUE 1024
+#define STEAM_WORKSHOP_RECHECK 300000
 
 #ifdef _WIN32
 #pragma pack(push, 8)
@@ -2336,6 +2337,9 @@ static struct {
     qboolean folderUnused[STEAM_WORKSHOP_FOLDERS];
     uint64_t announcer;
     qboolean announcerFailed;
+    uint64_t checked[64];
+    int checkedTime[64];
+    int numChecked;
 } ws;
 
 qboolean Steam_WorkshopUGC(void) {
@@ -2394,7 +2398,9 @@ static void Steam_WorkshopMount(uint64_t item, qboolean inCache) {
         }
         if (!inCache) {
             Com_DPrintf("Steamworks download complete: %llu\n", (unsigned long long)item);
-            Steam_WorkshopNext();
+            if (item == ws.current) {
+                Steam_WorkshopNext();
+            }
         }
         return;
     }
@@ -2402,12 +2408,77 @@ static void Steam_WorkshopMount(uint64_t item, qboolean inCache) {
         FS_WorkshopRestart();
         return;
     }
-    if (!inCache) {
+    if (!inCache && item == ws.current) {
         Steam_WorkshopNext();
     }
 }
 
+qboolean Steam_WorkshopQueued(uint64_t item) {
+    int i;
+
+    for (i = 0; i < ws.numQueued; i++) {
+        if (ws.queue[i] == item) {
+            return qtrue;
+        }
+    }
+    return qfalse;
+}
+
+static qboolean Steam_WorkshopOutdated(uint64_t item, char* folder, int size) {
+    int now = Sys_Milliseconds();
+    int i;
+
+    if (!(Steam_ItemState(item) & STEAM_ITEM_INSTALLED) || !Steam_WorkshopPath(item, folder, size) ||
+        !FS_WorkshopOutdated(folder)) {
+        return qfalse;
+    }
+    for (i = 0; i < ws.numChecked; i++) {
+        if (ws.checked[i] == item) {
+            break;
+        }
+    }
+    if (i < ws.numChecked) {
+        if (now - ws.checkedTime[i] < STEAM_WORKSHOP_RECHECK) {
+            return qfalse;
+        }
+    } else if (ws.numChecked < ARRAY_LEN(ws.checked)) {
+        ws.numChecked++;
+    } else {
+        i = (int)(item % ARRAY_LEN(ws.checked));
+    }
+    ws.checked[i] = item;
+    ws.checkedTime[i] = now;
+    return qtrue;
+}
+
+static qboolean Steam_WorkshopUpdate(uint64_t item, const char* folder) {
+    Com_Printf("Workshop item %llu: not the server's version, asking Steam for an update.\n", (unsigned long long)item);
+    if (!(Steam_ItemState(item) & STEAM_ITEM_SUBSCRIBED)) {
+        Steam_WorkshopAddFolder(item, folder);
+    }
+    if (ws.numQueued >= STEAM_WORKSHOP_QUEUE) {
+        return qfalse;
+    }
+    ws.queue[ws.numQueued++] = item;
+    if (FS_WorkshopMounted(item)) {
+        FS_WorkshopRemount();
+    }
+    if (ws.numQueued > 1) {
+        return qtrue;
+    }
+    ws.current = item;
+    if (st.DownloadItem(st.ugc, item, 1)) {
+        return qtrue;
+    }
+    Com_Printf("Workshop item %llu: Steam refused the download.\n", (unsigned long long)item);
+    ws.numQueued = 0;
+    ws.current = 0;
+    return qtrue;
+}
+
 qboolean Steam_WorkshopQueue(uint64_t item, qboolean queued) {
+    char folder[MAX_OSPATH];
+
     if (!Steam_WorkshopUGC()) {
         return qfalse;
     }
@@ -2441,6 +2512,9 @@ qboolean Steam_WorkshopQueue(uint64_t item, qboolean queued) {
             if (ws.numQueued < STEAM_WORKSHOP_QUEUE) {
                 ws.queue[ws.numQueued++] = item;
             }
+            return qtrue;
+        }
+        if (Steam_WorkshopOutdated(item, folder, sizeof(folder)) && Steam_WorkshopUpdate(item, folder)) {
             return qtrue;
         }
     }
@@ -2566,14 +2640,16 @@ int Steam_WorkshopAnnouncer(uint64_t item) {
     return 0;
 }
 
-void Steam_WorkshopServerItems(const char* list) {
+void Steam_WorkshopServerItems(const char* list, qboolean sameServer) {
     char copy[BIG_INFO_STRING];
     char* token;
     unsigned long long item;
     int i;
 
     for (i = 0; i < STEAM_WORKSHOP_FOLDERS && ws.folders[i][0]; i++) {
-        ws.folderUnused[i] = qtrue;
+        if (!sameServer) {
+            ws.folderUnused[i] = qtrue;
+        }
         Q_strncpyz(copy, list, sizeof(copy));
         for (token = strtok(copy, " "); token; token = strtok(NULL, " ")) {
             item = 0;

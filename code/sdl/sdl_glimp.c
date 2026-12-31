@@ -249,6 +249,9 @@ static void GLimp_DetectAvailableModes(void) {
     int numSDLModes = 0;
     SDL_Rect* modes;
     int numModes = 0;
+    int rates[32];
+    int numRates = 0;
+    int rate;
     SDL_DisplayMode** sdlModes;
     const SDL_DisplayMode* desktopMode;
     SDL_DisplayID display = SDL_GetDisplayForWindow(SDL_window);
@@ -285,6 +288,15 @@ static void GLimp_DetectAvailableModes(void) {
         if (desktopMode->format != mode->format)
             continue;
 
+        rate = (int)(mode->refresh_rate + 0.5f);
+        for (j = 0; j < numRates && rates[j] < rate; j++) {
+        }
+        if (rate > 0 && numRates < (int)ARRAY_LEN(rates) && (j == numRates || rates[j] != rate)) {
+            memmove(&rates[j + 1], &rates[j], (numRates - j) * sizeof(rates[0]));
+            rates[j] = rate;
+            numRates++;
+        }
+
         for (j = 0; j < numModes; j++) {
             if (mode->w == modes[j].w && mode->h == modes[j].h)
                 break;
@@ -318,6 +330,12 @@ static void GLimp_DetectAvailableModes(void) {
         ri.Cvar_Set("r_availableModes", buf);
     }
     SDL_free(modes);
+
+    buf[0] = 0;
+    for (i = 0; i < numRates; i++) {
+        Q_strcat(buf, sizeof(buf), va(i ? " %d" : "%d", rates[i]));
+    }
+    ri.Cvar_Set("r_availableRefresh", buf);
 }
 
 static void APIENTRY GLimp_GLES_ClearDepth(GLclampd depth) {
@@ -1360,8 +1378,8 @@ static void GLimp_InitExtensions(qboolean fixedFunction) {
 static void GLimp_InitCvars(void) {
     r_allowSoftwareGL = ri.Cvar_Get("r_allowSoftwareGL", "0", CVAR_LATCH);
     r_sdlDriver = ri.Cvar_Get("r_sdlDriver", "", CVAR_ROM);
-    r_centerWindow = ri.Cvar_Get("r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH);
-    r_monitor = ri.Cvar_Get("r_monitor", "0", CVAR_ARCHIVE | CVAR_LATCH);
+    r_centerWindow = ri.Cvar_Get("r_centerWindow", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
+    r_monitor = ri.Cvar_Get("r_monitor", "0", CVAR_ARCHIVE | CVAR_USERSAVE | CVAR_LATCH);
     ri.Cvar_CheckRange(r_monitor, 0, 16, qtrue);
     r_preferOpenGLES = ri.Cvar_Get("r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH);
 
@@ -1533,6 +1551,7 @@ success:
 #endif
 
     ri.Cvar_Get("r_availableModes", "", CVAR_ROM);
+    ri.Cvar_Get("r_availableRefresh", "", CVAR_ROM);
 
     ri.IN_Init(SDL_window);
 }
@@ -1867,6 +1886,7 @@ void VKimp_Init(glconfig_t* config) {
     glConfig.deviceSupportsGamma = qfalse;
 
     ri.Cvar_Get("r_availableModes", "", CVAR_ROM);
+    ri.Cvar_Get("r_availableRefresh", "", CVAR_ROM);
 
     ri.IN_Init(SDL_window);
 }

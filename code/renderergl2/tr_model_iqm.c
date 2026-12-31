@@ -1265,6 +1265,16 @@ static void ComputePoseMats(iqmData_t* data, int frame, int oldframe, float back
     }
 }
 
+static void GetPoseMats(iqmData_t* data, int frame, int oldframe, float backlerp, float* poseMats) {
+    const float* pose = backEnd.currentEntity ? backEnd.currentEntity->skinnedPose : NULL;
+
+    if (pose && data->num_joints <= MAX_SKINNED_JOINTS) {
+        Com_Memcpy(poseMats, pose, data->num_joints * 12 * sizeof(float));
+        return;
+    }
+    ComputePoseMats(data, frame, oldframe, backlerp, poseMats);
+}
+
 static void ComputeJointMats(iqmData_t* data, int frame, int oldframe, float backlerp, float* mat) {
     float* mat1;
     int i;
@@ -1333,7 +1343,7 @@ void RB_IQMSurfaceAnim(surfaceType_t* surface) {
     outColor = tess.color[tess.numVertexes];
 
     if (data->num_poses > 0) {
-        ComputePoseMats(data, frame, oldframe, backlerp, poseMats);
+        GetPoseMats(data, frame, oldframe, backlerp, poseMats);
 
         for (i = 0; i < surf->num_influences; i++) {
             int influence = surf->first_influence + i;
@@ -1532,7 +1542,7 @@ void RB_IQMSurfaceAnimVao(srfVaoIQModel_t* surface) {
         float backlerp = backEnd.currentEntity->e.backlerp;
         int i;
 
-        ComputePoseMats(surface->iqmData, frame, oldframe, backlerp, jointMats);
+        GetPoseMats(surface->iqmData, frame, oldframe, backlerp, jointMats);
 
         for (i = 0; i < data->num_poses; i++) {
             glState.boneMatrix[i][0] = jointMats[i * 12 + 0];
