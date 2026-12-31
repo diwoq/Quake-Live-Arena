@@ -1,12 +1,12 @@
-name: Bug report
-description: Report a problem with the game, launcher or installer.
+name: Reportar un problema / Bug report
+description: Informa de un problema con el juego, el launcher o el instalador. / Report a problem with the game, launcher or installer.
 labels: [bug]
 body:
   - type: textarea
     id: description
     attributes:
-      label: Description
-      description: Include your Quake Zero version and operating system if you can.
+      label: Descripción / Description
+      description: Si puedes, incluye la versión de Quake Zero y el sistema operativo que usas. / If possible, include your Quake Zero version and operating system.
       placeholder: ""
     validations:
       required: true

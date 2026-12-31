@@ -1,11 +1,11 @@
-name: Feature request
-description: Suggest a change to the game or launcher.
+name: Sugerir un cambio / Feature request
+description: Propón un cambio para el juego o el launcher. / Suggest a change to the game or launcher.
 labels: [enhancement]
 body:
   - type: textarea
     id: proposal
     attributes:
-      label: Suggestion
+      label: Sugerencia / Suggestion
       placeholder: ""
     validations:
       required: true
