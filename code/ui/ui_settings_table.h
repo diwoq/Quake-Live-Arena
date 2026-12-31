@@ -6,6 +6,7 @@ static const stOption_t stOpts_r_windowedmode[] = {{"Desktop", "-2"}, {"Custom",
 static const stOption_t stOpts_r_fullscreen[] = {{"Windowed", "0"}, {"Fullscreen", "1"}, {"Borderless", "2"}};
 static const stOption_t stOpts_r_monitor[] = {{"Automatic", "0"}, {"Monitor 1", "1"}, {"Monitor 2", "2"}, {"Monitor 3", "3"}, {"Monitor 4", "4"}};
 static const stOption_t stOpts_cg_flagstyle[] = {{"Cloth", "1"}, {"Hologram", "2"}};
+static const stOption_t stOpts_cg_ragdoll[] = {{"Original", "0"}, {"Come Apart", "1"}, {"Come Apart (No Blood)", "2"}, {"Whole", "3"}};
 static const stOption_t stOpts_cg_damageplum[] = {{"Off", ""}, {"Splash and Spread (SG GL RL PG BFG)", "sg gl rl pg bfg"}, {"All Weapons", "g mg sg gl rl lg rg pg bfg gh cg ng pl hmg"}};
 static const stOption_t stOpts_cg_damageplumcolorstyle[] = {{"One Color Fade", "1"}, {"Damage Colors", "2"}, {"Weapon Colors", "3"}, {"Custom Color", "4"}};
 static const stOption_t stOpts_cg_damageplumstack[] = {{"Every Hit", "0"}, {"Combine (OSP)", "1"}, {"Grow in Place", "2"}, {"Total Only", "3"}};
@@ -189,6 +190,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_GAME, "Sparks Velocity", "cg_impactsparksvelocity", ST_RANGE, -128.0f, 128.0f, 8.0f, NULL, 0, "The direction and speed in which impact spark embers float.", 0},
     {ST_TAB_GAME, "Player Taunts", "cg_allowtaunt", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Toggle whether you hear and see players' taunt gestures.", 0},
     {ST_TAB_GAME, "Darken Dead Bodies", "cg_deadbodydarken", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Desaturate and darken the corpse of a dead player using a brightskin.", 0},
+    {ST_TAB_GAME, "Falling Bodies", "cg_ragdoll", ST_SELECT, 0.0f, 3.0f, 0.0f, stOpts_cg_ragdoll, 4, "Use physics to control how bodies fall when players die. Choose Original to use the standard death animation.", 0},
     {ST_TAB_GAME, "Spectator Count", "ch_drawspectators", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Show how many players are watching you, next to the FPS counter. The server has to send it.", 0},
     {ST_TAB_GAME, "Field of View", "cg_fov", ST_RANGE, 10.0f, 130.0f, 1.0f, NULL, 0, "Field of Vision, how wide of an area you can see.", 1},
     {ST_TAB_GAME, "Ultrawide View", "cg_fovaspect", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Expands the horizontal field of view on screens wider than 16:9 instead of stretching the image.", 1},

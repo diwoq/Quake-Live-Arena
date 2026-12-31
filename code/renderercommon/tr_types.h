@@ -49,7 +49,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define RDF_LATE_TURN 0x0008
 
 #define MAX_SKINNED_POSES 256
-#define MAX_SKINNED_JOINTS 24
+#define MAX_SKINNED_JOINTS 12
 
 typedef struct {
     vec3_t xyz;

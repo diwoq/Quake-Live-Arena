@@ -1244,10 +1244,15 @@ qhandle_t RE_RegisterRagdollModel(const char* modelName, const char* headModelNa
     void* buf;
     int size;
 
-    if (!modelName || !modelName[0] || part < 0 || part >= RD_MODEL_COUNT) {
+    if (part < 0) {
+        RD_Release();
         return 0;
     }
-    Com_sprintf(name, sizeof(name), "ragdoll/%s/%s/%d", modelName, (headModelName && headModelName[0]) ? headModelName : modelName, part);
+    if (!modelName || !modelName[0] || part >= RD_MODEL_COUNT) {
+        return 0;
+    }
+    Com_sprintf(name, sizeof(name), "ragdoll/%d/%08x/%s", part,
+                RD_NameHash(modelName, (headModelName && headModelName[0]) ? headModelName : modelName), modelName);
     for (hModel = 1; hModel < tr.numModels; hModel++) {
         mod = tr.models[hModel];
         if (!strcmp(mod->name, name)) {

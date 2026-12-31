@@ -1,10 +1,3 @@
-/*
-===========================================================================
-Ragdoll rig data and runtime skinned-model generation for Quake Live MD3
-player models. Shared by cgame (physics) and the renderer backends (IQM
-skinning).
-===========================================================================
-*/
 #include "ragdoll_rig.h"
 
 #include "../qcommon/q_shared.h"
@@ -21,8 +14,6 @@ skinning).
 #include <stdlib.h>
 #include <string.h>
 
-/* Canonical solver rig. Every visual model uses these exact bones, capsules
- * and pivots in simulation; only the skinned view mesh is model-specific. */
 static const rd_rig_t rd_canonical_rig = {
     "canonical",
     0,
@@ -43,10 +34,6 @@ static const rd_rig_t rd_canonical_rig = {
     }
 };
 
-#define RD_CANON_MIN_Z (-24.0f)
-#define RD_CANON_HEIGHT 56.0f
-#define RD_CANON_WIDTH_SCALE 1.15f
-#define RD_CANON_LOWER_WIDTH_SCALE 1.30f
 
 static const char* rd_bone_names[RD_NUM_BONES] = {
     "pelvis",
@@ -100,102 +87,6 @@ float RD_DistancePointSegment(const float p[3], const float a[3], const float b[
     return sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
 }
 
-static void RD_ComputeWeightsInternal(const rd_rig_t* rig, int part, const float p[3],
-                                      unsigned int boneMask,
-                                      unsigned char index[4], float weight[4]) {
-    int allowed[RD_NUM_BONES];
-    int numAllowed = 0;
-    int i;
-    float bestD[2] = {1e30f, 1e30f};
-    int bestI[2] = {-1, -1};
-
-    index[0] = index[1] = index[2] = index[3] = 0;
-    weight[0] = weight[1] = weight[2] = weight[3] = 0.0f;
-
-    if (!rig) {
-        return;
-    }
-
-    if (part == RD_PART_HEAD) {
-        index[0] = RD_BONE_NECK;
-        weight[0] = 1.0f;
-        return;
-    }
-
-    if (part == RD_PART_LOWER) {
-        static const int lowerBones[] = {
-            RD_BONE_PELVIS, RD_BONE_SPINE_01,
-            RD_BONE_THIGH_L, RD_BONE_CALF_L,
-            RD_BONE_THIGH_R, RD_BONE_CALF_R
-        };
-        for (i = 0; i < (int)(sizeof(lowerBones) / sizeof(lowerBones[0])); i++) {
-            allowed[numAllowed++] = lowerBones[i];
-        }
-    } else {
-        static const int upperBones[] = {
-            RD_BONE_SPINE_01, RD_BONE_SPINE_03, RD_BONE_NECK,
-            RD_BONE_UPPER_ARM_L, RD_BONE_LOWER_ARM_L,
-            RD_BONE_UPPER_ARM_R, RD_BONE_LOWER_ARM_R
-        };
-        for (i = 0; i < (int)(sizeof(upperBones) / sizeof(upperBones[0])); i++) {
-            allowed[numAllowed++] = upperBones[i];
-        }
-    }
-
-    if (boneMask) {
-        int filtered = 0;
-        for (i = 0; i < numAllowed; i++) {
-            if (boneMask & (1u << allowed[i])) {
-                allowed[filtered++] = allowed[i];
-            }
-        }
-        numAllowed = filtered;
-        if (numAllowed == 0) {
-            index[0] = (unsigned char)RD_BONE_PELVIS;
-            weight[0] = 1.0f;
-            return;
-        }
-    }
-
-    for (i = 0; i < numAllowed; i++) {
-        int b = allowed[i];
-        float d = RD_DistancePointSegment(p, rig->bones[b].head, rig->bones[b].tail);
-        if (d < bestD[0]) {
-            bestD[1] = bestD[0];
-            bestI[1] = bestI[0];
-            bestD[0] = d;
-            bestI[0] = b;
-        } else if (d < bestD[1]) {
-            bestD[1] = d;
-            bestI[1] = b;
-        }
-    }
-
-    if (bestI[0] < 0) {
-        index[0] = (unsigned char)RD_BONE_PELVIS;
-        weight[0] = 1.0f;
-        return;
-    }
-
-    if (bestI[1] < 0 || bestD[1] - bestD[0] > 3.0f) {
-        index[0] = (unsigned char)bestI[0];
-        weight[0] = 1.0f;
-        return;
-    }
-
-    {
-        float w0 = 1.0f / powf(bestD[0] + 0.5f, 3.0f);
-        float w1 = 1.0f / powf(bestD[1] + 0.5f, 3.0f);
-        float total = w0 + w1;
-        index[0] = (unsigned char)bestI[0];
-        index[1] = (unsigned char)bestI[1];
-        weight[0] = w0 / total;
-        weight[1] = w1 / total;
-    }
-}
-
-/* Gib pieces only contain a subset of rig bones; skin their geometry to that
- * exact subset so articulated knees/elbows stay attached to their own bodies. */
 static unsigned int RD_ModelPartWeightMask(int modelPart) {
     unsigned int arms = (1u << RD_BONE_UPPER_ARM_L) | (1u << RD_BONE_LOWER_ARM_L) |
                         (1u << RD_BONE_UPPER_ARM_R) | (1u << RD_BONE_LOWER_ARM_R);
@@ -223,10 +114,6 @@ static unsigned int RD_ModelPartWeightMask(int modelPart) {
     }
 }
 
-/* ---------------------------------------------------------------------------
- * Runtime IQM generation from MD3
- * ------------------------------------------------------------------------- */
-
 typedef struct rd_xform_s {
     float origin[3];
     float axis[3][3];
@@ -253,7 +140,6 @@ static void RD_ApplyDir(const rd_xform_t* t, const float p[3], float out[3]) {
     }
 }
 
-/* out = a * b (apply b first, then a). */
 static void RD_Multiply(const rd_xform_t* a, const rd_xform_t* b, rd_xform_t* out) {
     rd_xform_t tmp;
     int i, j;
@@ -357,7 +243,7 @@ typedef struct rd_cfg_frames_s {
     int torsoGesture;
     int torsoStand;
     int legsIdle;
-    int deathLast[3];
+    int deathFirst[3];
 } rd_cfg_frames_t;
 
 static qboolean RD_CommentIs(const char* cmt, const char* name) {
@@ -374,11 +260,11 @@ static qboolean RD_CommentIs(const char* cmt, const char* name) {
 }
 
 static qboolean RD_ParseAnimationCfg(const char* text, int len, int md3LowerFrames, int md3UpperFrames,
-                                     int* lowerFrame, int* upperFrame, int deathLast[3]) {
+                                     int* lowerFrame, int* upperFrame, int deathFirst[3]) {
     rd_cfg_frames_t frames;
     int pos = 0;
     memset(&frames, 0, sizeof(frames));
-    frames.deathLast[0] = frames.deathLast[1] = frames.deathLast[2] = -1;
+    frames.deathFirst[0] = frames.deathFirst[1] = frames.deathFirst[2] = -1;
     while (pos < len) {
         char line[256];
         int n = 0;
@@ -399,17 +285,11 @@ static qboolean RD_ParseAnimationCfg(const char* text, int len, int md3LowerFram
             continue;
         }
         if (RD_CommentIs(cmt + 2, "BOTH_DEATH1")) {
-            frames.deathLast[0] = a + (b > 0 ? b : 1) - 1;
+            frames.deathFirst[0] = a;
         } else if (RD_CommentIs(cmt + 2, "BOTH_DEATH2")) {
-            frames.deathLast[1] = a + (b > 0 ? b : 1) - 1;
+            frames.deathFirst[1] = a;
         } else if (RD_CommentIs(cmt + 2, "BOTH_DEATH3")) {
-            frames.deathLast[2] = a + (b > 0 ? b : 1) - 1;
-        } else if (RD_CommentIs(cmt + 2, "BOTH_DEAD1")) {
-            if (frames.deathLast[0] < 0) frames.deathLast[0] = a;
-        } else if (RD_CommentIs(cmt + 2, "BOTH_DEAD2")) {
-            if (frames.deathLast[1] < 0) frames.deathLast[1] = a;
-        } else if (RD_CommentIs(cmt + 2, "BOTH_DEAD3")) {
-            if (frames.deathLast[2] < 0) frames.deathLast[2] = a;
+            frames.deathFirst[2] = a;
         } else if (RD_CommentIs(cmt + 2, "LEGS_WALKCR")) {
             frames.legsWalkCr = a;
         } else if (RD_CommentIs(cmt + 2, "TORSO_GESTURE")) {
@@ -420,16 +300,15 @@ static qboolean RD_ParseAnimationCfg(const char* text, int len, int md3LowerFram
             frames.legsIdle = a;
         }
     }
-    if (deathLast) {
-        deathLast[0] = frames.deathLast[0];
-        deathLast[1] = frames.deathLast[1];
-        deathLast[2] = frames.deathLast[2];
+    if (deathFirst) {
+        deathFirst[0] = frames.deathFirst[0];
+        deathFirst[1] = frames.deathFirst[1];
+        deathFirst[2] = frames.deathFirst[2];
     }
     if (!frames.torsoStand || !frames.legsIdle) {
         return qfalse;
     }
-    /* Matches CG_ParseAnimationFile: legs frames are shifted by the gap
-     * between TORSO_GESTURE and LEGS_WALKCR. */
+
     *lowerFrame = frames.legsIdle - (frames.legsWalkCr - frames.torsoGesture);
     *upperFrame = frames.torsoStand;
     if (*lowerFrame < 0 || *lowerFrame >= md3LowerFrames) {
@@ -553,293 +432,1167 @@ static void RD_ReserveTris(rd_mesh_accum_t* m, int need) {
     m->capTris = newCap;
 }
 
-typedef struct rd_norm_s {
-    float scale;
-    float cx, cy;
-    float minZ;
-} rd_norm_t;
+typedef struct rd_surface_in_s {
+    const byte* data;
+    int numShaders;
+    int numVerts;
+    int numTris;
+    int ofsTri;
+    int ofsShaders;
+    int ofsSt;
+    int ofsXyz;
+    int ofsEnd;
+} rd_surface_in_t;
 
-static void RD_NormPoint(const rd_norm_t* n, int part, const float in[3], float out[3]) {
-    float widthScale;
-    if (part == RD_PART_HEAD) {
-        widthScale = 1.0f;
-    } else if (part == RD_PART_LOWER) {
-        widthScale = RD_CANON_WIDTH_SCALE * RD_CANON_LOWER_WIDTH_SCALE;
-    } else {
-        widthScale = RD_CANON_WIDTH_SCALE;
-    }
-    out[0] = (in[0] - n->cx) * n->scale * widthScale;
-    out[1] = (in[1] - n->cy) * n->scale * widthScale;
-    out[2] = (in[2] - n->minZ) * n->scale + RD_CANON_MIN_Z;
-}
-
-static void RD_ScanBounds(const rd_md3_t* md3, int frame, const rd_xform_t* xform, qboolean* hasBounds,
-                          float mins[3], float maxs[3]) {
-    int surfOfs;
-    int si;
-    if (!md3 || md3->numSurfaces <= 0) {
-        return;
-    }
-    surfOfs = md3->ofsSurfaces;
-    for (si = 0; si < md3->numSurfaces; si++) {
-        const byte* sh;
-        int numFrames, numVerts, ofsXyz, ofsEnd;
-        int v;
-        if (surfOfs < 0 || surfOfs + 108 > md3->size) {
-            return;
-        }
-        sh = md3->data + surfOfs;
-        numFrames = RD_ReadLE32(sh + 72);
-        numVerts = RD_ReadLE32(sh + 80);
-        ofsXyz = RD_ReadLE32(sh + 100);
-        ofsEnd = RD_ReadLE32(sh + 104);
-        if (numFrames < 1 || frame >= numFrames || numVerts <= 0 || ofsXyz < 0 || ofsEnd < 108 ||
-            surfOfs + ofsEnd > md3->size ||
-            (long long)ofsXyz + (long long)frame * numVerts * 8 + (long long)numVerts * 8 > ofsEnd) {
-            surfOfs += ofsEnd;
-            continue;
-        }
-        for (v = 0; v < numVerts; v++) {
-            const byte* pxyz = sh + ofsXyz + ((long long)frame * numVerts + v) * 8;
-            float p[3], tp[3];
-            int k;
-            p[0] = RD_ReadLE16(pxyz + 0) / 64.0f;
-            p[1] = RD_ReadLE16(pxyz + 2) / 64.0f;
-            p[2] = RD_ReadLE16(pxyz + 4) / 64.0f;
-            RD_Apply(xform, p, tp);
-            for (k = 0; k < 3; k++) {
-                if (!*hasBounds || tp[k] < mins[k]) mins[k] = tp[k];
-                if (!*hasBounds || tp[k] > maxs[k]) maxs[k] = tp[k];
-            }
-            *hasBounds = qtrue;
-        }
-        surfOfs += ofsEnd;
-    }
-}
-
-static void RD_ClosestOnSegment(const float p[3], const float a[3], const float b[3], float out[3]) {
-    float ab[3], ap[3], t, len2;
-    int i;
-    for (i = 0; i < 3; i++) {
-        ab[i] = b[i] - a[i];
-        ap[i] = p[i] - a[i];
-    }
-    len2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-    if (len2 <= 1e-8f) {
-        t = 0.0f;
-    } else {
-        t = (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / len2;
-        if (t < 0.0f) t = 0.0f;
-        if (t > 1.0f) t = 1.0f;
-    }
-    for (i = 0; i < 3; i++) {
-        out[i] = a[i] + t * ab[i];
-    }
-}
-
-/* Anatomical triangle filters for gib pieces, evaluated in canonical rig
- * space. They partition the lower/upper MD3 surfaces cleanly so every
- * triangle belongs to exactly one limb/pelvis/torso region. */
-enum {
-    RD_REGION_ALL = 0,
-    RD_REGION_UPPER_TORSO,
-    RD_REGION_UPPER_ARM_L,
-    RD_REGION_UPPER_ARM_R,
-    RD_REGION_LOWER_PELVIS,
-    RD_REGION_LOWER_LEG_L,
-    RD_REGION_LOWER_LEG_R
-};
-
-static float RD_BoneSegmentDistance(const rd_rig_t* rig, int bone, const float p[3]) {
-    return RD_DistancePointSegment(p, rig->bones[bone].head, rig->bones[bone].tail);
-}
-
-static int RD_ClassifyUpperRegion(const rd_rig_t* rig, const float p[3]) {
-    float torso = RD_BoneSegmentDistance(rig, RD_BONE_SPINE_01, p);
-    float armL = RD_BoneSegmentDistance(rig, RD_BONE_UPPER_ARM_L, p);
-    float armR = RD_BoneSegmentDistance(rig, RD_BONE_UPPER_ARM_R, p);
-    if (RD_BoneSegmentDistance(rig, RD_BONE_SPINE_03, p) < torso) {
-        torso = RD_BoneSegmentDistance(rig, RD_BONE_SPINE_03, p);
-    }
-    if (RD_BoneSegmentDistance(rig, RD_BONE_NECK, p) < torso) {
-        torso = RD_BoneSegmentDistance(rig, RD_BONE_NECK, p);
-    }
-    if (RD_BoneSegmentDistance(rig, RD_BONE_LOWER_ARM_L, p) < armL) {
-        armL = RD_BoneSegmentDistance(rig, RD_BONE_LOWER_ARM_L, p);
-    }
-    if (RD_BoneSegmentDistance(rig, RD_BONE_LOWER_ARM_R, p) < armR) {
-        armR = RD_BoneSegmentDistance(rig, RD_BONE_LOWER_ARM_R, p);
-    }
-    if (armL <= torso && armL <= armR) return RD_REGION_UPPER_ARM_L;
-    if (armR <= torso) return RD_REGION_UPPER_ARM_R;
-    return RD_REGION_UPPER_TORSO;
-}
-
-static int RD_ClassifyLowerRegion(const rd_rig_t* rig, const float p[3]) {
-    float pelvis = RD_BoneSegmentDistance(rig, RD_BONE_PELVIS, p);
-    float legL = RD_BoneSegmentDistance(rig, RD_BONE_THIGH_L, p);
-    float legR = RD_BoneSegmentDistance(rig, RD_BONE_THIGH_R, p);
-    if (RD_BoneSegmentDistance(rig, RD_BONE_SPINE_01, p) < pelvis) {
-        pelvis = RD_BoneSegmentDistance(rig, RD_BONE_SPINE_01, p);
-    }
-    if (RD_BoneSegmentDistance(rig, RD_BONE_CALF_L, p) < legL) {
-        legL = RD_BoneSegmentDistance(rig, RD_BONE_CALF_L, p);
-    }
-    if (RD_BoneSegmentDistance(rig, RD_BONE_CALF_R, p) < legR) {
-        legR = RD_BoneSegmentDistance(rig, RD_BONE_CALF_R, p);
-    }
-    if (legL <= pelvis && legL <= legR) return RD_REGION_LOWER_LEG_L;
-    if (legR <= pelvis) return RD_REGION_LOWER_LEG_R;
-    return RD_REGION_LOWER_PELVIS;
-}
-
-static qboolean RD_PointMatchesRegion(const rd_rig_t* rig, int region, const float p[3]) {
-    switch (region) {
-        case RD_REGION_ALL:
-            return qtrue;
-        case RD_REGION_UPPER_TORSO:
-            return RD_ClassifyUpperRegion(rig, p) == RD_REGION_UPPER_TORSO;
-        case RD_REGION_UPPER_ARM_L:
-            return RD_ClassifyUpperRegion(rig, p) == RD_REGION_UPPER_ARM_L;
-        case RD_REGION_UPPER_ARM_R:
-            return RD_ClassifyUpperRegion(rig, p) == RD_REGION_UPPER_ARM_R;
-        case RD_REGION_LOWER_PELVIS:
-            return RD_ClassifyLowerRegion(rig, p) == RD_REGION_LOWER_PELVIS;
-        case RD_REGION_LOWER_LEG_L:
-            return RD_ClassifyLowerRegion(rig, p) == RD_REGION_LOWER_LEG_L;
-        case RD_REGION_LOWER_LEG_R:
-            return RD_ClassifyLowerRegion(rig, p) == RD_REGION_LOWER_LEG_R;
-        default:
-            return qtrue;
-    }
-}
-
-/* Bolder silhouette for the view mesh: push vertices slightly away from the
- * dominant bone segment (colliders are already thicker in the canonical rig). */
-static void RD_FattenVertex(const rd_rig_t* rig, int boneIndex, float p[3], float n[3]) {
-    const rd_bone_def_t* bone;
-    float closest[3], perp[3], dir[3], ndot, nlen;
-    const float factor = 1.08f;
-    int i;
-    if (!rig || boneIndex < 0 || boneIndex >= RD_NUM_BONES) {
-        return;
-    }
-    bone = &rig->bones[boneIndex];
-    RD_ClosestOnSegment(p, bone->head, bone->tail, closest);
-    for (i = 0; i < 3; i++) {
-        perp[i] = p[i] - closest[i];
-        p[i] = closest[i] + perp[i] * factor;
-    }
-    /* Normals: scale perpendicular component by 1/factor, keep parallel. */
-    {
-        float ax[3], alen2;
-        for (i = 0; i < 3; i++) ax[i] = bone->tail[i] - bone->head[i];
-        alen2 = ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2];
-        if (alen2 > 1e-6f) {
-            ndot = (n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]) / alen2;
-            for (i = 0; i < 3; i++) {
-                dir[i] = ax[i] * ndot;
-                n[i] = dir[i] + (n[i] - dir[i]) / factor;
-            }
-            nlen = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            if (nlen > 1e-6f) {
-                n[0] /= nlen; n[1] /= nlen; n[2] /= nlen;
-            }
-        }
-    }
-}
-
-static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* xform,
-                              int part, int regionFilter, unsigned int weightMask,
-                              const rd_rig_t* rig, const rd_norm_t* norm,
-                              rd_mesh_accum_t* out) {
-    int surfOfs = md3->ofsSurfaces;
-    int si;
-    if (!md3 || md3->numSurfaces <= 0) {
+static qboolean RD_ReadSurface(const rd_md3_t* md3, int ofs, rd_surface_in_t* out) {
+    const byte* sh;
+    if (ofs < 0 || ofs > md3->size - 108) {
         return qfalse;
     }
-    for (si = 0; si < md3->numSurfaces; si++) {
+    sh = md3->data + ofs;
+    out->data = sh;
+    out->numShaders = RD_ReadLE32(sh + 76);
+    out->numVerts = RD_ReadLE32(sh + 80);
+    out->numTris = RD_ReadLE32(sh + 84);
+    out->ofsTri = RD_ReadLE32(sh + 88);
+    out->ofsShaders = RD_ReadLE32(sh + 92);
+    out->ofsSt = RD_ReadLE32(sh + 96);
+    out->ofsXyz = RD_ReadLE32(sh + 100);
+    out->ofsEnd = RD_ReadLE32(sh + 104);
+    if (out->ofsEnd < 108 || out->ofsEnd > md3->size - ofs || RD_ReadLE32(sh + 72) != md3->numFrames ||
+        out->numVerts <= 0 || out->numTris <= 0 || out->numVerts >= SHADER_MAX_VERTEXES ||
+        out->numTris >= SHADER_MAX_INDEXES / 3 || out->ofsTri < 0 || out->ofsShaders < 0 || out->ofsSt < 0 ||
+        out->ofsXyz < 0) {
+        return qfalse;
+    }
+    return (long long)out->ofsXyz + (long long)md3->numFrames * out->numVerts * 8 <= out->ofsEnd &&
+           (long long)out->ofsTri + (long long)out->numTris * 12 <= out->ofsEnd &&
+           (long long)out->ofsSt + (long long)out->numVerts * 8 <= out->ofsEnd;
+}
+
+static void RD_ReadVertex(const rd_surface_in_t* surf, int frame, int v, float out[3]) {
+    const byte* p = surf->data + surf->ofsXyz + ((size_t)frame * surf->numVerts + v) * 8;
+    int k;
+    for (k = 0; k < 3; k++) {
+        out[k] = RD_ReadLE16(p + k * 2) / 64.0f;
+    }
+}
+
+typedef struct rd_rigid_s {
+    float R[3][3];
+    float t[3];
+} rd_rigid_t;
+
+static void RD_EigenSymmetric4(float A[4][4], float V[4][4]) {
+    int i, j, sweep;
+    float limit = 1e-10f;
+    for (i = 0; i < 4; i++) {
+        for (j = 0; j < 4; j++) {
+            V[i][j] = (i == j) ? 1.0f : 0.0f;
+            limit += 1e-7f * fabsf(A[i][j]);
+        }
+    }
+    for (sweep = 0; sweep < 32; sweep++) {
+        int p = 0, q = 1, k;
+        float largest = 0.0f;
+        float app, aqq, apq, theta, c, s;
+        for (i = 0; i < 4; i++) {
+            for (j = i + 1; j < 4; j++) {
+                if (fabsf(A[i][j]) > largest) {
+                    largest = fabsf(A[i][j]);
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+        if (largest < limit) {
+            break;
+        }
+        app = A[p][p];
+        aqq = A[q][q];
+        apq = A[p][q];
+        theta = 0.5f * atan2f(2.0f * apq, aqq - app);
+        c = cosf(theta);
+        s = sinf(theta);
+        for (k = 0; k < 4; k++) {
+            float akp = A[k][p];
+            float akq = A[k][q];
+            float vkp = V[k][p];
+            float vkq = V[k][q];
+            V[k][p] = c * vkp - s * vkq;
+            V[k][q] = s * vkp + c * vkq;
+            if (k != p && k != q) {
+                A[k][p] = A[p][k] = c * akp - s * akq;
+                A[k][q] = A[q][k] = s * akp + c * akq;
+            }
+        }
+        A[p][p] = c * c * app - 2.0f * s * c * apq + s * s * aqq;
+        A[q][q] = s * s * app + 2.0f * s * c * apq + c * c * aqq;
+        A[p][q] = A[q][p] = 0.0f;
+    }
+}
+
+static void RD_RotationFromCovariance(float S[3][3], float R[3][3]) {
+    float N[4][4], V[4][4];
+    float qw, qx, qy, qz, len;
+    int i, k, best = 0;
+    N[0][0] = S[0][0] + S[1][1] + S[2][2];
+    N[0][1] = S[1][2] - S[2][1];
+    N[0][2] = S[2][0] - S[0][2];
+    N[0][3] = S[0][1] - S[1][0];
+    N[1][1] = S[0][0] - S[1][1] - S[2][2];
+    N[1][2] = S[0][1] + S[1][0];
+    N[1][3] = S[2][0] + S[0][2];
+    N[2][2] = -S[0][0] + S[1][1] - S[2][2];
+    N[2][3] = S[1][2] + S[2][1];
+    N[3][3] = -S[0][0] - S[1][1] + S[2][2];
+    for (i = 0; i < 4; i++) {
+        for (k = i + 1; k < 4; k++) {
+            N[k][i] = N[i][k];
+        }
+    }
+    RD_EigenSymmetric4(N, V);
+    for (i = 1; i < 4; i++) {
+        if (N[i][i] > N[best][best]) {
+            best = i;
+        }
+    }
+    qw = V[0][best];
+    qx = V[1][best];
+    qy = V[2][best];
+    qz = V[3][best];
+    len = sqrtf(qw * qw + qx * qx + qy * qy + qz * qz);
+    if (len < 1e-8f) {
+        qw = 1.0f;
+        qx = qy = qz = 0.0f;
+    } else {
+        qw /= len;
+        qx /= len;
+        qy /= len;
+        qz /= len;
+    }
+    R[0][0] = 1.0f - 2.0f * (qy * qy + qz * qz);
+    R[0][1] = 2.0f * (qx * qy - qw * qz);
+    R[0][2] = 2.0f * (qx * qz + qw * qy);
+    R[1][0] = 2.0f * (qx * qy + qw * qz);
+    R[1][1] = 1.0f - 2.0f * (qx * qx + qz * qz);
+    R[1][2] = 2.0f * (qy * qz - qw * qx);
+    R[2][0] = 2.0f * (qx * qz - qw * qy);
+    R[2][1] = 2.0f * (qy * qz + qw * qx);
+    R[2][2] = 1.0f - 2.0f * (qx * qx + qy * qy);
+}
+
+static void RD_FitRigid(const float* from, const float* to, const int* list, int n, int axis, int next,
+                        rd_rigid_t* out) {
+    float a[3] = {0.0f, 0.0f, 0.0f};
+    float b[3] = {0.0f, 0.0f, 0.0f};
+    float S[3][3] = {{0.0f}};
+    int i, r, c;
+    memset(out, 0, sizeof(*out));
+    out->R[0][0] = out->R[1][1] = out->R[2][2] = 1.0f;
+    if (n < 4) {
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        const int v = list[i] * next;
+        for (c = 0; c < 3; c++) {
+            a[c] += from[c * axis + v];
+            b[c] += to[c * axis + v];
+        }
+    }
+    for (c = 0; c < 3; c++) {
+        a[c] /= (float)n;
+        b[c] /= (float)n;
+    }
+    for (i = 0; i < n; i++) {
+        const int v = list[i] * next;
+        const float x = to[v] - b[0];
+        const float y = to[axis + v] - b[1];
+        const float z = to[axis * 2 + v] - b[2];
+        for (r = 0; r < 3; r++) {
+            const float d = from[r * axis + v] - a[r];
+            S[r][0] += d * x;
+            S[r][1] += d * y;
+            S[r][2] += d * z;
+        }
+    }
+    RD_RotationFromCovariance(S, out->R);
+    for (r = 0; r < 3; r++) {
+        out->t[r] = b[r] - (out->R[r][0] * a[0] + out->R[r][1] * a[1] + out->R[r][2] * a[2]);
+    }
+}
+
+static void RD_RigidApply(const rd_rigid_t* m, const float p[3], float out[3]) {
+    int k;
+    for (k = 0; k < 3; k++) {
+        out[k] = m->R[k][0] * p[0] + m->R[k][1] * p[1] + m->R[k][2] * p[2] + m->t[k];
+    }
+}
+
+enum {
+    RD_GROUP_TRUNK = 0,
+    RD_GROUP_NEAR_L,
+    RD_GROUP_FAR_L,
+    RD_GROUP_NEAR_R,
+    RD_GROUP_FAR_R,
+    RD_GROUP_COUNT
+};
+
+#define RD_SKIN_FRAMES 28
+#define RD_SKIN_SEED_ROUNDS 12
+#define RD_SKIN_ROUNDS 25
+#define RD_SKIN_SMOOTH_ROUNDS 2
+#define RD_SKIN_MIN_GROUP 6
+#define RD_SKIN_SPREAD 0.0015f
+#define RD_WAIST_BLEND 2.5f
+#define RD_CHEST_BLEND 0.15f
+
+typedef struct rd_skin_s {
+    int numVerts;
+    int numTris;
+    int numFrames;
+    int groupSize[RD_GROUP_COUNT];
+    float* raw;
+    float* pos;
+    float* shape;
+    float* anim;
+    int* list;
+    float* weight;
+    int* tris;
+    int* weld;
+    byte* group;
+    rd_rigid_t fits[RD_GROUP_COUNT][RD_SKIN_FRAMES];
+    float joints[RD_GROUP_COUNT][3];
+} rd_skin_t;
+
+typedef struct rd_marks_s {
+    float waist[3];
+    float neck[3];
+} rd_marks_t;
+
+static rd_skin_t rd_skinCache[2];
+
+static void RD_FreeSkin(rd_skin_t* s) {
+    free(s->raw);
+    free(s->pos);
+    free(s->shape);
+    free(s->anim);
+    free(s->list);
+    free(s->weight);
+    free(s->tris);
+    free(s->weld);
+    free(s->group);
+    memset(s, 0, sizeof(*s));
+}
+
+static int RD_CompareFloat(const void* a, const void* b) {
+    const float x = *(const float*)a;
+    const float y = *(const float*)b;
+    return (x > y) - (x < y);
+}
+
+static float RD_Quantile(const float* values, const byte* pick, int which, int count, float q, float* scratch) {
+    float at;
+    int i, n = 0;
+    for (i = 0; i < count; i++) {
+        if (pick[i] == which) {
+            scratch[n++] = values[i];
+        }
+    }
+    if (n == 0) {
+        return 0.0f;
+    }
+    qsort(scratch, (size_t)n, sizeof(float), RD_CompareFloat);
+    at = q * (float)(n - 1);
+    i = (int)at;
+    return i + 1 < n ? scratch[i] + (at - (float)i) * (scratch[i + 1] - scratch[i]) : scratch[n - 1];
+}
+
+static int RD_ListGroup(const rd_skin_t* s, const byte* group, int which) {
+    int v, n = 0;
+    for (v = 0; v < s->numVerts; v++) {
+        s->list[n] = v;
+        n += group[v] == which;
+    }
+    return n;
+}
+
+static void RD_GroupErrors(const rd_skin_t* s, const byte* group, int which, float* err) {
+    const int n = s->numVerts;
+    const int size = RD_ListGroup(s, group, which);
+    const float* fx = s->shape;
+    const float* fy = fx + n;
+    const float* fz = fy + n;
+    int f, v;
+    memset(err, 0, sizeof(float) * (size_t)n);
+    for (f = 0; f < s->numFrames; f++) {
+        const float* tx = s->anim + (size_t)f * n * 3;
+        const float* ty = tx + n;
+        const float* tz = ty + n;
+        rd_rigid_t m;
+        RD_FitRigid(s->shape, tx, s->list, size, n, 1, &m);
+        for (v = 0; v < n; v++) {
+            const float x = m.R[0][0] * fx[v] + m.R[0][1] * fy[v] + m.R[0][2] * fz[v] + m.t[0] - tx[v];
+            const float y = m.R[1][0] * fx[v] + m.R[1][1] * fy[v] + m.R[1][2] * fz[v] + m.t[1] - ty[v];
+            const float z = m.R[2][0] * fx[v] + m.R[2][1] * fy[v] + m.R[2][2] * fz[v] + m.t[2] - tz[v];
+            err[v] += x * x + y * y + z * z;
+        }
+    }
+    for (v = 0; v < n; v++) {
+        err[v] /= (float)s->numFrames;
+    }
+}
+
+static float RD_DistanceSquared(const float a[3], const float b[3]) {
+    const float x = a[0] - b[0];
+    const float y = a[1] - b[1];
+    const float z = a[2] - b[2];
+    return x * x + y * y + z * z;
+}
+
+static int RD_GroupCenter(const rd_skin_t* s, const byte* group, int which, float out[3]) {
+    int v, k, n = 0;
+    out[0] = out[1] = out[2] = 0.0f;
+    for (v = 0; v < s->numVerts; v++) {
+        if (group[v] != which) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            out[k] += s->pos[v * 3 + k];
+        }
+        n++;
+    }
+    for (k = 0; k < 3 && n > 0; k++) {
+        out[k] /= (float)n;
+    }
+    return n;
+}
+
+static void RD_FindTrunk(const rd_skin_t* s, qboolean upper, const float waist[3], byte* pick, float* err,
+                         float* dist, float* scratch) {
+    const float most = upper ? 0.40f : 0.25f;
+    const int n = s->numVerts;
+    float cut;
+    int v, k;
+    for (v = 0; v < n; v++) {
+        dist[v] = RD_DistanceSquared(&s->pos[v * 3], waist);
+        pick[v] = 1;
+    }
+    cut = RD_Quantile(dist, pick, 1, n, 0.20f, scratch);
+    for (v = 0; v < n; v++) {
+        pick[v] = dist[v] <= cut;
+    }
+    for (k = 0; k < RD_SKIN_SEED_ROUNDS; k++) {
+        const float share = 0.20f + 0.03f * (float)k;
+        qboolean same = qtrue;
+        byte* next = s->group;
+        RD_GroupErrors(s, pick, 1, err);
+        for (v = 0; v < n; v++) {
+            err[v] += RD_SKIN_SPREAD * dist[v];
+            next[v] = 1;
+        }
+        cut = RD_Quantile(err, next, 1, n, share < most ? share : most, scratch);
+        for (v = 0; v < n; v++) {
+            next[v] = err[v] <= cut;
+            same = same && next[v] == pick[v];
+        }
+        if (same) {
+            break;
+        }
+        memcpy(pick, next, (size_t)n);
+    }
+    RD_GroupErrors(s, pick, 1, err);
+}
+
+static void RD_FindGroups(rd_skin_t* s, qboolean upper, const float waist[3], byte* pick, float* err, float* dist,
+                          float* best, float* scratch, float* costs) {
+    const int n = s->numVerts;
+    qboolean moved[RD_GROUP_COUNT] = {qtrue, qtrue, qtrue, qtrue, qtrue};
+    float center[3], cut, low = 1e30f, high = -1e30f;
+    int v, g, k, side;
+    RD_FindTrunk(s, upper, waist, pick, err, dist, scratch);
+    cut = 4.0f * RD_Quantile(err, pick, 1, n, 0.90f, scratch);
+    if (cut < 1.0f) {
+        cut = 1.0f;
+    }
+    RD_GroupCenter(s, pick, 1, center);
+    for (v = 0; v < n; v++) {
+        const float y = s->pos[v * 3 + 1];
+        low = y < low ? y : low;
+        high = y > high ? y : high;
+        dist[v] = RD_DistanceSquared(&s->pos[v * 3], center);
+    }
+    memset(s->group, RD_GROUP_TRUNK, (size_t)n);
+    for (side = 0; side < 2; side++) {
+        const int inner = side ? RD_GROUP_NEAR_R : RD_GROUP_NEAR_L;
+        float half;
+        int limb = 0;
+        for (v = 0; v < n; v++) {
+            const qboolean left = s->pos[v * 3 + 1] > 0.5f * (low + high);
+            pick[v] = left != side;
+            if (pick[v] && err[v] > cut) {
+                limb++;
+            }
+        }
+        half = limb < 8 ? RD_Quantile(err, pick, 1, n, 0.70f, scratch) : cut;
+        for (v = 0; v < n; v++) {
+            pick[v] = pick[v] && (limb < 8 ? err[v] >= half : err[v] > half);
+        }
+        half = RD_Quantile(dist, pick, 1, n, 0.50f, scratch);
+        for (v = 0; v < n; v++) {
+            if (pick[v]) {
+                s->group[v] = (byte)(dist[v] <= half ? inner : inner + 1);
+            }
+        }
+    }
+    for (k = 0; k < RD_SKIN_ROUNDS; k++) {
+        qboolean same = qtrue;
+        for (v = 0; v < n; v++) {
+            best[v] = 1e30f;
+            pick[v] = s->group[v];
+        }
+        for (g = 0; g < RD_GROUP_COUNT; g++) {
+            float* cost = costs + (size_t)g * n;
+            if (RD_GroupCenter(s, s->group, g, center) < RD_SKIN_MIN_GROUP) {
+                continue;
+            }
+            if (moved[g]) {
+                RD_GroupErrors(s, s->group, g, cost);
+                for (v = 0; v < n; v++) {
+                    cost[v] += RD_SKIN_SPREAD * RD_DistanceSquared(&s->pos[v * 3], center);
+                }
+                moved[g] = qfalse;
+            }
+            for (v = 0; v < n; v++) {
+                if (cost[v] < best[v]) {
+                    best[v] = cost[v];
+                    pick[v] = (byte)g;
+                }
+            }
+        }
+        for (v = 0; v < n; v++) {
+            if (pick[v] != s->group[v]) {
+                moved[pick[v]] = moved[s->group[v]] = qtrue;
+                same = qfalse;
+            }
+        }
+        memcpy(s->group, pick, (size_t)n);
+        if (same) {
+            break;
+        }
+    }
+}
+
+#define RD_JOINT_PRIOR 0.02f
+#define RD_JOINT_MAX_SHIFT 8.0f
+#define RD_JOINT_REACH 0.1f
+#define RD_JOINT_MAX_ERROR 100.0f
+
+static void RD_FitGroup(rd_skin_t* s, int g) {
+    const int size = RD_ListGroup(s, s->group, g);
+    int f;
+    for (f = 0; f < s->numFrames; f++) {
+        RD_FitRigid(s->shape, s->anim + (size_t)f * s->numVerts * 3, s->list, size, s->numVerts, 1, &s->fits[g][f]);
+    }
+}
+
+static void RD_CountGroups(rd_skin_t* s) {
+    int v;
+    memset(s->groupSize, 0, sizeof(s->groupSize));
+    for (v = 0; v < s->numVerts; v++) {
+        s->groupSize[s->group[v]]++;
+    }
+}
+
+static void RD_JointPrior(const rd_skin_t* s, int parent, int child, float out[3]) {
+    float center[3], best = 1e30f;
+    int t, k, i, v, n = 0;
+    out[0] = out[1] = out[2] = 0.0f;
+    for (t = 0; t < s->numTris; t++) {
+        for (k = 0; k < 3; k++) {
+            const int a = s->tris[t * 3 + k];
+            const int b = s->tris[t * 3 + (k + 1) % 3];
+            if ((s->group[a] == parent && s->group[b] == child) || (s->group[a] == child && s->group[b] == parent)) {
+                for (i = 0; i < 3; i++) {
+                    out[i] += 0.5f * (s->raw[a * 3 + i] + s->raw[b * 3 + i]);
+                }
+                n++;
+            }
+        }
+    }
+    if (n > 0) {
+        for (i = 0; i < 3; i++) {
+            out[i] /= (float)n;
+        }
+        return;
+    }
+    RD_GroupCenter(s, s->group, parent, center);
+    for (v = 0; v < s->numVerts; v++) {
+        const float d = RD_DistanceSquared(&s->pos[v * 3], center);
+        if (s->group[v] == child && d < best) {
+            best = d;
+            memcpy(out, &s->raw[v * 3], sizeof(float) * 3);
+        }
+    }
+}
+
+static float RD_SolveJoint(const rd_skin_t* s, int parent, int child, float out[3]) {
+    float A[3][3] = {{0.0f}};
+    float b[3], prior[3], det, reach[2] = {1e30f, 1e30f}, error = 0.0f;
+    const float hold = RD_JOINT_PRIOR * (float)s->numFrames;
+    int f, r, c, k, v;
+    RD_JointPrior(s, parent, child, prior);
+    for (k = 0; k < 3; k++) {
+        A[k][k] = hold;
+        b[k] = hold * prior[k];
+    }
+    for (f = 0; f < s->numFrames; f++) {
+        const rd_rigid_t* p = &s->fits[parent][f];
+        const rd_rigid_t* q = &s->fits[child][f];
+        for (r = 0; r < 3; r++) {
+            for (k = 0; k < 3; k++) {
+                const float d = p->R[k][r] - q->R[k][r];
+                for (c = 0; c < 3; c++) {
+                    A[r][c] += d * (p->R[k][c] - q->R[k][c]);
+                }
+                b[r] += d * (q->t[k] - p->t[k]);
+            }
+        }
+    }
+    det = A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) +
+          A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+    memcpy(out, prior, sizeof(prior));
+    if (det > 1e-6f) {
+        for (c = 0; c < 3; c++) {
+            const int i = (c + 1) % 3;
+            const int j = (c + 2) % 3;
+            out[c] = (b[0] * (A[1][i] * A[2][j] - A[1][j] * A[2][i]) + b[1] * (A[2][i] * A[0][j] - A[2][j] * A[0][i]) +
+                      b[2] * (A[0][i] * A[1][j] - A[0][j] * A[1][i])) / det;
+        }
+        if (RD_DistanceSquared(out, prior) > RD_JOINT_MAX_SHIFT * RD_JOINT_MAX_SHIFT) {
+            memcpy(out, prior, sizeof(prior));
+        }
+    }
+    for (f = 0; f < s->numFrames; f++) {
+        float p[3], q[3];
+        RD_RigidApply(&s->fits[parent][f], out, p);
+        RD_RigidApply(&s->fits[child][f], out, q);
+        error += RD_DistanceSquared(p, q) / (float)s->numFrames;
+    }
+    for (v = 0; v < s->numVerts; v++) {
+        if (s->group[v] == parent || s->group[v] == child) {
+            const float d = RD_DistanceSquared(&s->raw[v * 3], out);
+            k = s->group[v] == child;
+            reach[k] = d < reach[k] ? d : reach[k];
+        }
+    }
+    return error + RD_JOINT_REACH * (reach[0] + reach[1]);
+}
+
+static float RD_AnchorError(const rd_skin_t* s, int g, const float bind[3], float anchor[RD_SKIN_FRAMES][3]) {
+    float total = 0.0f;
+    int f;
+    for (f = 0; f < s->numFrames; f++) {
+        float p[3];
+        RD_RigidApply(&s->fits[g][f], bind, p);
+        total += RD_DistanceSquared(p, anchor[f]) / (float)s->numFrames;
+    }
+    return total;
+}
+
+static void RD_RenameGroups(rd_skin_t* s, const int names[RD_GROUP_COUNT]) {
+    int v, g;
+    for (v = 0; v < s->numVerts; v++) {
+        s->group[v] = (byte)names[s->group[v]];
+    }
+    RD_CountGroups(s);
+    for (g = 0; g < RD_GROUP_COUNT; g++) {
+        RD_FitGroup(s, g);
+    }
+}
+
+static float RD_OrderLimbs(float cost[RD_GROUP_COUNT][RD_GROUP_COUNT], const float side[RD_GROUP_COUNT],
+                           const int size[RD_GROUP_COUNT], int skip, int names[RD_GROUP_COUNT], float* worst) {
+    float best = 1e30f;
+    int a, b, c, d;
+    for (a = 1; a < RD_GROUP_COUNT; a++) {
+        for (b = 1; b < RD_GROUP_COUNT; b++) {
+            for (c = 1; c < RD_GROUP_COUNT; c++) {
+                qboolean hasA, hasB, hasC, hasD;
+                float edges[4], total = 0.0f, high = 0.0f;
+                int k;
+                d = 10 - a - b - c;
+                if (a == b || a == c || b == c || d < 1 || d >= RD_GROUP_COUNT || d == a || d == b || d == c) {
+                    continue;
+                }
+                hasA = size[a] > 0 && a != skip;
+                hasB = size[b] > 0 && b != skip;
+                hasC = size[c] > 0 && c != skip;
+                hasD = size[d] > 0 && d != skip;
+                if ((!hasA && hasB) || (!hasC && hasD)) {
+                    continue;
+                }
+                edges[0] = hasA ? cost[0][a] : 0.0f;
+                edges[1] = hasB ? cost[a][b] : 0.0f;
+                edges[2] = hasC ? cost[0][c] : 0.0f;
+                edges[3] = hasD ? cost[c][d] : 0.0f;
+                for (k = 0; k < 4; k++) {
+                    total += edges[k];
+                    high = edges[k] > high ? edges[k] : high;
+                }
+                if (hasA ? side[a] < (hasC ? side[c] : side[0]) : hasC && side[c] > side[0]) {
+                    total += 1e4f;
+                }
+                if (total < best) {
+                    best = total;
+                    *worst = high;
+                    names[a] = RD_GROUP_NEAR_L;
+                    names[b] = RD_GROUP_FAR_L;
+                    names[c] = RD_GROUP_NEAR_R;
+                    names[d] = RD_GROUP_FAR_R;
+                }
+            }
+        }
+    }
+    return best;
+}
+
+static void RD_DropGroup(rd_skin_t* s, int drop, float* err, float* best, byte* pick) {
+    int g, v;
+    for (v = 0; v < s->numVerts; v++) {
+        best[v] = 1e30f;
+        pick[v] = s->group[v];
+    }
+    for (g = 0; g < RD_GROUP_COUNT; g++) {
+        float center[3];
+        if (g == drop || RD_GroupCenter(s, s->group, g, center) == 0) {
+            continue;
+        }
+        RD_GroupErrors(s, s->group, g, err);
+        for (v = 0; v < s->numVerts; v++) {
+            const float cost = err[v] + RD_SKIN_SPREAD * RD_DistanceSquared(&s->pos[v * 3], center);
+            if (s->group[v] == drop && cost < best[v]) {
+                best[v] = cost;
+                pick[v] = (byte)g;
+            }
+        }
+    }
+    memcpy(s->group, pick, (size_t)s->numVerts);
+}
+
+static void RD_ArrangeGroups(rd_skin_t* s, qboolean upper, float waist[RD_SKIN_FRAMES][3], float neck[RD_SKIN_FRAMES][3],
+                             const float bindWaist[3], const float bindNeck[3], float* err, float* best, byte* pick) {
+    static const int same[RD_GROUP_COUNT] = {0, 1, 2, 3, 4};
+    int names[RD_GROUP_COUNT] = {0, 1, 2, 3, 4};
+    float lowest = 1e30f;
+    int g, trunk = 0, round;
+    RD_RenameGroups(s, same);
+    for (g = 0; g < RD_GROUP_COUNT; g++) {
+        float cost;
+        if (s->groupSize[g] * 12 < s->numVerts) {
+            continue;
+        }
+        cost = RD_AnchorError(s, g, bindWaist, waist) + (upper ? RD_AnchorError(s, g, bindNeck, neck) : 0.0f);
+        if (cost < lowest) {
+            lowest = cost;
+            trunk = g;
+        }
+    }
+    names[trunk] = 0;
+    names[0] = trunk;
+    RD_RenameGroups(s, names);
+    names[0] = 0;
+    for (g = 1; g < RD_GROUP_COUNT; g++) {
+        if (s->groupSize[g] > 0 && s->groupSize[g] < RD_SKIN_MIN_GROUP) {
+            RD_DropGroup(s, g, err, best, pick);
+            RD_RenameGroups(s, same);
+        }
+    }
+    for (round = 0; round < RD_GROUP_COUNT; round++) {
+        float cost[RD_GROUP_COUNT][RD_GROUP_COUNT] = {{0.0f}};
+        float side[RD_GROUP_COUNT], point[3], worst, other, least = 1e30f;
+        int trial[RD_GROUP_COUNT] = {0, 1, 2, 3, 4};
+        int drop = -1, h;
+        for (g = 0; g < RD_GROUP_COUNT; g++) {
+            RD_GroupCenter(s, s->group, g, point);
+            side[g] = point[1];
+            for (h = 1; h < RD_GROUP_COUNT; h++) {
+                if (g != h && s->groupSize[g] > 0 && s->groupSize[h] > 0) {
+                    cost[g][h] = RD_SolveJoint(s, g, h, point);
+                }
+            }
+        }
+        RD_OrderLimbs(cost, side, s->groupSize, -1, names, &worst);
+        if (worst < RD_JOINT_MAX_ERROR) {
+            RD_RenameGroups(s, names);
+            break;
+        }
+        for (g = 1; g < RD_GROUP_COUNT; g++) {
+            if (s->groupSize[g] > 0) {
+                const float total = RD_OrderLimbs(cost, side, s->groupSize, g, trial, &other);
+                if (total < least) {
+                    least = total;
+                    drop = g;
+                }
+            }
+        }
+        if (drop < 0) {
+            break;
+        }
+        RD_DropGroup(s, drop, err, best, pick);
+        RD_RenameGroups(s, same);
+    }
+    for (g = 1; g < RD_GROUP_COUNT; g++) {
+        if (s->groupSize[g] > 0) {
+            RD_SolveJoint(s, (g & 1) || !s->groupSize[g - 1] ? RD_GROUP_TRUNK : g - 1, g, s->joints[g]);
+        }
+    }
+}
+
+static float RD_SmoothStep(float low, float high, float x) {
+    const float t = (x - low) / (high - low);
+    if (t <= 0.0f) {
+        return 0.0f;
+    }
+    return t >= 1.0f ? 1.0f : t * t * (3.0f - 2.0f * t);
+}
+
+static void RD_SmoothGroups(rd_skin_t* s, qboolean upper, const float waist[3], float* sum, int* links) {
+    const int n = s->numVerts;
+    int v, t, g, k, round;
+    memset(s->weight, 0, sizeof(float) * RD_GROUP_COUNT * (size_t)n);
+    for (v = 0; v < n; v++) {
+        s->group[v] = s->group[s->weld[v]];
+        s->weight[v * RD_GROUP_COUNT + s->group[v]] = 1.0f;
+    }
+    for (round = 0; round < RD_SKIN_SMOOTH_ROUNDS; round++) {
+        memset(sum, 0, sizeof(float) * RD_GROUP_COUNT * (size_t)n);
+        memset(links, 0, sizeof(int) * (size_t)n);
+        for (t = 0; t < s->numTris; t++) {
+            for (k = 0; k < 3; k++) {
+                const int a = s->weld[s->tris[t * 3 + k]];
+                const int b = s->weld[s->tris[t * 3 + (k + 1) % 3]];
+                for (g = 0; g < RD_GROUP_COUNT; g++) {
+                    sum[a * RD_GROUP_COUNT + g] += s->weight[b * RD_GROUP_COUNT + g];
+                    sum[b * RD_GROUP_COUNT + g] += s->weight[a * RD_GROUP_COUNT + g];
+                }
+                links[a]++;
+                links[b]++;
+            }
+        }
+        for (v = 0; v < n; v++) {
+            const int w = s->weld[v];
+            for (g = 0; g < RD_GROUP_COUNT && links[w] > 0; g++) {
+                sum[v * RD_GROUP_COUNT + g] = w == v ? 0.5f * (s->weight[v * RD_GROUP_COUNT + g] +
+                                                              sum[v * RD_GROUP_COUNT + g] / (float)links[v])
+                                                     : sum[w * RD_GROUP_COUNT + g];
+            }
+        }
+        for (v = 0; v < n; v++) {
+            if (links[s->weld[v]] > 0) {
+                memcpy(&s->weight[v * RD_GROUP_COUNT], &sum[v * RD_GROUP_COUNT], sizeof(float) * RD_GROUP_COUNT);
+            }
+        }
+    }
+    if (upper) {
+        return;
+    }
+    for (v = 0; v < n; v++) {
+        const float keep = 1.0f - RD_SmoothStep(waist[2] - 5.0f, waist[2] - 1.0f, s->pos[v * 3 + 2]);
+        for (g = 1; g < RD_GROUP_COUNT; g++) {
+            s->weight[v * RD_GROUP_COUNT + g] *= keep;
+        }
+        s->weight[v * RD_GROUP_COUNT] = 1.0f - keep * (1.0f - s->weight[v * RD_GROUP_COUNT]);
+    }
+}
+
+static qboolean RD_LoadSkin(const rd_md3_t* md3, int bindFrame, const rd_xform_t* xform, rd_skin_t* s) {
+    rd_surface_in_t surf;
+    int ofs = md3->ofsSurfaces;
+    int si, v, t, f, k, vert = 0, tri = 0;
+    for (si = 0; si < md3->numSurfaces; si++, ofs += surf.ofsEnd) {
+        if (!RD_ReadSurface(md3, ofs, &surf)) {
+            return qfalse;
+        }
+        s->numVerts += surf.numVerts;
+        s->numTris += surf.numTris;
+        if (s->numVerts > SHADER_MAX_VERTEXES || s->numTris > SHADER_MAX_INDEXES) {
+            return qfalse;
+        }
+    }
+    if (s->numVerts < 4) {
+        return qfalse;
+    }
+    s->numFrames = md3->numFrames < RD_SKIN_FRAMES ? md3->numFrames : RD_SKIN_FRAMES;
+    s->raw = (float*)malloc(sizeof(float) * 3 * (size_t)s->numVerts);
+    s->pos = (float*)malloc(sizeof(float) * 3 * (size_t)s->numVerts);
+    s->shape = (float*)malloc(sizeof(float) * 3 * (size_t)s->numVerts);
+    s->anim = (float*)malloc(sizeof(float) * 3 * (size_t)s->numVerts * (size_t)s->numFrames);
+    s->list = (int*)malloc(sizeof(int) * (size_t)s->numVerts);
+    s->weight = (float*)malloc(sizeof(float) * RD_GROUP_COUNT * (size_t)s->numVerts);
+    s->tris = (int*)malloc(sizeof(int) * 3 * (size_t)s->numTris);
+    s->weld = (int*)malloc(sizeof(int) * (size_t)s->numVerts);
+    s->group = (byte*)malloc((size_t)s->numVerts);
+    if (!s->raw || !s->pos || !s->shape || !s->anim || !s->list || !s->weight || !s->tris || !s->weld || !s->group) {
+        return qfalse;
+    }
+    ofs = md3->ofsSurfaces;
+    for (si = 0; si < md3->numSurfaces; si++, ofs += surf.ofsEnd) {
+        if (!RD_ReadSurface(md3, ofs, &surf)) {
+            return qfalse;
+        }
+        for (v = 0; v < surf.numVerts; v++) {
+            RD_ReadVertex(&surf, bindFrame, v, &s->raw[(vert + v) * 3]);
+            RD_Apply(xform, &s->raw[(vert + v) * 3], &s->pos[(vert + v) * 3]);
+            for (k = 0; k < 3; k++) {
+                s->shape[(size_t)k * s->numVerts + vert + v] = s->raw[(vert + v) * 3 + k];
+            }
+        }
+        for (f = 0; f < s->numFrames; f++) {
+            const int frame = s->numFrames > 1 ? f * (md3->numFrames - 1) / (s->numFrames - 1) : 0;
+            float* to = s->anim + (size_t)f * s->numVerts * 3 + vert;
+            for (v = 0; v < surf.numVerts; v++) {
+                float p[3];
+                RD_ReadVertex(&surf, frame, v, p);
+                for (k = 0; k < 3; k++) {
+                    to[(size_t)k * s->numVerts + v] = p[k];
+                }
+            }
+        }
+        for (t = 0; t < surf.numTris; t++, tri++) {
+            for (k = 0; k < 3; k++) {
+                const int i = RD_ReadLE32(surf.data + surf.ofsTri + t * 12 + k * 4);
+                if (i < 0 || i >= surf.numVerts) {
+                    return qfalse;
+                }
+                s->tris[tri * 3 + k] = vert + i;
+            }
+        }
+        vert += surf.numVerts;
+    }
+    for (v = 0; v < s->numVerts; v++) {
+        const int n = s->numVerts;
+        const float* x = s->shape;
+        const float* first = s->anim;
+        const float* mid = s->anim + (size_t)(s->numFrames / 2) * n * 3;
+        s->weld[v] = v;
+        for (k = 0; k < v; k++) {
+            if (x[k] == x[v] && x[n + k] == x[n + v] && x[n * 2 + k] == x[n * 2 + v] && s->weld[k] == k &&
+                first[k] == first[v] && first[n + k] == first[n + v] && first[n * 2 + k] == first[n * 2 + v] &&
+                mid[k] == mid[v] && mid[n + k] == mid[n + v] && mid[n * 2 + k] == mid[n * 2 + v]) {
+                s->weld[v] = k;
+                break;
+            }
+        }
+    }
+    return qtrue;
+}
+
+static const rd_skin_t* RD_GetSkin(const rd_md3_t* md3, int part, int bindFrame, const rd_xform_t* xform,
+                                   const float waist[3]) {
+    rd_skin_t* s = &rd_skinCache[part == RD_PART_UPPER];
+    float waists[RD_SKIN_FRAMES][3];
+    float necks[RD_SKIN_FRAMES][3];
+    float* work;
+    byte* pick;
+    int i, n;
+    RD_FreeSkin(s);
+    if (!RD_LoadSkin(md3, bindFrame, xform, s)) {
+        RD_FreeSkin(s);
+        return NULL;
+    }
+    n = s->numVerts;
+    work = (float*)malloc(sizeof(float) * (size_t)n * (4 + RD_GROUP_COUNT));
+    pick = (byte*)malloc((size_t)n * (1 + sizeof(int)));
+    if (!work || !pick) {
+        free(work);
+        free(pick);
+        RD_FreeSkin(s);
+        return NULL;
+    }
+    RD_FindGroups(s, part == RD_PART_UPPER, waist, pick, work, work + n, work + n * 2, work + n * 3, work + n * 4);
+    memset(waists, 0, sizeof(waists));
+    memset(necks, 0, sizeof(necks));
+    for (i = 0; i < s->numFrames; i++) {
+        const int frame = s->numFrames > 1 ? i * (md3->numFrames - 1) / (s->numFrames - 1) : 0;
+        rd_xform_t tag;
+        if (RD_GetTag(md3, frame, part == RD_PART_UPPER ? "tag_head" : "tag_torso", &tag)) {
+            memcpy(part == RD_PART_UPPER ? necks[i] : waists[i], tag.origin, sizeof(tag.origin));
+        }
+    }
+    {
+        static const float zero[3] = {0.0f, 0.0f, 0.0f};
+        rd_xform_t tag;
+        RD_Identity(&tag);
+        RD_GetTag(md3, bindFrame, part == RD_PART_UPPER ? "tag_head" : "tag_torso", &tag);
+        RD_ArrangeGroups(s, part == RD_PART_UPPER, waists, necks, part == RD_PART_UPPER ? zero : tag.origin,
+                         part == RD_PART_UPPER ? tag.origin : zero, work, work + n, pick);
+    }
+    RD_SmoothGroups(s, part == RD_PART_UPPER, waist, work, (int*)(void*)pick);
+    free(work);
+    free(pick);
+    return s;
+}
+
+static const byte rd_groupBones[2][RD_GROUP_COUNT] = {
+    {RD_BONE_PELVIS, RD_BONE_THIGH_L, RD_BONE_CALF_L, RD_BONE_THIGH_R, RD_BONE_CALF_R},
+    {RD_BONE_SPINE_01, RD_BONE_UPPER_ARM_L, RD_BONE_LOWER_ARM_L, RD_BONE_UPPER_ARM_R, RD_BONE_LOWER_ARM_R}
+};
+
+static void RD_PickWeights(float all[RD_NUM_BONES], unsigned int mask, unsigned char index[4], float weight[4]) {
+    float total = 0.0f;
+    int i, b;
+    for (i = 0; i < 4; i++) {
+        index[i] = 0;
+        weight[i] = 0.0f;
+    }
+    for (i = 0; i < 4; i++) {
+        int best = -1;
+        for (b = 0; b < RD_NUM_BONES; b++) {
+            if (all[b] > 0.001f && (!mask || (mask & (1u << b))) && (best < 0 || all[b] > all[best])) {
+                best = b;
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        index[i] = (unsigned char)best;
+        weight[i] = all[best];
+        total += all[best];
+        all[best] = 0.0f;
+    }
+    if (total <= 0.0f) {
+        for (b = 0; b < RD_NUM_BONES - 1 && mask && !(mask & (1u << b)); b++) {
+        }
+        index[0] = (unsigned char)(mask ? b : RD_BONE_PELVIS);
+        weight[0] = 1.0f;
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        weight[i] /= total;
+    }
+}
+
+static void RD_VertexWeights(const rd_skin_t* s, int part, int v, const rd_marks_t* marks, unsigned int mask,
+                             unsigned char index[4], float weight[4]) {
+    float all[RD_NUM_BONES] = {0.0f};
+    int g;
+    if (part == RD_PART_HEAD || !s) {
+        all[RD_BONE_NECK] = 1.0f;
+    } else {
+        const float* p = &s->pos[v * 3];
+        const float* w = &s->weight[v * RD_GROUP_COUNT];
+        const float spine = RD_SmoothStep(marks->waist[2] - RD_WAIST_BLEND, marks->waist[2] + RD_WAIST_BLEND, p[2]);
+        const float length = RD_DistanceSquared(marks->neck, marks->waist);
+        float chest = 0.0f;
+        int k;
+        if (part == RD_PART_UPPER && length > 16.0f) {
+            for (k = 0; k < 3; k++) {
+                chest += (p[k] - marks->waist[k]) * (marks->neck[k] - marks->waist[k]) / length;
+            }
+            chest = RD_SmoothStep(0.5f - RD_CHEST_BLEND, 0.5f + RD_CHEST_BLEND, chest);
+        }
+        all[RD_BONE_PELVIS] = w[RD_GROUP_TRUNK] * (1.0f - spine);
+        all[RD_BONE_SPINE_01] = w[RD_GROUP_TRUNK] * spine * (1.0f - chest);
+        all[RD_BONE_SPINE_03] = w[RD_GROUP_TRUNK] * spine * chest;
+        for (g = 1; g < RD_GROUP_COUNT; g++) {
+            all[rd_groupBones[part == RD_PART_UPPER][g]] = w[g];
+        }
+    }
+    RD_PickWeights(all, mask, index, weight);
+}
+
+static int RD_TriangleSide(const rd_skin_t* s, int a, int b, int c) {
+    const int sa = (s->group[a] + 1) / 2;
+    const int sb = (s->group[b] + 1) / 2;
+    const int sc = (s->group[c] + 1) / 2;
+    return sb == sc ? sb : sa;
+}
+
+typedef struct rd_model_s {
+    byte* files[RD_PART_COUNT];
+    rd_md3_t md3[RD_PART_COUNT];
+    int lowerFrame;
+    int upperFrame;
+    int deathFirst[3];
+    rd_xform_t torso;
+    rd_xform_t head;
+    rd_marks_t marks;
+    const rd_skin_t* skins[2];
+} rd_model_t;
+
+static struct {
+    char modelName[MAX_QPATH];
+    char headModelName[MAX_QPATH];
+    qboolean tried;
+    qboolean usable;
+    rd_model_t model;
+} rd_loaded;
+
+static void RD_FreeModel(rd_model_t* m) {
+    int i;
+    for (i = 0; i < RD_PART_COUNT; i++) {
+        free(m->files[i]);
+        m->files[i] = NULL;
+    }
+}
+
+void RD_Release(void) {
+    RD_FreeModel(&rd_loaded.model);
+    RD_FreeSkin(&rd_skinCache[0]);
+    RD_FreeSkin(&rd_skinCache[1]);
+    memset(&rd_loaded, 0, sizeof(rd_loaded));
+}
+
+unsigned int RD_NameHash(const char* modelName, const char* headModelName) {
+    unsigned int hash = 2166136261u;
+    for (; *modelName; modelName++) {
+        hash = (hash ^ (byte)*modelName) * 16777619u;
+    }
+    hash = (hash ^ '/') * 16777619u;
+    for (; *headModelName; headModelName++) {
+        hash = (hash ^ (byte)*headModelName) * 16777619u;
+    }
+    return hash;
+}
+
+static void RD_PlaceParts(const rd_model_t* m, int lowerFrame, int upperFrame, rd_xform_t* torso, rd_xform_t* head) {
+    rd_xform_t tag;
+    if (!RD_GetTag(&m->md3[RD_PART_LOWER], lowerFrame, "tag_torso", torso)) {
+        RD_Identity(torso);
+    }
+    if (RD_GetTag(&m->md3[RD_PART_UPPER], upperFrame, "tag_head", &tag)) {
+        RD_Multiply(torso, &tag, head);
+    } else {
+        *head = *torso;
+    }
+}
+
+static qboolean RD_ReadModel(const char* modelName, const char* headModelName, rd_read_file_fn readFile,
+                             rd_free_file_fn freeFile, rd_model_t* m) {
+    static const char* const partNames[RD_PART_COUNT] = {"lower", "upper", "head"};
+    char path[MAX_QPATH];
+    void* raw = NULL;
+    int i, len;
+    for (i = 0; i < RD_PART_COUNT; i++) {
+        const char* name = i == RD_PART_HEAD && headModelName && headModelName[0] ? headModelName : modelName;
+        Com_sprintf(path, sizeof(path), "models/players/%s/%s.md3", name, partNames[i]);
+        raw = NULL;
+        len = readFile(path, &raw);
+        if (raw && len > 0) {
+            m->files[i] = (byte*)malloc((size_t)len);
+            if (m->files[i]) {
+                memcpy(m->files[i], raw, (size_t)len);
+            }
+        }
+        if (raw) {
+            freeFile(raw);
+        }
+        if (!m->files[i] || !RD_ParseMD3(m->files[i], len, &m->md3[i])) {
+            return qfalse;
+        }
+    }
+    Com_sprintf(path, sizeof(path), "models/players/%s/animation.cfg", modelName);
+    raw = NULL;
+    len = readFile(path, &raw);
+    m->deathFirst[0] = m->deathFirst[1] = m->deathFirst[2] = -1;
+    if (raw) {
+        if (len > 0) {
+            RD_ParseAnimationCfg((const char*)raw, len, m->md3[RD_PART_LOWER].numFrames, m->md3[RD_PART_UPPER].numFrames,
+                                 &m->lowerFrame, &m->upperFrame, m->deathFirst);
+        }
+        freeFile(raw);
+    }
+    RD_PlaceParts(m, m->lowerFrame, m->upperFrame, &m->torso, &m->head);
+    memcpy(m->marks.waist, m->torso.origin, sizeof(m->marks.waist));
+    memcpy(m->marks.neck, m->head.origin, sizeof(m->marks.neck));
+    {
+        rd_xform_t id;
+        RD_Identity(&id);
+        m->skins[0] = RD_GetSkin(&m->md3[RD_PART_LOWER], RD_PART_LOWER, m->lowerFrame, &id, m->marks.waist);
+        m->skins[1] = RD_GetSkin(&m->md3[RD_PART_UPPER], RD_PART_UPPER, m->upperFrame, &m->torso, m->marks.waist);
+    }
+    return m->skins[0] && m->skins[1] ? qtrue : qfalse;
+}
+
+static qboolean RD_LoadModel(const char* modelName, const char* headModelName, rd_read_file_fn readFile,
+                             rd_free_file_fn freeFile, rd_model_t* m) {
+    memset(m, 0, sizeof(*m));
+    if (!modelName || !modelName[0] || !readFile || !freeFile) {
+        return qfalse;
+    }
+    if (!headModelName) {
+        headModelName = "";
+    }
+    if (!rd_loaded.tried || strcmp(rd_loaded.modelName, modelName) || strcmp(rd_loaded.headModelName, headModelName)) {
+        RD_Release();
+        Q_strncpyz(rd_loaded.modelName, modelName, sizeof(rd_loaded.modelName));
+        Q_strncpyz(rd_loaded.headModelName, headModelName, sizeof(rd_loaded.headModelName));
+        rd_loaded.usable = RD_ReadModel(modelName, headModelName, readFile, freeFile, &rd_loaded.model);
+        rd_loaded.tried = qtrue;
+    }
+    if (!rd_loaded.usable) {
+        return qfalse;
+    }
+    *m = rd_loaded.model;
+    return qtrue;
+}
+
+enum {
+    RD_SIDE_ALL = -1,
+    RD_SIDE_TRUNK = 0,
+    RD_SIDE_LEFT,
+    RD_SIDE_RIGHT
+};
+
+static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* xform, int part, int side,
+                              unsigned int weightMask, const rd_skin_t* skin, const rd_marks_t* marks,
+                              rd_mesh_accum_t* out) {
+    rd_surface_in_t surf;
+    int surfOfs = md3->ofsSurfaces;
+    int skinBase = 0;
+    int si;
+    if (md3->numSurfaces <= 0) {
+        return qfalse;
+    }
+    for (si = 0; si < md3->numSurfaces; si++, surfOfs += surf.ofsEnd, skinBase += surf.numVerts) {
         const byte* sh;
-        int numFrames, numShaders, numVerts, numTris, ofsTri, ofsShaders, ofsSt, ofsXyz, ofsEnd;
+        int numVerts, numTris;
         int baseVert, baseTri;
         int v, t;
         int selCount = 0;
         int triOut = 0;
         float* sdirs;
         float* tdirs;
-        float* normPos = NULL;
         unsigned char* triSel = NULL;
         rd_surface_out_t* surfOut;
         char matName[64];
 
-        if (surfOfs < 0 || surfOfs + 108 > md3->size) {
+        if (!RD_ReadSurface(md3, surfOfs, &surf)) {
             return qfalse;
         }
-        sh = md3->data + surfOfs;
-        numFrames = RD_ReadLE32(sh + 72);
-        numShaders = RD_ReadLE32(sh + 76);
-        numVerts = RD_ReadLE32(sh + 80);
-        numTris = RD_ReadLE32(sh + 84);
-        ofsTri = RD_ReadLE32(sh + 88);
-        ofsShaders = RD_ReadLE32(sh + 92);
-        ofsSt = RD_ReadLE32(sh + 96);
-        ofsXyz = RD_ReadLE32(sh + 100);
-        ofsEnd = RD_ReadLE32(sh + 104);
-        if (numFrames < 1 || frame >= numFrames || numVerts <= 0 || numTris <= 0 ||
-            numVerts >= SHADER_MAX_VERTEXES || numTris * 3 >= SHADER_MAX_INDEXES ||
-            ofsTri < 0 || ofsShaders < 0 || ofsSt < 0 || ofsXyz < 0 || ofsEnd < 108 ||
-            surfOfs + ofsEnd > md3->size ||
-            (long long)ofsXyz + (long long)frame * numVerts * 8 + (long long)numVerts * 8 > ofsEnd ||
-            (long long)ofsTri + (long long)numTris * 12 > ofsEnd ||
-            (long long)ofsSt + (long long)numVerts * 8 > ofsEnd) {
-            return qfalse;
-        }
-
-        if (regionFilter != RD_REGION_ALL) {
-            normPos = (float*)malloc(sizeof(float) * 3 * (size_t)numVerts);
+        sh = surf.data;
+        numVerts = surf.numVerts;
+        numTris = surf.numTris;
+        if (side != RD_SIDE_ALL) {
             triSel = (unsigned char*)calloc((size_t)numTris, 1);
-            if (!normPos || !triSel) {
-                free(normPos);
-                free(triSel);
+            if (!triSel) {
                 return qfalse;
             }
-            for (v = 0; v < numVerts; v++) {
-                const byte* pxyz = sh + ofsXyz + ((long long)frame * numVerts + v) * 8;
-                float p[3], tp[3];
-                p[0] = RD_ReadLE16(pxyz + 0) / 64.0f;
-                p[1] = RD_ReadLE16(pxyz + 2) / 64.0f;
-                p[2] = RD_ReadLE16(pxyz + 4) / 64.0f;
-                RD_Apply(xform, p, tp);
-                RD_NormPoint(norm, part, tp, tp);
-                normPos[v * 3 + 0] = tp[0];
-                normPos[v * 3 + 1] = tp[1];
-                normPos[v * 3 + 2] = tp[2];
-            }
             for (t = 0; t < numTris; t++) {
-                const byte* ptr = sh + ofsTri + t * 12;
-                int i0 = RD_ReadLE32(ptr + 0);
-                int i1 = RD_ReadLE32(ptr + 4);
-                int i2 = RD_ReadLE32(ptr + 8);
-                float c[3];
-                if (i0 < 0 || i0 >= numVerts || i1 < 0 || i1 >= numVerts ||
-                    i2 < 0 || i2 >= numVerts) {
-                    free(normPos);
+                const byte* ptr = sh + surf.ofsTri + t * 12;
+                const int i0 = RD_ReadLE32(ptr + 0);
+                const int i1 = RD_ReadLE32(ptr + 4);
+                const int i2 = RD_ReadLE32(ptr + 8);
+                if (i0 < 0 || i0 >= numVerts || i1 < 0 || i1 >= numVerts || i2 < 0 || i2 >= numVerts) {
                     free(triSel);
                     return qfalse;
                 }
-                c[0] = (normPos[i0 * 3 + 0] + normPos[i1 * 3 + 0] + normPos[i2 * 3 + 0]) / 3.0f;
-                c[1] = (normPos[i0 * 3 + 1] + normPos[i1 * 3 + 1] + normPos[i2 * 3 + 1]) / 3.0f;
-                c[2] = (normPos[i0 * 3 + 2] + normPos[i1 * 3 + 2] + normPos[i2 * 3 + 2]) / 3.0f;
-                if (RD_PointMatchesRegion(rig, regionFilter, c)) {
-                    triSel[t] = 1;
-                    selCount++;
-                }
+                triSel[t] = RD_TriangleSide(skin, skinBase + i0, skinBase + i1, skinBase + i2) == side;
+                selCount += triSel[t];
             }
-            free(normPos);
-            normPos = NULL;
             if (selCount == 0) {
                 free(triSel);
-                surfOfs += ofsEnd;
                 continue;
             }
         } else {
@@ -871,8 +1624,8 @@ static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* 
                 }
             }
         }
-        if (numShaders > 0 && ofsShaders + 64 <= ofsEnd) {
-            memcpy(matName, sh + ofsShaders, 64);
+        if (surf.numShaders > 0 && surf.ofsShaders <= surf.ofsEnd - 64) {
+            memcpy(matName, sh + surf.ofsShaders, 64);
             matName[63] = '\0';
         } else {
             matName[0] = '\0';
@@ -897,8 +1650,8 @@ static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* 
         }
 
         for (v = 0; v < numVerts; v++) {
-            const byte* pxyz = sh + ofsXyz + ((long long)frame * numVerts + v) * 8;
-            const byte* pst = sh + ofsSt + (long long)v * 8;
+            const byte* pxyz = sh + surf.ofsXyz + ((long long)frame * numVerts + v) * 8;
+            const byte* pst = sh + surf.ofsSt + (long long)v * 8;
             float p[3], n[3], tp[3], tn[3];
             int vi = baseVert + v;
             unsigned char bidx[4];
@@ -910,7 +1663,6 @@ static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* 
             RD_DecodeNormal(RD_ReadLE16(pxyz + 6), n);
             RD_Apply(xform, p, tp);
             RD_ApplyDir(xform, n, tn);
-            RD_NormPoint(norm, part, tp, tp);
             {
                 float len = sqrtf(tn[0] * tn[0] + tn[1] * tn[1] + tn[2] * tn[2]);
                 if (len > 1e-6f) {
@@ -919,8 +1671,7 @@ static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* 
                     tn[0] = 0.0f; tn[1] = 0.0f; tn[2] = 1.0f;
                 }
             }
-            RD_ComputeWeightsInternal(rig, part, tp, weightMask, bidx, bw);
-            RD_FattenVertex(rig, bidx[0], tp, tn);
+            RD_VertexWeights(skin, part, skinBase + v, marks, weightMask, bidx, bw);
             out->pos[vi * 3 + 0] = tp[0];
             out->pos[vi * 3 + 1] = tp[1];
             out->pos[vi * 3 + 2] = tp[2];
@@ -943,7 +1694,7 @@ static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* 
             float e1[3], e2[3], sd[3], td[3];
             int triIdx;
             if (triSel && !triSel[t]) continue;
-            ptr = sh + ofsTri + t * 12;
+            ptr = sh + surf.ofsTri + t * 12;
             i0 = RD_ReadLE32(ptr + 0);
             i1 = RD_ReadLE32(ptr + 4);
             i2 = RD_ReadLE32(ptr + 8);
@@ -1031,7 +1782,6 @@ static qboolean RD_AddMD3Part(const rd_md3_t* md3, int frame, const rd_xform_t* 
         free(triSel);
         out->numVerts += numVerts;
         out->numTris += selCount;
-        surfOfs += ofsEnd;
     }
     return qtrue;
 }
@@ -1090,11 +1840,7 @@ static void RD_CapAddTri(rd_mesh_accum_t* m, int a, int b, int c) {
     m->numTris++;
 }
 
-/* Filtered gib pieces cut triangles out of a closed MD3 surface, leaving open
- * cut boundaries. Close every non-trivial open boundary loop with a
- * flesh-colored surface so the detached sides do not look hollow/transparent. */
-static void RD_AddGibCaps(rd_mesh_accum_t* mesh, const rd_rig_t* rig, int bodyPart,
-                          unsigned int weightMask) {
+static void RD_AddGibCaps(rd_mesh_accum_t* mesh, int bodyPart, unsigned int weightMask) {
     rd_mesh_accum_t caps;
     int baseSurfaceCount;
     float pieceCentroid[3] = { 0.0f, 0.0f, 0.0f };
@@ -1130,8 +1876,7 @@ static void RD_AddGibCaps(rd_mesh_accum_t* mesh, const rd_rig_t* rig, int bodyPa
             pieceCentroid[2] /= (float)pieceCentroidCount;
         }
     }
-    /* Reuse the skinned body's own surface name/material so the cap receives
-     * the same player skin texture as the gib piece it closes. */
+
     {
         const char* preferred = bodyPart == RD_PART_UPPER ? "u_torso" : "l_legs";
         int i;
@@ -1326,8 +2071,8 @@ static void RD_AddGibCaps(rd_mesh_accum_t* mesh, const rd_rig_t* rig, int bodyPa
             }
             {
                 float axis[3], t1[3], t2[3], ur[3], vr[3];
-                float cosA = 0.76604444f; /* cos(40 deg) */
-                float sinA = 0.64278761f; /* sin(40 deg) */
+                float cosA = 0.76604444f;
+                float sinA = 0.64278761f;
                 float tl;
                 axis[0] = fabsf(normal[2]) < 0.9f ? 0.0f : 1.0f;
                 axis[1] = 0.0f;
@@ -1350,7 +2095,17 @@ static void RD_AddGibCaps(rd_mesh_accum_t* mesh, const rd_rig_t* rig, int bodyPa
                 vr[0] = -t1[0] * sinA + t2[0] * cosA;
                 vr[1] = -t1[1] * sinA + t2[1] * cosA;
                 vr[2] = -t1[2] * sinA + t2[2] * cosA;
-                RD_ComputeWeightsInternal(rig, bodyPart, centroid, weightMask, bidx, bw);
+                {
+                    float all[RD_NUM_BONES] = {0.0f};
+                    for (i = 0; i < count; i++) {
+                        const int orig = worig[order[i]];
+                        int k;
+                        for (k = 0; k < 4; k++) {
+                            all[mesh->blendIdx[orig * 4 + k]] += mesh->blendW[orig * 4 + k];
+                        }
+                    }
+                    RD_PickWeights(all, weightMask, bidx, bw);
+                }
                 centerIndex = RD_CapAddVertex(&caps, centroid, normal, 0.5f, 0.5f, bidx, bw);
                 for (i = 0; i < count; i++) {
                     int orig = worig[order[i]];
@@ -1376,10 +2131,7 @@ static void RD_AddGibCaps(rd_mesh_accum_t* mesh, const rd_rig_t* rig, int bodyPa
                 float cr[3] = { e1[1] * e2[2] - e1[2] * e2[1],
                                 e1[2] * e2[0] - e1[0] * e2[2],
                                 e1[0] * e2[1] - e1[1] * e2[0] };
-                /* Quake3/Vulkan and MD3 geometry use clockwise front faces.
-                 * Flip the fan triangle so its winding normal points opposite
-                 * the outward cap normal (visible from outside), while the
-                 * vertex normal above remains outward for lighting. */
+
                 if (cr[0] * normal[0] + cr[1] * normal[1] + cr[2] * normal[2] > 0.0f) {
                     int tmp = a; a = b; b = tmp;
                 }
@@ -1427,218 +2179,54 @@ static void RD_AddGibCaps(rd_mesh_accum_t* mesh, const rd_rig_t* rig, int bodyPa
 
 void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd_read_file_fn readFile,
                   rd_free_file_fn freeFile, int* outSize) {
-    const rd_rig_t* rig;
-    const char* headName;
-    rd_buf_t lowerBuf, upperBuf, headBuf, cfgBuf;
-    rd_md3_t lowerMd3, upperMd3, headMd3;
-    rd_norm_t norm;
-    rd_xform_t torsoXform, headXform;
-    int lowerFrame, upperFrame;
+    static const struct {
+        int part;
+        int side;
+    } pieces[RD_MODEL_COUNT] = {
+        {RD_PART_LOWER, RD_SIDE_ALL},   {RD_PART_UPPER, RD_SIDE_ALL},  {RD_PART_HEAD, RD_SIDE_ALL},
+        {RD_PART_UPPER, RD_SIDE_TRUNK}, {RD_PART_UPPER, RD_SIDE_LEFT}, {RD_PART_UPPER, RD_SIDE_RIGHT},
+        {RD_PART_LOWER, RD_SIDE_TRUNK}, {RD_PART_LOWER, RD_SIDE_LEFT}, {RD_PART_LOWER, RD_SIDE_RIGHT},
+        {RD_PART_UPPER, RD_SIDE_ALL},   {RD_PART_LOWER, RD_SIDE_ALL}
+    };
+    const rd_rig_t* rig = RD_GetRig(modelName);
+    rd_model_t model;
+    rd_xform_t id;
     rd_mesh_accum_t mesh;
     rd_buf_t textBuf;
     rd_buf_t out;
-    int i, j;
-    static const char* partNames[RD_PART_COUNT] = {"lower", "upper", "head"};
+    int i, j, source, side;
     size_t ofsText, ofsMeshes, ofsVertexArrays, ofsTriangles, ofsJoints, ofsPoses, ofsBounds;
     int meshNameOfs[64];
     int meshMatOfs[64];
     int jointNameOfs[RD_NUM_BONES];
     float mins[3], maxs[3];
     iqmHeader_t header;
-    char path[MAX_QPATH];
 
     if (outSize) {
         *outSize = 0;
     }
-    if (!modelName || !modelName[0]) {
+    if (part < 0 || part >= RD_MODEL_COUNT || !RD_LoadModel(modelName, headModelName, readFile, freeFile, &model)) {
         return NULL;
     }
-    headName = (headModelName && headModelName[0]) ? headModelName : modelName;
-    rig = RD_GetRig(modelName);
-    if (!rig || part < 0 || part >= RD_MODEL_COUNT || !readFile || !freeFile) {
-        return NULL;
-    }
-    memset(&norm, 0, sizeof(norm));
-    norm.scale = 1.0f;
-    memset(&lowerBuf, 0, sizeof(lowerBuf));
-    memset(&upperBuf, 0, sizeof(upperBuf));
-    memset(&headBuf, 0, sizeof(headBuf));
-    memset(&cfgBuf, 0, sizeof(cfgBuf));
     memset(&mesh, 0, sizeof(mesh));
     RD_BufInit(&textBuf);
     RD_BufInit(&out);
-
-    for (i = 0; i < RD_PART_COUNT; i++) {
-        rd_buf_t* dst = i == RD_PART_LOWER ? &lowerBuf : (i == RD_PART_UPPER ? &upperBuf : &headBuf);
-        void* raw = NULL;
-        int len;
-        Com_sprintf(path, sizeof(path), "models/players/%s/%s.md3",
-                    i == RD_PART_HEAD ? headName : modelName, partNames[i]);
-        len = readFile(path, &raw);
-        if (len <= 0 || !raw) {
-            goto fail;
-        }
-        dst->data = (byte*)raw;
-        dst->size = (size_t)len;
-        dst->cap = (size_t)len;
+    RD_Identity(&id);
+    source = pieces[part].part;
+    side = pieces[part].side;
+    if (!RD_AddMD3Part(&model.md3[source], source == RD_PART_LOWER ? model.lowerFrame : source == RD_PART_UPPER ? model.upperFrame : 0,
+                       source == RD_PART_LOWER ? &id : source == RD_PART_UPPER ? &model.torso : &model.head, source, side,
+                       RD_ModelPartWeightMask(part), source == RD_PART_HEAD ? NULL : model.skins[source], &model.marks, &mesh)) {
+        goto fail;
     }
-    {
-        void* raw = NULL;
-        int len;
-        Com_sprintf(path, sizeof(path), "models/players/%s/animation.cfg", modelName);
-        len = readFile(path, &raw);
-        if (!RD_ParseMD3(lowerBuf.data, (int)lowerBuf.size, &lowerMd3) ||
-            !RD_ParseMD3(upperBuf.data, (int)upperBuf.size, &upperMd3) ||
-            !RD_ParseMD3(headBuf.data, (int)headBuf.size, &headMd3)) {
-            if (raw) {
-                freeFile(raw);
-            }
-            goto fail;
-        }
-        lowerFrame = rig->lower_frame;
-        upperFrame = rig->upper_frame;
-        if (len > 0 && raw) {
-            RD_ParseAnimationCfg((const char*)raw, len, lowerMd3.numFrames, upperMd3.numFrames, &lowerFrame, &upperFrame, NULL);
-            freeFile(raw);
-        }
-        if (lowerFrame < 0) {
-            lowerFrame = 0;
-        } else if (lowerFrame >= lowerMd3.numFrames) {
-            lowerFrame = lowerMd3.numFrames - 1;
-        }
-        if (upperFrame < 0) {
-            upperFrame = 0;
-        } else if (upperFrame >= upperMd3.numFrames) {
-            upperFrame = upperMd3.numFrames - 1;
-        }
-    }
-
-    RD_Identity(&torsoXform);
-    RD_Identity(&headXform);
-    if (!RD_GetTag(&lowerMd3, lowerFrame, "tag_torso", &torsoXform)) {
-        RD_Identity(&torsoXform);
-    }
-    {
-        rd_xform_t tagHead;
-        if (RD_GetTag(&upperMd3, upperFrame, "tag_head", &tagHead)) {
-            RD_Multiply(&torsoXform, &tagHead, &headXform);
-        } else {
-            headXform = torsoXform;
-        }
-    }
-
-    /* Fit this visual model's idle bind pose into the canonical solver space.
-     * Only the view mesh is transformed; simulation remains model-agnostic. */
-    {
-        rd_xform_t id;
-        float lowMin[3], lowMax[3], upMin[3], upMax[3], hdMin[3], hdMax[3];
-        qboolean hasLow = qfalse, hasUp = qfalse, hasHd = qfalse;
-        float height;
-        RD_Identity(&id);
-        RD_ScanBounds(&lowerMd3, lowerFrame, &id, &hasLow, lowMin, lowMax);
-        RD_ScanBounds(&upperMd3, upperFrame, &torsoXform, &hasUp, upMin, upMax);
-        RD_ScanBounds(&headMd3, 0, &headXform, &hasHd, hdMin, hdMax);
-        if (!hasLow && !hasUp && !hasHd) {
-            goto fail;
-        }
-        {
-            float minZ = 1e30f, maxZ = -1e30f;
-            int k;
-            if (hasLow) {
-                for (k = 0; k < 3; k++) {
-                    if (lowMin[k] < minZ) minZ = lowMin[k];
-                    if (lowMax[k] > maxZ) maxZ = lowMax[k];
-                }
-            }
-            if (hasUp) {
-                if (upMin[2] < minZ) minZ = upMin[2];
-                if (upMax[2] > maxZ) maxZ = upMax[2];
-            }
-            if (hasHd) {
-                if (hdMin[2] < minZ) minZ = hdMin[2];
-                if (hdMax[2] > maxZ) maxZ = hdMax[2];
-            }
-            height = maxZ - minZ;
-            if (height < 1.0f) height = 1.0f;
-            norm.scale = RD_CANON_HEIGHT / height;
-            norm.minZ = minZ;
-            if (hasUp) {
-                norm.cx = 0.5f * (upMin[0] + upMax[0]);
-                norm.cy = 0.5f * (upMin[1] + upMax[1]);
-            } else {
-                norm.cx = 0.0f;
-                norm.cy = 0.0f;
-            }
-        }
-        switch (part) {
-            case RD_MODEL_LOWER:
-                if (!RD_AddMD3Part(&lowerMd3, lowerFrame, &id, RD_PART_LOWER,
-                                   RD_REGION_ALL, 0u, rig, &norm, &mesh)) goto fail;
-                break;
-            case RD_MODEL_UPPER:
-                if (!RD_AddMD3Part(&upperMd3, upperFrame, &torsoXform, RD_PART_UPPER,
-                                   RD_REGION_ALL, 0u, rig, &norm, &mesh)) goto fail;
-                break;
-            case RD_MODEL_HEAD:
-                if (!RD_AddMD3Part(&headMd3, 0, &headXform, RD_PART_HEAD,
-                                   RD_REGION_ALL, 0u, rig, &norm, &mesh)) goto fail;
-                break;
-            case RD_MODEL_TORSO:
-                if (!RD_AddMD3Part(&upperMd3, upperFrame, &torsoXform, RD_PART_UPPER,
-                                   RD_REGION_UPPER_TORSO,
-                                   RD_ModelPartWeightMask(RD_MODEL_TORSO), rig, &norm, &mesh)) goto fail;
-                RD_AddGibCaps(&mesh, rig, RD_PART_UPPER, RD_ModelPartWeightMask(RD_MODEL_TORSO));
-                break;
-            case RD_MODEL_ARM_L:
-                if (!RD_AddMD3Part(&upperMd3, upperFrame, &torsoXform, RD_PART_UPPER,
-                                   RD_REGION_UPPER_ARM_L,
-                                   RD_ModelPartWeightMask(RD_MODEL_ARM_L), rig, &norm, &mesh)) goto fail;
-                RD_AddGibCaps(&mesh, rig, RD_PART_UPPER, RD_ModelPartWeightMask(RD_MODEL_ARM_L));
-                break;
-            case RD_MODEL_ARM_R:
-                if (!RD_AddMD3Part(&upperMd3, upperFrame, &torsoXform, RD_PART_UPPER,
-                                   RD_REGION_UPPER_ARM_R,
-                                   RD_ModelPartWeightMask(RD_MODEL_ARM_R), rig, &norm, &mesh)) goto fail;
-                RD_AddGibCaps(&mesh, rig, RD_PART_UPPER, RD_ModelPartWeightMask(RD_MODEL_ARM_R));
-                break;
-            case RD_MODEL_PELVIS:
-                if (!RD_AddMD3Part(&lowerMd3, lowerFrame, &id, RD_PART_LOWER,
-                                   RD_REGION_LOWER_PELVIS,
-                                   RD_ModelPartWeightMask(RD_MODEL_PELVIS), rig, &norm, &mesh)) goto fail;
-                RD_AddGibCaps(&mesh, rig, RD_PART_LOWER, RD_ModelPartWeightMask(RD_MODEL_PELVIS));
-                break;
-            case RD_MODEL_LEG_L:
-                if (!RD_AddMD3Part(&lowerMd3, lowerFrame, &id, RD_PART_LOWER,
-                                   RD_REGION_LOWER_LEG_L,
-                                   RD_ModelPartWeightMask(RD_MODEL_LEG_L), rig, &norm, &mesh)) goto fail;
-                RD_AddGibCaps(&mesh, rig, RD_PART_LOWER, RD_ModelPartWeightMask(RD_MODEL_LEG_L));
-                break;
-            case RD_MODEL_LEG_R:
-                if (!RD_AddMD3Part(&lowerMd3, lowerFrame, &id, RD_PART_LOWER,
-                                   RD_REGION_LOWER_LEG_R,
-                                   RD_ModelPartWeightMask(RD_MODEL_LEG_R), rig, &norm, &mesh)) goto fail;
-                RD_AddGibCaps(&mesh, rig, RD_PART_LOWER, RD_ModelPartWeightMask(RD_MODEL_LEG_R));
-                break;
-            case RD_MODEL_GIB_UPPER:
-                if (!RD_AddMD3Part(&upperMd3, upperFrame, &torsoXform, RD_PART_UPPER,
-                                   RD_REGION_ALL, RD_ModelPartWeightMask(RD_MODEL_GIB_UPPER),
-                                   rig, &norm, &mesh)) goto fail;
-                break;
-            case RD_MODEL_GIB_LOWER:
-                if (!RD_AddMD3Part(&lowerMd3, lowerFrame, &id, RD_PART_LOWER,
-                                   RD_REGION_ALL, RD_ModelPartWeightMask(RD_MODEL_GIB_LOWER),
-                                   rig, &norm, &mesh)) goto fail;
-                break;
-            default:
-                goto fail;
-        }
+    if (side != RD_SIDE_ALL) {
+        RD_AddGibCaps(&mesh, source, RD_ModelPartWeightMask(part));
     }
     if (mesh.numVerts <= 0 || mesh.numTris <= 0 || mesh.numSurfaces <= 0 ||
         mesh.numSurfaces > (int)(sizeof(meshNameOfs) / sizeof(meshNameOfs[0]))) {
         goto fail;
     }
 
-    /* Text block: surface names, materials, joint names. */
     for (i = 0; i < mesh.numSurfaces; i++) {
         meshNameOfs[i] = (int)textBuf.size;
         {
@@ -1665,8 +2253,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
         }
     }
 
-    /* Compute bounds with generous padding so ragdolls that slide a bit still
-     * pass the renderer's frozen bind-pose bounds culling. */
     mins[0] = mins[1] = mins[2] = 1e30f;
     maxs[0] = maxs[1] = maxs[2] = -1e30f;
     for (i = 0; i < mesh.numVerts; i++) {
@@ -1694,7 +2280,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
     header.num_frames = 1;
     header.num_framechannels = 0;
 
-    /* Reserve header. */
     RD_BufReserve(&out, sizeof(iqmHeader_t));
     memset(out.data, 0, sizeof(iqmHeader_t));
     out.size = sizeof(iqmHeader_t);
@@ -1721,7 +2306,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
     memset(out.data + ofsBounds, 0, sizeof(iqmBounds_t));
     out.size = ofsBounds + sizeof(iqmBounds_t);
 
-    /* Vertex arrays. */
     {
         size_t ofsPos = RD_BufAppend(&out, mesh.pos, sizeof(float) * 3 * (size_t)mesh.numVerts);
         size_t ofsSt = RD_BufAppend(&out, mesh.st, sizeof(float) * 2 * (size_t)mesh.numVerts);
@@ -1738,7 +2322,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
         va[5].type = IQM_BLENDWEIGHTS; va[5].format = IQM_FLOAT; va[5].size = 4; va[5].offset = (unsigned int)ofsW;
     }
 
-    /* Meshes. */
     for (i = 0; i < mesh.numSurfaces; i++) {
         iqmMesh_t* m = (iqmMesh_t*)(out.data + ofsMeshes) + i;
         m->name = (unsigned int)meshNameOfs[i];
@@ -1749,7 +2332,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
         m->num_triangles = (unsigned int)mesh.surfaces[i].numTris;
     }
 
-    /* Joints: flat hierarchy, bind joints are pure translations at bone midpoints. */
     for (i = 0; i < RD_NUM_BONES; i++) {
         iqmJoint_t* jnt = (iqmJoint_t*)(out.data + ofsJoints) + i;
         float mid[3];
@@ -1789,7 +2371,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
         memcpy(b->bbmax, maxs, sizeof(maxs));
     }
 
-    /* Fill header. */
     header.filesize = (unsigned int)out.size;
     header.ofs_text = (unsigned int)ofsText;
     header.ofs_meshes = (unsigned int)ofsMeshes;
@@ -1800,10 +2381,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
     header.ofs_bounds = (unsigned int)ofsBounds;
     memcpy(out.data, &header, sizeof(header));
 
-    /* Release sources. */
-    if (lowerBuf.data) freeFile(lowerBuf.data);
-    if (upperBuf.data) freeFile(upperBuf.data);
-    if (headBuf.data) freeFile(headBuf.data);
     free(mesh.pos); free(mesh.nrm); free(mesh.st); free(mesh.tan);
     free(mesh.blendIdx); free(mesh.blendW); free(mesh.tris); free(mesh.surfaces);
     RD_BufFree(&textBuf);
@@ -1813,9 +2390,6 @@ void* RD_BuildIQM(const char* modelName, const char* headModelName, int part, rd
     return out.data;
 
 fail:
-    if (lowerBuf.data) freeFile(lowerBuf.data);
-    if (upperBuf.data) freeFile(upperBuf.data);
-    if (headBuf.data) freeFile(headBuf.data);
     free(mesh.pos); free(mesh.nrm); free(mesh.st); free(mesh.tan);
     free(mesh.blendIdx); free(mesh.blendW); free(mesh.tris); free(mesh.surfaces);
     RD_BufFree(&textBuf);
@@ -1823,449 +2397,254 @@ fail:
     return NULL;
 }
 
-/* ---------------------------------------------------------------------------
- * Vanilla death-pose extraction
- * ------------------------------------------------------------------------- */
+#define RD_SHAPE_MIN_RADIUS 1.5f
+#define RD_SHAPE_MAX_RADIUS 9.0f
 
-typedef struct rd_pose_sample_s {
-    float bind[3];
-    float death[3];
-    int bone;
-} rd_pose_sample_t;
-
-typedef struct rd_pose_samples_s {
-    rd_pose_sample_t* data;
-    int count;
-    int cap;
-} rd_pose_samples_t;
-
-static void RD_PoseSamplesAppend(rd_pose_samples_t* list, const float bind[3],
-                                 const float death[3], int bone) {
-    if (list->count >= list->cap) {
-        int newCap = list->cap ? list->cap * 2 : 256;
-        list->data = (rd_pose_sample_t*)realloc(list->data, sizeof(rd_pose_sample_t) * (size_t)newCap);
-        list->cap = newCap;
+static float* RD_ReadFrame(const rd_md3_t* md3, int frame, const rd_xform_t* xform, int* count) {
+    rd_surface_in_t surf;
+    float* out = NULL;
+    int ofs = md3->ofsSurfaces;
+    int si, v, n = 0;
+    for (si = 0; si < md3->numSurfaces; si++, ofs += surf.ofsEnd) {
+        float* grown;
+        if (!RD_ReadSurface(md3, ofs, &surf) || n + surf.numVerts > SHADER_MAX_VERTEXES ||
+            !(grown = (float*)realloc(out, sizeof(float) * 3 * (size_t)(n + surf.numVerts)))) {
+            free(out);
+            return NULL;
+        }
+        out = grown;
+        for (v = 0; v < surf.numVerts; v++) {
+            float p[3];
+            RD_ReadVertex(&surf, frame, v, p);
+            RD_Apply(xform, p, &out[(n + v) * 3]);
+        }
+        n += surf.numVerts;
     }
-    memcpy(list->data[list->count].bind, bind, sizeof(float) * 3);
-    memcpy(list->data[list->count].death, death, sizeof(float) * 3);
-    list->data[list->count].bone = bone;
-    list->count++;
+    *count = n;
+    return out;
 }
 
-static void RD_CollectPoseSamples(const rd_md3_t* md3, int idleFrame, int deathFrame,
-                                  const rd_xform_t* idleXform, const rd_xform_t* deathXform,
-                                  int part, const rd_rig_t* rig, const rd_norm_t* norm,
-                                  rd_pose_samples_t* out) {
-    int surfOfs;
-    int si;
-    if (!md3 || md3->numSurfaces <= 0) return;
-    surfOfs = md3->ofsSurfaces;
-    for (si = 0; si < md3->numSurfaces; si++) {
-        const byte* sh;
-        int numFrames, numVerts, ofsXyz, ofsEnd;
-        int v;
-        if (surfOfs < 0 || surfOfs + 108 > md3->size) return;
-        sh = md3->data + surfOfs;
-        numFrames = RD_ReadLE32(sh + 72);
-        numVerts = RD_ReadLE32(sh + 80);
-        ofsXyz = RD_ReadLE32(sh + 100);
-        ofsEnd = RD_ReadLE32(sh + 104);
-        if (numFrames < 1 || idleFrame < 0 || idleFrame >= numFrames ||
-            deathFrame < 0 || deathFrame >= numFrames || numVerts <= 0 ||
-            ofsXyz < 0 || ofsEnd < 108 || surfOfs + ofsEnd > md3->size ||
-            (long long)ofsXyz + (long long)idleFrame * numVerts * 8 + (long long)numVerts * 8 > ofsEnd ||
-            (long long)ofsXyz + (long long)deathFrame * numVerts * 8 + (long long)numVerts * 8 > ofsEnd) {
-            surfOfs += ofsEnd;
+static qboolean RD_FitCapsule(const float* pos, const byte* bone, int which, int count, rd_bone_shape_t* out) {
+    float center[3] = {0.0f, 0.0f, 0.0f};
+    float A[4][4] = {{0.0f}};
+    float V[4][4], axis[3], low = 1e30f, high = -1e30f, thin, wide;
+    int v, i, j, n = 0, best = 0;
+    for (v = 0; v < count; v++) {
+        if (bone[v] == which) {
+            for (i = 0; i < 3; i++) {
+                center[i] += pos[v * 3 + i];
+            }
+            n++;
+        }
+    }
+    if (n < RD_SKIN_MIN_GROUP) {
+        return qfalse;
+    }
+    for (i = 0; i < 3; i++) {
+        center[i] /= (float)n;
+    }
+    for (v = 0; v < count; v++) {
+        if (bone[v] != which) {
             continue;
         }
-        for (v = 0; v < numVerts; v++) {
-            const byte* pi = sh + ofsXyz + ((long long)idleFrame * numVerts + v) * 8;
-            const byte* pd = sh + ofsXyz + ((long long)deathFrame * numVerts + v) * 8;
-            float p[3], tp[3], bindPos[3], deathPos[3];
-            unsigned char bidx[4];
-            float bw[4];
-            p[0] = RD_ReadLE16(pi + 0) / 64.0f;
-            p[1] = RD_ReadLE16(pi + 2) / 64.0f;
-            p[2] = RD_ReadLE16(pi + 4) / 64.0f;
-            RD_Apply(idleXform, p, tp);
-            RD_NormPoint(norm, part, tp, bindPos);
-            p[0] = RD_ReadLE16(pd + 0) / 64.0f;
-            p[1] = RD_ReadLE16(pd + 2) / 64.0f;
-            p[2] = RD_ReadLE16(pd + 4) / 64.0f;
-            RD_Apply(deathXform, p, tp);
-            RD_NormPoint(norm, part, tp, deathPos);
-            RD_ComputeWeightsInternal(rig, part, bindPos, 0u, bidx, bw);
-            if (bw[0] < 0.25f) continue;
-            RD_PoseSamplesAppend(out, bindPos, deathPos, bidx[0]);
-        }
-        surfOfs += ofsEnd;
-    }
-}
-
-static void RD_EigenSymmetric4(float A[4][4], float V[4][4]) {
-    int i, j, sweep;
-    for (i = 0; i < 4; i++) {
-        for (j = 0; j < 4; j++) {
-            V[i][j] = (i == j) ? 1.0f : 0.0f;
-        }
-    }
-    for (sweep = 0; sweep < 32; sweep++) {
-        int p = 0, q = 1;
-        float maxAttr = 0.0f;
-        for (i = 0; i < 4; i++) {
-            for (j = i + 1; j < 4; j++) {
-                float a = fabsf(A[i][j]);
-                if (a > maxAttr) {
-                    maxAttr = a;
-                    p = i;
-                    q = j;
-                }
-            }
-        }
-        if (maxAttr < 1e-10f) break;
-        {
-            float app = A[p][p];
-            float aqq = A[q][q];
-            float apq = A[p][q];
-            float theta = 0.5f * atan2f(2.0f * apq, aqq - app);
-            float c = cosf(theta);
-            float s = sinf(theta);
-            int k;
-            for (k = 0; k < 4; k++) {
-                if (k == p || k == q) continue;
-                {
-                    float akp = A[k][p];
-                    float akq = A[k][q];
-                    A[k][p] = A[p][k] = c * akp - s * akq;
-                    A[k][q] = A[q][k] = s * akp + c * akq;
-                }
-            }
-            A[p][p] = c * c * app - 2.0f * s * c * apq + s * s * aqq;
-            A[q][q] = s * s * app + 2.0f * s * c * apq + c * c * aqq;
-            A[p][q] = A[q][p] = 0.0f;
-            for (k = 0; k < 4; k++) {
-                float vkp = V[k][p];
-                float vkq = V[k][q];
-                V[k][p] = c * vkp - s * vkq;
-                V[k][q] = s * vkp + c * vkq;
+        for (i = 0; i < 3; i++) {
+            for (j = 0; j < 3; j++) {
+                A[i][j] += (pos[v * 3 + i] - center[i]) * (pos[v * 3 + j] - center[j]) / (float)n;
             }
         }
     }
-}
-
-static int RD_FitRotation(const rd_pose_samples_t* samples, int bone, float R[3][3], float t[3]) {
-    float cb[3] = {0.0f, 0.0f, 0.0f};
-    float cd[3] = {0.0f, 0.0f, 0.0f};
-    float S[3][3] = {{0.0f}};
-    float N[4][4] = {{0.0f}};
-    float V[4][4];
-    int i, k, n = 0;
-    int best = 0;
-    float qw, qx, qy, qz;
-    float qlen;
-    R[0][0] = R[1][1] = R[2][2] = 1.0f;
-    R[0][1] = R[0][2] = R[1][0] = R[1][2] = R[2][0] = R[2][1] = 0.0f;
-    t[0] = t[1] = t[2] = 0.0f;
-    for (i = 0; i < samples->count; i++) {
-        if (samples->data[i].bone != bone) continue;
-        for (k = 0; k < 3; k++) {
-            cb[k] += samples->data[i].bind[k];
-            cd[k] += samples->data[i].death[k];
-        }
-        n++;
-    }
-    if (n < 4) {
-        return n;
-    }
-    for (k = 0; k < 3; k++) {
-        cb[k] /= (float)n;
-        cd[k] /= (float)n;
-    }
-    for (i = 0; i < samples->count; i++) {
-        float p[3], q[3];
-        int r, c;
-        if (samples->data[i].bone != bone) continue;
-        for (k = 0; k < 3; k++) {
-            p[k] = samples->data[i].bind[k] - cb[k];
-            q[k] = samples->data[i].death[k] - cd[k];
-        }
-        for (r = 0; r < 3; r++) {
-            for (c = 0; c < 3; c++) {
-                S[r][c] += p[r] * q[c];
-            }
-        }
-    }
-    {
-        float Sxx = S[0][0], Sxy = S[0][1], Sxz = S[0][2];
-        float Syx = S[1][0], Syy = S[1][1], Syz = S[1][2];
-        float Szx = S[2][0], Szy = S[2][1], Szz = S[2][2];
-        N[0][0] = Sxx + Syy + Szz;
-        N[0][1] = Syz - Szy;
-        N[0][2] = Szx - Sxz;
-        N[0][3] = Sxy - Syx;
-        N[1][1] = Sxx - Syy - Szz;
-        N[1][2] = Sxy + Syx;
-        N[1][3] = Szx + Sxz;
-        N[2][2] = -Sxx + Syy - Szz;
-        N[2][3] = Syz + Szy;
-        N[3][3] = -Sxx - Syy + Szz;
-        for (i = 0; i < 4; i++) {
-            for (k = i + 1; k < 4; k++) {
-                N[k][i] = N[i][k];
-            }
-        }
-    }
-    RD_EigenSymmetric4(N, V);
+    A[3][3] = -1.0f;
+    RD_EigenSymmetric4(A, V);
     for (i = 1; i < 4; i++) {
-        if (N[i][i] > N[best][best]) best = i;
+        if (A[i][i] > A[best][best]) {
+            best = i;
+        }
     }
-    qw = V[0][best];
-    qx = V[1][best];
-    qy = V[2][best];
-    qz = V[3][best];
-    qlen = sqrtf(qw * qw + qx * qx + qy * qy + qz * qz);
-    if (qlen < 1e-8f) {
-        qw = 1.0f; qx = qy = qz = 0.0f;
-    } else {
-        qw /= qlen; qx /= qlen; qy /= qlen; qz /= qlen;
+    thin = 1e30f;
+    wide = 0.0f;
+    for (i = 0; i < 4; i++) {
+        if (i == best || fabsf(V[3][i]) > 0.5f) {
+            continue;
+        }
+        thin = A[i][i] < thin ? A[i][i] : thin;
+        wide = A[i][i] > wide ? A[i][i] : wide;
     }
-    {
-        float xx = qx * qx, yy = qy * qy, zz = qz * qz;
-        float xy = qx * qy, xz = qx * qz, yz = qy * qz;
-        float wx = qw * qx, wy = qw * qy, wz = qw * qz;
-        R[0][0] = 1.0f - 2.0f * (yy + zz);
-        R[0][1] = 2.0f * (xy - wz);
-        R[0][2] = 2.0f * (xz + wy);
-        R[1][0] = 2.0f * (xy + wz);
-        R[1][1] = 1.0f - 2.0f * (xx + zz);
-        R[1][2] = 2.0f * (yz - wx);
-        R[2][0] = 2.0f * (xz - wy);
-        R[2][1] = 2.0f * (yz + wx);
-        R[2][2] = 1.0f - 2.0f * (xx + yy);
+    for (i = 0; i < 3; i++) {
+        axis[i] = V[i][best];
     }
-    for (k = 0; k < 3; k++) {
-        t[k] = cd[k] - (R[k][0] * cb[0] + R[k][1] * cb[1] + R[k][2] * cb[2]);
+    out->radius = 1.4f * (0.7f * sqrtf(thin > 0.0f ? thin : 0.0f) + 0.3f * sqrtf(wide));
+    if (out->radius < RD_SHAPE_MIN_RADIUS) {
+        out->radius = RD_SHAPE_MIN_RADIUS;
+    } else if (out->radius > RD_SHAPE_MAX_RADIUS) {
+        out->radius = RD_SHAPE_MAX_RADIUS;
     }
-    return n;
+    for (v = 0; v < count; v++) {
+        if (bone[v] == which) {
+            float t = 0.0f;
+            for (i = 0; i < 3; i++) {
+                t += (pos[v * 3 + i] - center[i]) * axis[i];
+            }
+            low = t < low ? t : low;
+            high = t > high ? t : high;
+        }
+    }
+    low += out->radius;
+    high -= out->radius;
+    if (high - low < 1.0f) {
+        const float mid = 0.5f * (low + high);
+        low = mid - 0.5f;
+        high = mid + 0.5f;
+    }
+    for (i = 0; i < 3; i++) {
+        out->ends[0][i] = center[i] + low * axis[i];
+        out->ends[1][i] = center[i] + high * axis[i];
+    }
+    return qtrue;
+}
+
+static void RD_HideShape(const rd_bone_shape_t* parent, rd_bone_shape_t* out) {
+    *out = *parent;
+    out->radius *= 0.6f;
+}
+
+void RD_DefaultShape(const rd_rig_t* rig, rd_bone_shape_t shape[RD_NUM_BONES]) {
+    int i;
+    for (i = 0; i < RD_NUM_BONES; i++) {
+        memcpy(shape[i].joint, rig->bones[i].head, sizeof(shape[i].joint));
+        memcpy(shape[i].ends[0], rig->bones[i].head, sizeof(shape[i].ends[0]));
+        memcpy(shape[i].ends[1], rig->bones[i].tail, sizeof(shape[i].ends[1]));
+        shape[i].radius = rig->bones[i].radius;
+    }
 }
 
 int RD_BuildDeathPose(const char* modelName, const char* headModelName, int deathAnim,
                       rd_read_file_fn readFile, rd_free_file_fn freeFile, rd_death_pose_t* out) {
-    const rd_rig_t* rig;
-    const char* headName;
-    rd_buf_t lowerBuf, upperBuf, headBuf, cfgBuf;
-    rd_md3_t lowerMd3, upperMd3, headMd3;
-    rd_norm_t norm;
-    rd_xform_t torsoXformIdle, torsoXformDeath, headXformIdle, headXformDeath;
-    rd_xform_t id;
-    rd_pose_samples_t samples;
-    float R[RD_NUM_BONES][3][3];
-    float T[RD_NUM_BONES][3];
-    float H[RD_NUM_BONES][3];
-    float P[RD_NUM_BONES][3];
-    int fitCount[RD_NUM_BONES];
-    int lowerFrame, upperFrame;
-    int deathLast[3] = {-1, -1, -1};
-    int lowerDeathFrame, upperDeathFrame;
-    int i, j, k;
-    char path[MAX_QPATH];
+    static const int defaultDeathFirst[3] = {0, 30, 60};
+    const rd_rig_t* rig = RD_GetRig(modelName);
+    rd_model_t model;
+    rd_xform_t id, torso, head, deathXforms[2];
+    rd_rigid_t fits[RD_NUM_BONES];
+    qboolean fitted[RD_NUM_BONES] = {qfalse};
+    qboolean shaped[RD_NUM_BONES] = {qfalse};
+    float* headVerts = NULL;
+    byte* bones = NULL;
+    int part, g, i, j, k, v, death, count, result = 0;
 
-    if (out) memset(out, 0, sizeof(*out));
-    if (!modelName || !modelName[0] || deathAnim < 0 || deathAnim > 2 ||
-        !readFile || !freeFile || !out) {
+    if (!out) {
         return 0;
     }
-    headName = (headModelName && headModelName[0]) ? headModelName : modelName;
-    rig = RD_GetRig(modelName);
-    memset(&norm, 0, sizeof(norm));
-    norm.scale = 1.0f;
-    memset(&lowerBuf, 0, sizeof(lowerBuf));
-    memset(&upperBuf, 0, sizeof(upperBuf));
-    memset(&headBuf, 0, sizeof(headBuf));
-    memset(&cfgBuf, 0, sizeof(cfgBuf));
-    memset(&samples, 0, sizeof(samples));
+    memset(out, 0, sizeof(*out));
+    if (deathAnim < 0 || deathAnim > 2 || !RD_LoadModel(modelName, headModelName, readFile, freeFile, &model)) {
+        return 0;
+    }
+    RD_DefaultShape(rig, out->shape);
     RD_Identity(&id);
-
-    for (i = 0; i < RD_PART_COUNT; i++) {
-        rd_buf_t* dst = i == RD_PART_LOWER ? &lowerBuf : (i == RD_PART_UPPER ? &upperBuf : &headBuf);
-        void* raw = NULL;
-        int len;
-        static const char* partNames[RD_PART_COUNT] = {"lower", "upper", "head"};
-        Com_sprintf(path, sizeof(path), "models/players/%s/%s.md3",
-                    i == RD_PART_HEAD ? headName : modelName, partNames[i]);
-        len = readFile(path, &raw);
-        if (len <= 0 || !raw) goto fail;
-        dst->data = (byte*)raw;
-        dst->size = (size_t)len;
-        dst->cap = (size_t)len;
-    }
+    death = model.deathFirst[deathAnim] >= 0 ? model.deathFirst[deathAnim] : defaultDeathFirst[deathAnim];
     {
-        void* raw = NULL;
-        int len;
-        Com_sprintf(path, sizeof(path), "models/players/%s/animation.cfg", modelName);
-        len = readFile(path, &raw);
-        if (!RD_ParseMD3(lowerBuf.data, (int)lowerBuf.size, &lowerMd3) ||
-            !RD_ParseMD3(upperBuf.data, (int)upperBuf.size, &upperMd3) ||
-            !RD_ParseMD3(headBuf.data, (int)headBuf.size, &headMd3)) {
-            if (raw) freeFile(raw);
-            goto fail;
+        const int lower = death < model.md3[RD_PART_LOWER].numFrames ? death : model.md3[RD_PART_LOWER].numFrames - 1;
+        const int upper = death < model.md3[RD_PART_UPPER].numFrames ? death : model.md3[RD_PART_UPPER].numFrames - 1;
+        const int frames[2] = {lower, upper};
+        RD_PlaceParts(&model, lower, upper, &torso, &head);
+        deathXforms[0] = id;
+        deathXforms[1] = torso;
+        bones = (byte*)malloc(SHADER_MAX_VERTEXES);
+        if (!bones) {
+            goto done;
         }
-        lowerFrame = rig->lower_frame;
-        upperFrame = rig->upper_frame;
-        if (len > 0 && raw) {
-            RD_ParseAnimationCfg((const char*)raw, len, lowerMd3.numFrames, upperMd3.numFrames,
-                                 &lowerFrame, &upperFrame, deathLast);
-            freeFile(raw);
-        }
-        if (lowerFrame < 0 || lowerFrame >= lowerMd3.numFrames) lowerFrame = 0;
-        if (upperFrame < 0 || upperFrame >= upperMd3.numFrames) upperFrame = 0;
-    }
-    RD_Identity(&torsoXformIdle);
-    RD_Identity(&headXformIdle);
-    if (!RD_GetTag(&lowerMd3, lowerFrame, "tag_torso", &torsoXformIdle)) {
-        RD_Identity(&torsoXformIdle);
-    }
-    {
-        rd_xform_t tagHead;
-        if (RD_GetTag(&upperMd3, upperFrame, "tag_head", &tagHead)) {
-            RD_Multiply(&torsoXformIdle, &tagHead, &headXformIdle);
-        } else {
-            headXformIdle = torsoXformIdle;
-        }
-    }
-    /* Same canonical normalization as RD_BuildIQM. */
-    {
-        float lowMin[3], lowMax[3], upMin[3], upMax[3], hdMin[3], hdMax[3];
-        qboolean hasLow = qfalse, hasUp = qfalse, hasHd = qfalse;
-        float height;
-        float minZ = 1e30f, maxZ = -1e30f;
-        RD_ScanBounds(&lowerMd3, lowerFrame, &id, &hasLow, lowMin, lowMax);
-        RD_ScanBounds(&upperMd3, upperFrame, &torsoXformIdle, &hasUp, upMin, upMax);
-        RD_ScanBounds(&headMd3, 0, &headXformIdle, &hasHd, hdMin, hdMax);
-        if (!hasLow && !hasUp && !hasHd) goto fail;
-        if (hasLow) {
-            for (k = 0; k < 3; k++) {
-                if (lowMin[k] < minZ) minZ = lowMin[k];
-                if (lowMax[k] > maxZ) maxZ = lowMax[k];
+        for (part = 0; part < 2; part++) {
+            const rd_skin_t* s = model.skins[part];
+            float* to = RD_ReadFrame(&model.md3[part], frames[part], &deathXforms[part], &count);
+            if (!to || count != s->numVerts) {
+                free(to);
+                goto done;
+            }
+            for (g = 0; g < RD_GROUP_COUNT; g++) {
+                const int bone = rd_groupBones[part][g];
+                const int size = RD_ListGroup(s, s->group, g);
+                RD_FitRigid(s->pos, to, s->list, size, 1, 3, &fits[bone]);
+                fitted[bone] = size >= RD_SKIN_MIN_GROUP;
+            }
+            free(to);
+            for (v = 0; v < count; v++) {
+                unsigned char index[4];
+                float weight[4];
+                RD_VertexWeights(s, part, v, &model.marks, 0u, index, weight);
+                bones[v] = index[0];
+            }
+            for (i = 0; i < RD_NUM_BONES; i++) {
+                const qboolean own = part == RD_PART_LOWER ? i == RD_BONE_PELVIS || (i >= RD_BONE_THIGH_L && i <= RD_BONE_CALF_R)
+                                                           : i != RD_BONE_PELVIS && i != RD_BONE_NECK &&
+                                                                 (i < RD_BONE_THIGH_L || i > RD_BONE_CALF_R);
+                if (own) {
+                    shaped[i] = RD_FitCapsule(s->pos, bones, i, count, &out->shape[i]);
+                }
             }
         }
-        if (hasUp) {
-            for (k = 0; k < 3; k++) {
-                if (upMin[k] < minZ) minZ = upMin[k];
-                if (upMax[k] > maxZ) maxZ = upMax[k];
-            }
-        }
-        if (hasHd) {
-            for (k = 0; k < 3; k++) {
-                if (hdMin[k] < minZ) minZ = hdMin[k];
-                if (hdMax[k] > maxZ) maxZ = hdMax[k];
-            }
-        }
-        height = maxZ - minZ;
-        if (height < 1.0f) height = 1.0f;
-        norm.scale = RD_CANON_HEIGHT / height;
-        norm.minZ = minZ;
-        if (hasUp) {
-            norm.cx = 0.5f * (upMin[0] + upMax[0]);
-            norm.cy = 0.5f * (upMin[1] + upMax[1]);
-        } else {
-            norm.cx = 0.0f;
-            norm.cy = 0.0f;
-        }
     }
-    {
-        static const int defaultDeathLast[3] = {29, 59, 89};
-        int df = deathLast[deathAnim] >= 0 ? deathLast[deathAnim] : defaultDeathLast[deathAnim];
-        lowerDeathFrame = df;
-        upperDeathFrame = df;
-        if (lowerDeathFrame >= lowerMd3.numFrames) lowerDeathFrame = lowerMd3.numFrames - 1;
-        if (upperDeathFrame >= upperMd3.numFrames) upperDeathFrame = upperMd3.numFrames - 1;
-        if (lowerDeathFrame < 0) lowerDeathFrame = 0;
-        if (upperDeathFrame < 0) upperDeathFrame = 0;
+    fits[RD_BONE_SPINE_03] = fits[RD_BONE_SPINE_01];
+    fitted[RD_BONE_SPINE_03] = fitted[RD_BONE_SPINE_01];
+    if (!fitted[RD_BONE_PELVIS] && !fitted[RD_BONE_SPINE_01]) {
+        goto done;
     }
-    RD_Identity(&torsoXformDeath);
-    RD_Identity(&headXformDeath);
-    if (!RD_GetTag(&lowerMd3, lowerDeathFrame, "tag_torso", &torsoXformDeath)) {
-        torsoXformDeath = torsoXformIdle;
+    if (!fitted[RD_BONE_PELVIS]) {
+        fits[RD_BONE_PELVIS] = fits[RD_BONE_SPINE_01];
     }
-    {
-        rd_xform_t tagHead;
-        if (RD_GetTag(&upperMd3, upperDeathFrame, "tag_head", &tagHead)) {
-            RD_Multiply(&torsoXformDeath, &tagHead, &headXformDeath);
-        } else {
-            headXformDeath = torsoXformDeath;
-        }
-    }
-    RD_CollectPoseSamples(&lowerMd3, lowerFrame, lowerDeathFrame, &id, &id,
-                          RD_PART_LOWER, rig, &norm, &samples);
-    RD_CollectPoseSamples(&upperMd3, upperFrame, upperDeathFrame,
-                          &torsoXformIdle, &torsoXformDeath,
-                          RD_PART_UPPER, rig, &norm, &samples);
-    {
-        int headIdleFrame = 0;
-        int headDeathFrame = 0;
-        if (headIdleFrame >= headMd3.numFrames) headIdleFrame = headMd3.numFrames - 1;
-        if (headDeathFrame >= headMd3.numFrames) headDeathFrame = headMd3.numFrames - 1;
-        RD_CollectPoseSamples(&headMd3, headIdleFrame, headDeathFrame,
-                              &headXformIdle, &headXformDeath,
-                              RD_PART_HEAD, rig, &norm, &samples);
+    headVerts = RD_ReadFrame(&model.md3[RD_PART_HEAD], 0, &model.head, &count);
+    if (headVerts) {
+        memset(bones, RD_BONE_NECK, (size_t)count);
+        shaped[RD_BONE_NECK] = RD_FitCapsule(headVerts, bones, RD_BONE_NECK, count, &out->shape[RD_BONE_NECK]);
     }
     for (i = 0; i < RD_NUM_BONES; i++) {
-        fitCount[i] = RD_FitRotation(&samples, i, R[i], T[i]);
+        if (!shaped[i]) {
+            RD_HideShape(&out->shape[i == RD_BONE_PELVIS ? RD_BONE_SPINE_01 : rig->bones[i].parent], &out->shape[i]);
+        }
     }
-    /* Use each bone's independently fitted rigid transform so the rendered
-     * ragdoll matches the vanilla death animation pose. Joint frames are
-     * derived from these transforms at spawn time; the hierarchy below is
-     * only a fallback for a bone with too few fitted vertices. */
-    for (i = 0; i < RD_NUM_BONES; i++) {
-        const rd_bone_def_t* bone = &rig->bones[i];
-        float mid[3];
-        int parent = bone->parent;
-        if (parent < 0) {
+    for (i = 0; i < 3; i++) {
+        for (j = 0; j < 3; j++) {
+            fits[RD_BONE_NECK].R[i][j] = 0.0f;
             for (k = 0; k < 3; k++) {
-                H[i][k] = R[i][k][0] * bone->head[0] + R[i][k][1] * bone->head[1] +
-                          R[i][k][2] * bone->head[2] + T[i][k];
-            }
-        } else {
-            float rel[3];
-            for (k = 0; k < 3; k++) rel[k] = bone->head[k] - rig->bones[parent].head[k];
-            for (k = 0; k < 3; k++) {
-                H[i][k] = H[parent][k] + R[parent][k][0] * rel[0] +
-                          R[parent][k][1] * rel[1] + R[parent][k][2] * rel[2];
+                fits[RD_BONE_NECK].R[i][j] += head.axis[k][i] * model.head.axis[k][j];
             }
         }
-        RD_BoneMid(bone, mid);
+    }
+    for (i = 0; i < 3; i++) {
+        fits[RD_BONE_NECK].t[i] = head.origin[i];
         for (k = 0; k < 3; k++) {
-            if (fitCount[i] >= 4) {
-                P[i][k] = R[i][k][0] * mid[0] + R[i][k][1] * mid[1] +
-                          R[i][k][2] * mid[2] + T[i][k];
-            } else {
-                float relMid[3];
-                relMid[0] = mid[0] - bone->head[0];
-                relMid[1] = mid[1] - bone->head[1];
-                relMid[2] = mid[2] - bone->head[2];
-                P[i][k] = H[i][k] + R[i][k][0] * relMid[0] +
-                          R[i][k][1] * relMid[1] + R[i][k][2] * relMid[2];
-            }
-            out->bones[i].pos[k] = P[i][k];
+            fits[RD_BONE_NECK].t[i] -= fits[RD_BONE_NECK].R[i][k] * model.head.origin[k];
         }
+    }
+
+    memcpy(out->shape[RD_BONE_SPINE_01].joint, model.marks.waist, sizeof(model.marks.waist));
+    memcpy(out->shape[RD_BONE_NECK].joint, model.marks.neck, sizeof(model.marks.neck));
+    for (k = 0; k < 3; k++) {
+        out->shape[RD_BONE_SPINE_03].joint[k] = 0.5f * (model.marks.waist[k] + model.marks.neck[k]);
+    }
+    for (part = 0; part < 2; part++) {
+        for (g = 1; g < RD_GROUP_COUNT; g++) {
+            const int bone = rd_groupBones[part][g];
+            const int parent = rig->bones[bone].parent;
+            if (!fitted[bone]) {
+                fits[bone] = fits[parent];
+                continue;
+            }
+            RD_Apply(part ? &model.torso : &id, model.skins[part]->joints[g], out->shape[bone].joint);
+        }
+    }
+    for (i = 0; i < RD_NUM_BONES; i++) {
+        float mid[3];
+        RD_BoneMid(&rig->bones[i], mid);
+        RD_RigidApply(&fits[i], mid, out->bones[i].pos);
         for (j = 0; j < 3; j++) {
             for (k = 0; k < 3; k++) {
-                out->bones[i].axis[j][k] = R[i][k][j];
+                out->bones[i].axis[j][k] = fits[i].R[k][j];
             }
         }
     }
     out->valid = 1;
-    free(samples.data);
-    freeFile(lowerBuf.data);
-    freeFile(upperBuf.data);
-    freeFile(headBuf.data);
-    return 1;
+    result = 1;
 
-fail:
-    if (lowerBuf.data) freeFile(lowerBuf.data);
-    if (upperBuf.data) freeFile(upperBuf.data);
-    if (headBuf.data) freeFile(headBuf.data);
-    free(samples.data);
-    return 0;
+done:
+    free(headVerts);
+    free(bones);
+    return result;
 }

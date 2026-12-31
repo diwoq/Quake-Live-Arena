@@ -2191,30 +2191,12 @@ qboolean CG_PlayerTeamSkins(centity_t* cent, refEntity_t* legs, refEntity_t* tor
 
     scale = CG_ColorScale();
 
-    {
-        int darken = cg_deadBodyDarken.integer;
-        qboolean dark = qfalse;
-
-        if (darken > 0) {
-            if (cent->currentState.powerups & (1 << PW_FREEZE)) {
-                dark = qtrue; /* preserve legacy freeze tint whenever enabled */
-            } else if (cent->currentState.eFlags & EF_DEAD) {
-                if (darken == 1) {
-                    dark = qtrue; /* legacy immediate darkening */
-                } else {
-                    if (!cent->deathTime) {
-                        cent->deathTime = cg.time;
-                    }
-                    dark = (cg.time - cent->deathTime) >= darken;
-                }
-            }
-        }
-        if (dark) {
-            Color_UnpackScale(legs, cg_deadBodyColor.integer, scale);
-            Color_UnpackScale(torso, cg_deadBodyColor.integer, scale);
-            Color_UnpackScale(head, cg_deadBodyColor.integer, scale);
-            return useEnemy;
-        }
+    if (cg_deadBodyDarken.integer && ((cent->currentState.eFlags & EF_DEAD) ||
+                                      (cent->currentState.powerups & (1 << PW_FREEZE)))) {
+        Color_UnpackScale(legs, cg_deadBodyColor.integer, scale);
+        Color_UnpackScale(torso, cg_deadBodyColor.integer, scale);
+        Color_UnpackScale(head, cg_deadBodyColor.integer, scale);
+        return useEnemy;
     }
 
     if (useEnemy) {
@@ -2614,7 +2596,7 @@ void CG_Player(centity_t* cent) {
     int clientNum;
     int renderfx;
     qboolean shadow;
-    float shadowPlane;
+    float shadowPlane = 0.0f;
     refEntity_t skull;
     refEntity_t powerup;
     int t;

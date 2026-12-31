@@ -37,8 +37,7 @@ static int			r_firstScenePoly;
 
 static int			r_numpolyverts;
 
-int r_numSkinnedPoses;
-float r_skinnedPoses[MAX_SKINNED_POSES][MAX_SKINNED_JOINTS * 12];
+static int r_numSkinnedPoses;
 
 void R_InitNextFrame( void ) {
 
@@ -192,40 +191,28 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
-	backEndData->entities[r_numentities].skinnedPose = 0;
+	backEndData->entities[r_numentities].skinnedPose = NULL;
 
 	r_numentities++;
 }
 
 void RE_AddSkinnedRefEntityToScene( const refEntity_t *ent, const float *poseMatrices, int numJoints ) {
-	int slot, n;
+	const int slot = r_numentities;
+	float *pose;
 
-	if ( !tr.registered ) {
+	if ( !poseMatrices || numJoints < 1 || numJoints > MAX_SKINNED_JOINTS || r_numSkinnedPoses >= MAX_SKINNED_POSES ) {
 		return;
 	}
-	if ( r_numentities >= MAX_REFENTITIES ) {
-		ri.Printf( PRINT_DEVELOPER, "RE_AddSkinnedRefEntityToScene: Dropping refEntity, reached MAX_REFENTITIES\n" );
+	RE_AddRefEntityToScene( ent );
+	if ( r_numentities == slot ) {
 		return;
 	}
-	if ( isnan_fp( &ent->origin[0] ) || isnan_fp( &ent->origin[1] ) || isnan_fp( &ent->origin[2] ) ) {
-		return;
+	if ( !backEndData->skinnedPoses ) {
+		backEndData->skinnedPoses = ri.Hunk_Alloc( MAX_SKINNED_POSES * sizeof( *backEndData->skinnedPoses ), h_low );
 	}
-	if ( (unsigned)ent->reType >= RT_MAX_REF_ENTITY_TYPE ) {
-		ri.Error( ERR_DROP, "RE_AddSkinnedRefEntityToScene: bad reType %i", ent->reType );
-	}
-	if ( !poseMatrices || numJoints <= 0 || numJoints > MAX_SKINNED_JOINTS || r_numSkinnedPoses >= MAX_SKINNED_POSES ) {
-		RE_AddRefEntityToScene( ent );
-		return;
-	}
-	slot = r_numSkinnedPoses;
-	n = numJoints * 12;
-	Com_Memcpy( r_skinnedPoses[slot], poseMatrices, (size_t)n * sizeof(float) );
-	r_numSkinnedPoses++;
-
-	backEndData->entities[r_numentities].e = *ent;
-	backEndData->entities[r_numentities].lightingCalculated = qfalse;
-	backEndData->entities[r_numentities].skinnedPose = slot + 1;
-	r_numentities++;
+	pose = backEndData->skinnedPoses[r_numSkinnedPoses++];
+	Com_Memcpy( pose, poseMatrices, numJoints * 12 * sizeof( float ) );
+	backEndData->entities[slot].skinnedPose = pose;
 }
 
 static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float r, float g, float b, int additive ) {

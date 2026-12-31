@@ -489,6 +489,459 @@
       <Optimization Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">MaxSpeed</Optimization>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">WIN32;NDEBUG;_WINDOWS;MISSIONPACK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\aabb.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\arena_allocator.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\bitset.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\block_allocator.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\body.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\broad_phase.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\capsule.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\compound.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\constraint_graph.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\contact.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\contact_solver.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\convex_manifold.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\core.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\distance.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\distance_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\dynamic_tree.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\height_field.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\hull.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\id_pool.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\island.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\manifold.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\math_functions.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\mesh.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\mesh_contact.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\motion_lock_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\motor_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\mover.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\mover_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\name_cache.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\parallel_for.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\parallel_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\physics_world.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\pogo_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\prismatic_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\recording.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\replay.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\revolute_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\scheduler.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\sensor.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\shape.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\simd.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\solver.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\solver_set.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\sphere.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\spherical_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\table.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\timer.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\tire_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\triangle_manifold.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\types.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\weld_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\wheel_joint.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\wide4.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\wide8.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\box3d\src\world_snapshot.c">
+      <AdditionalIncludeDirectories>..\..\code\box3d\include;..\..\code\box3d\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>BOX3D_DISABLE_AVX2;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <FloatingPointModel>Precise</FloatingPointModel>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <ObjectFileName>$(IntDir)box3d_%(Filename).obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\..\code\cgame\cg_ragdoll.c">
+      <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <AdditionalOptions>/experimental:c11atomics %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="..\..\code\ragdoll\ragdoll_rig.c" />
     <ClCompile Include="..\..\code\cgame\cg_scoreboard.c">
       <Optimization Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Disabled</Optimization>
       <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">WIN32;_DEBUG;_WINDOWS;MISSIONPACK;%(PreprocessorDefinitions)</PreprocessorDefinitions>

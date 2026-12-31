@@ -34,8 +34,7 @@ int r_firstScenePoly;
 
 int r_numpolyverts;
 
-int r_numSkinnedPoses;
-float r_skinnedPoses[MAX_SKINNED_POSES][MAX_SKINNED_JOINTS * 12];
+static int r_numSkinnedPoses;
 
 void R_InitNextFrame(void) {
     backEndData->commands.used = 0;
@@ -164,7 +163,7 @@ void RE_AddRefEntityToScene(const refEntity_t* ent) {
 
     backEndData->entities[r_numentities].e = *ent;
     backEndData->entities[r_numentities].lightingCalculated = qfalse;
-    backEndData->entities[r_numentities].skinnedPose = 0;
+    backEndData->entities[r_numentities].skinnedPose = NULL;
 
     CrossProduct(ent->axis[0], ent->axis[1], cross);
     backEndData->entities[r_numentities].mirrored = (DotProduct(ent->axis[2], cross) < 0.f);
@@ -173,40 +172,22 @@ void RE_AddRefEntityToScene(const refEntity_t* ent) {
 }
 
 void RE_AddSkinnedRefEntityToScene(const refEntity_t* ent, const float* poseMatrices, int numJoints) {
-    vec3_t cross;
-    int slot;
-    int n;
+    const int slot = r_numentities;
+    float* pose;
 
-    if (!tr.registered) {
+    if (!poseMatrices || numJoints < 1 || numJoints > MAX_SKINNED_JOINTS || r_numSkinnedPoses >= MAX_SKINNED_POSES) {
         return;
     }
-    if (r_numentities >= MAX_REFENTITIES) {
-        ri.Printf(PRINT_DEVELOPER, "RE_AddSkinnedRefEntityToScene: Dropping refEntity, reached MAX_REFENTITIES\n");
+    RE_AddRefEntityToScene(ent);
+    if (r_numentities == slot) {
         return;
     }
-    if (Q_isnan(ent->origin[0]) || Q_isnan(ent->origin[1]) || Q_isnan(ent->origin[2])) {
-        return;
+    if (!backEndData->skinnedPoses) {
+        backEndData->skinnedPoses = ri.Hunk_Alloc(MAX_SKINNED_POSES * sizeof(*backEndData->skinnedPoses), h_low);
     }
-    if ((int)ent->reType < 0 || ent->reType >= RT_MAX_REF_ENTITY_TYPE) {
-        ri.Error(ERR_DROP, "RE_AddSkinnedRefEntityToScene: bad reType %i", ent->reType);
-    }
-    if (!poseMatrices || numJoints <= 0 || numJoints > MAX_SKINNED_JOINTS || r_numSkinnedPoses >= MAX_SKINNED_POSES) {
-        RE_AddRefEntityToScene(ent);
-        return;
-    }
-    slot = r_numSkinnedPoses;
-    n = numJoints * 12;
-    Com_Memcpy(r_skinnedPoses[slot], poseMatrices, (size_t)n * sizeof(float));
-    r_numSkinnedPoses++;
-
-    backEndData->entities[r_numentities].e = *ent;
-    backEndData->entities[r_numentities].lightingCalculated = qfalse;
-    backEndData->entities[r_numentities].skinnedPose = slot + 1;
-
-    CrossProduct(ent->axis[0], ent->axis[1], cross);
-    backEndData->entities[r_numentities].mirrored = (DotProduct(ent->axis[2], cross) < 0.f);
-
-    r_numentities++;
+    pose = backEndData->skinnedPoses[r_numSkinnedPoses++];
+    Com_Memcpy(pose, poseMatrices, numJoints * 12 * sizeof(float));
+    backEndData->entities[slot].skinnedPose = pose;
 }
 
 void RE_AddDynamicLightToScene(const vec3_t org, float intensity, float r, float g, float b, int additive) {

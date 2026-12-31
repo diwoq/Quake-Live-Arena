@@ -500,12 +500,6 @@ static intptr_t CL_CgameSystemCallsInner(intptr_t* args) {
             return 0;
         case CG_CVAR_GENERATION:
             return Cvar_Generation();
-        case CG_CVAR_SETHELP:
-            Cvar_SetHelp(VMA(1), VMA(2));
-            return 0;
-        case CG_CMD_SETHELP:
-            Cmd_SetHelp(VMA(1), VMA(2));
-            return 0;
         case CG_CVAR_SET:
             Cvar_SetSafe(VMA(1), VMA(2));
             return 0;

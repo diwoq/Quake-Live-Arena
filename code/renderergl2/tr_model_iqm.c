@@ -1266,9 +1266,10 @@ static void ComputePoseMats(iqmData_t* data, int frame, int oldframe, float back
 }
 
 static void GetPoseMats(iqmData_t* data, int frame, int oldframe, float backlerp, float* poseMats) {
-    int sp = backEnd.currentEntity ? backEnd.currentEntity->skinnedPose : 0;
-    if (sp > 0 && sp <= MAX_SKINNED_POSES && data->num_joints > 0 && data->num_joints <= MAX_SKINNED_JOINTS) {
-        Com_Memcpy(poseMats, r_skinnedPoses[sp - 1], (size_t)data->num_joints * 12 * sizeof(float));
+    const float* pose = backEnd.currentEntity ? backEnd.currentEntity->skinnedPose : NULL;
+
+    if (pose && data->num_joints <= MAX_SKINNED_JOINTS) {
+        Com_Memcpy(poseMats, pose, data->num_joints * 12 * sizeof(float));
         return;
     }
     ComputePoseMats(data, frame, oldframe, backlerp, poseMats);

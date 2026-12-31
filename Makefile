@@ -2361,7 +2361,7 @@ endif
 
 $(B)/box3d/%.o: $(BOX3DDIR)/src/%.c
 	$(echo_cmd) "BOX3D_CC $<"
-	$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -I$(BOX3DDIR)/include -I$(BOX3DDIR)/src -std=gnu17 -fno-fast-math -ffp-contract=off -w -o $@ -c $<
+	$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -I$(BOX3DDIR)/include -I$(BOX3DDIR)/src -DBOX3D_DISABLE_AVX2 -std=gnu17 -fno-fast-math -ffp-contract=off -w -o $@ -c $<
 
 $(B)/$(BASEGAME)/cgame/ragdoll_rig.o: $(RAGDOLLDIR)/ragdoll_rig.c
 	$(DO_CGAME_CC)
@@ -2402,8 +2402,9 @@ $(B)/$(CLIENTBIN)-config.json: $(WEBDIR)/client-config.json
 	$(Q)cp $< $@
 
 OBJ = $(Q3OBJ) $(Q3R2OBJ) $(Q3R1OBJ) $(Q3RVKOBJ) $(JPGOBJ) \
-  $(Q3GOBJ) $(Q3CGOBJ) $(BOX3DOBJ) $(Q3UIOBJ)
+  $(Q3GOBJ) $(Q3CGOBJ) $(Q3UIOBJ)
 STRINGOBJ = $(Q3R2STRINGOBJ)
+OBJ += $(BOX3DOBJ)
 
 copyfiles: release
 	@if [ ! -d $(COPYDIR)/$(BASEGAME) ]; then echo "You need to set COPYDIR to where your Quake Live data is!"; fi

@@ -28,13 +28,6 @@ static void CG_ResetEntity(centity_t* cent) {
 
     cent->trailTime = cg.snap->serverTime;
     cent->leadTrTime = cent->currentState.pos.trTime;
-    if (cent->currentState.eFlags & EF_DEAD) {
-        if (!cent->deathTime) {
-            cent->deathTime = cg.snap->serverTime;
-        }
-    } else {
-        cent->deathTime = 0;
-    }
 
     VectorCopy(cent->currentState.origin, cent->lerpOrigin);
     VectorCopy(cent->currentState.angles, cent->lerpAngles);
@@ -126,11 +119,8 @@ void CG_SteadyOrigin(const centity_t* cent, float f, vec3_t origin) {
     }
 }
 
-static void CG_TransitionEntity(centity_t* cent, int oldServerTime) {
+static void CG_TransitionEntity(centity_t* cent) {
     int i;
-    qboolean hadCurrent = (cent->snapShotTime == oldServerTime && oldServerTime > 0);
-    qboolean wasDead = (cent->currentState.eFlags & EF_DEAD) != 0;
-    int oldClient = cent->currentState.clientNum;
 
     VectorCopy(cent->nextSteady, cent->steady);
     cent->stuckAxes = 0;
@@ -149,13 +139,6 @@ static void CG_TransitionEntity(centity_t* cent, int oldServerTime) {
 
     cent->currentState = cent->nextState;
     cent->currentValid = qtrue;
-    if (cent->currentState.eFlags & EF_DEAD) {
-        if (!wasDead || !hadCurrent || oldClient != cent->currentState.clientNum || !cent->deathTime) {
-            cent->deathTime = cg.snap->serverTime;
-        }
-    } else {
-        cent->deathTime = 0;
-    }
 
     if (!cent->interpolate) {
         CG_ResetEntity(cent);
@@ -397,7 +380,6 @@ void CG_SetInitialSnapshot(snapshot_t* snap) {
 static void CG_TransitionSnapshot(void) {
     centity_t* cent;
     snapshot_t* oldFrame;
-    int oldServerTime;
     int i;
 
     if (!cg.snap) {
@@ -408,7 +390,6 @@ static void CG_TransitionSnapshot(void) {
     }
 
     CG_ExecuteNewServerCommands(cg.nextSnap->serverCommandSequence);
-    oldServerTime = cg.snap->serverTime;
 
     if (cg.mapRestart) {
     }
@@ -429,7 +410,7 @@ static void CG_TransitionSnapshot(void) {
 
     for (i = 0; i < cg.snap->numEntities; i++) {
         cent = &cg_entities[cg.snap->entities[i].number];
-        CG_TransitionEntity(cent, oldServerTime);
+        CG_TransitionEntity(cent);
 
         if ((cent->currentState.eType == ET_MISSILE || cent->currentState.eType == ET_GRAPPLE) &&
             cent->currentState.weapon == WP_GRAPPLING_HOOK &&

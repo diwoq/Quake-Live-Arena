@@ -1,4 +1,3 @@
-// spsc_ring.h
 #ifndef SPSC_RING_H
 #define SPSC_RING_H
 
@@ -12,24 +11,21 @@
 #define SPSC_CACHE_LINE 64
 #endif
 
+#ifdef _MSC_VER
+#define SPSC_ALIGN(n) __declspec(align(n))
+#else
 #define SPSC_ALIGN(n) __attribute__((aligned(n)))
+#endif
 
 typedef struct {
-    _Atomic uint32_t head;          // written by producer, read by consumer
+    _Atomic uint32_t head;
     char pad1[SPSC_CACHE_LINE - sizeof(_Atomic uint32_t)];
-    _Atomic uint32_t tail;          // written by consumer, read by producer
+    _Atomic uint32_t tail;
     char pad2[SPSC_CACHE_LINE - sizeof(_Atomic uint32_t)];
-    uint32_t capacity;              // must be a power of two
-    // elements follow the header; see spsc_ring_init
+    uint32_t capacity;
+
 } spsc_ring_t;
 
-/*
- * Initialise a ring buffer in caller-provided storage.
- * `storage` must have room for the ring header plus `capacity` elements of
- * the size passed to spsc_ring_push/spsc_ring_pop, and be suitably aligned
- * (e.g. SPSC_ALIGN(SPSC_CACHE_LINE)).
- * `capacity` must be a power of two and >= 2.
- */
 static inline spsc_ring_t *spsc_ring_init(void *storage, uint32_t capacity)
 {
     spsc_ring_t *ring = (spsc_ring_t *)storage;
@@ -39,10 +35,6 @@ static inline spsc_ring_t *spsc_ring_init(void *storage, uint32_t capacity)
     return ring;
 }
 
-/*
- * Push one element. Returns false if the ring is full.
- * Called only by the producer thread.
- */
 static inline bool spsc_ring_push(spsc_ring_t *ring,
                                   size_t element_size,
                                   const void *element)
@@ -61,10 +53,6 @@ static inline bool spsc_ring_push(spsc_ring_t *ring,
     return true;
 }
 
-/*
- * Pop one element. Returns false if the ring is empty.
- * Called only by the consumer thread.
- */
 static inline bool spsc_ring_pop(spsc_ring_t *ring,
                                  void *data,
                                  size_t element_size)
@@ -84,4 +72,4 @@ static inline bool spsc_ring_pop(spsc_ring_t *ring,
     return true;
 }
 
-#endif // SPSC_RING_H
+#endif

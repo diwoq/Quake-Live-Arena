@@ -1,26 +1,3 @@
-/*
-===========================================================================
-Box3D client-side ragdoll dead bodies for Quake Live.
-
-Design notes:
-  * Physics uses ONE canonical humanoid rig for every player model. Actual
-    models only provide a view mesh normalized to the canonical bind space in
-    ragdoll_rig.c. cg_forceEnemyModel / cg_forceTeamModel therefore cannot
-    change the simulation.
-  * Simulation runs on a dedicated worker thread that exclusively owns the
-    Box3D world and all physics bodies. The main/client thread only prepares
-    map mesh data once, queues deterministic timestamped server/visual events,
-    and reads a published render snapshot, so physics steps never stall input
-    or rendering.
-  * Simulation runs on a fixed 60 Hz timeline anchored to server time.
-    Server events are queued with deterministic tick timestamps and executed in
-    sorted order before the matching step. A short history of fixed-step
-    transforms is published for smooth render interpolation.
-  * No server/protocol changes: reactions are derived only from existing
-    server entity events (death, obituary, gib, missile, rail, bullet, shotgun)
-    and existing mover/player entity trajectories.
-===========================================================================
-*/
 #include "cg_local.h"
 #include "../ragdoll/ragdoll_rig.h"
 #include "../box3d/include/box3d/box3d.h"
@@ -34,10 +11,6 @@ Design notes:
 
 #include "spsc_ring.h"
 
-#define CORPSE_LIFETIME_DEFAULT 6500
-#define CORPSE_LIFETIME_MIN 1000
-#define CORPSE_LIFETIME_MAX 30000
-
 #define CG_RAGDOLL_MAX 64
 #define CG_GIB_MAX 192
 #define CG_RAGDOLL_DEFAULT_MAX 16
@@ -48,55 +21,42 @@ Design notes:
 
 #define CG_RAGDOLL_PHYS_SCALE 0.025f
 #define CG_RAGDOLL_GRAVITY 20.0f
-/* Box3D ragdoll capsules carry a little less effective drag/ground stopping
- * than the server dead-player box. Scale inherited death velocity slightly so
- * the physical corpse does not overshoot the authoritative server corpse and
- * then get dragged back by the anchor tether. */
+
 #define CG_RAGDOLL_SPAWN_VELOCITY_SCALE 0.85f
 #define CG_RAGDOLL_STEP (1.0f / 60.0f)
 #define CG_RAGDOLL_SUBSTEPS 4
 #define CG_RAGDOLL_CORPSE_EXPIRE_GRACE 100
 #define CG_RAGDOLL_PLAYER_TIMEOUT 30000
-#define CG_RAGDOLL_GIB_DEFAULT_LIFETIME 30000
-#define CG_RAGDOLL_GIB_MAX_LIFETIME 60000
+#define CG_RAGDOLL_GIB_MIN_LIFETIME 1000
+#define CG_RAGDOLL_GIB_MAX_LIFETIME 30000
+#define CG_RAGDOLL_CORPSE_SINK 5000
+#define CG_RAGDOLL_CORPSE_LIFETIME 6500
 
-/* Fixed deterministic explosion profile. These are compile-time constants so
- * clients with different configs still simulate identical ragdoll reactions. */
 #define CG_RAGDOLL_EXPLODE_RADIUS 128.0f
 #define CG_RAGDOLL_EXPLODE_IMPULSE 10.0f
 #define CG_RAGDOLL_EXPLODE_GIB_THRESHOLD 6.0f
 
-#define CG_RAGDOLL_MAP_CACHE_VERSION 1
-#ifdef NDEBUG
-#define CG_RAGDOLL_DEBUG_ENABLED 0
-#else
-#define CG_RAGDOLL_DEBUG_ENABLED 1
-#endif
-#if CG_RAGDOLL_DEBUG_ENABLED
-#define CG_RAGDOLL_DEBUG_LOG "ragdoll_debug.log"
-#endif
-
 #define RD_RENDER_HISTORY 8
 #define CG_IN_RING_CAPACITY 2048u
 #define CG_OUT_RING_CAPACITY 1024u
-#define CG_SNAPSHOT_SLOTS 4
+#define CG_SNAPSHOT_SLOTS 5
+#define CG_RAGDOLL_SANE_LIMIT 1.0e6f
 #define RD_RING_STORAGE_BYTES(cap, type) (sizeof(spsc_ring_t) + (size_t)(cap) * sizeof(type))
 
-/* Mesh gibs are light fragments, not full player ragdolls. The reaction
- * scale makes lighter parts (head, arms, torso) respond much more strongly
- * to explosions/hits than heavy lower-body fragments. */
 #define CG_RAGDOLL_GIB_DENSITY 120.0f
+#define CG_RAGDOLL_MIN_MASS_SHARE 0.15f
+#define CG_RAGDOLL_BLOOD_BURST 10
+#define CG_RAGDOLL_GIB_SPREAD 2.6f
+#define CG_RAGDOLL_GIB_EXPLOSIVE_SPREAD 4.5f
+#define CG_RAGDOLL_BLOOD_DROPS 12
+#define CG_RAGDOLL_BLOOD_STEP 14.0f
+#define CG_RAGDOLL_MAX_JOINT_GAP 16.0f
 #define CG_RAGDOLL_GIB_REACTION_MASS 20.0f
 #define CG_RAGDOLL_GIB_REACTION_MIN 0.85f
 #define CG_RAGDOLL_GIB_REACTION_MAX 3.6f
 #define CG_RAGDOLL_GIB_LINEAR_DAMPING 0.035f
 #define CG_RAGDOLL_GIB_ANGULAR_DAMPING 0.28f
 
-/* Server corpse anchor / soft whole-body tether. The server dead-body box is
- * mins.z = -24, maxs.z = -8 around the player origin after death, so its
- * collision center is origin.z - 16. The ragdoll may be thrown away by local
- * impacts but a translation-only spring/damper pulls its mass center back to
- * that anchor and keeps server-hit/gib positions consistent. */
 #define CG_RAGDOLL_CORPSE_CENTER_Z (-16.0f)
 #define CG_RAGDOLL_TETHER_STIFFNESS 20.0f
 #define CG_RAGDOLL_TETHER_DAMPING 5.5f
@@ -108,30 +68,23 @@ Design notes:
 #define CG_RAGDOLL_TETHER_DEADZONE_XY (0.25f * CG_RAGDOLL_PHYS_SCALE)
 #define CG_RAGDOLL_TETHER_DEADZONE_Z (4.0f * CG_RAGDOLL_PHYS_SCALE)
 #define CG_RAGDOLL_TETHER_MAX_ACCEL 70.0f
-/* If the authoritative corpse anchor is far from the physical COM (e.g. the
- * body was blocked by geometry or the corpse entity left the client PVS and
- * was reacquired elsewhere), slide the whole articulated body toward it. This
- * keeps the rendered corpse near the server-hittable corpse instead of letting
- * the tether drag it back slowly. */
+
 #define CG_RAGDOLL_TETHER_SYNC_DISTANCE (32.0f * CG_RAGDOLL_PHYS_SCALE)
 #define CG_RAGDOLL_TETHER_SYNC_MAX_STEP 0.20f
-/* Safety fallback if an anchor-observation heartbeat is ever lost. */
+
 #define CG_RAGDOLL_ANCHOR_OBSERVE_TIMEOUT_MS 1000
 #define CG_RAGDOLL_ANCHOR_HEARTBEAT_MS 100
 #define CG_RAGDOLL_GIB_ANCHOR_ENVELOPE 24.0f
 
 #define RD_GIB_MAX_SUBPARTS 3
 #define RD_GIB_MAX_PIECES 7
-/* Temporarily keep only the head + body + legs break set; detailed region-cut
- * variants are disabled until the filtered piece meshes look right for all
- * models. */
+
 #define RD_GIB_BREAK_VARIANTS 1
 
-/* Render sub-model (IQM mesh + skin + color group) attached to one gib body. */
 typedef struct {
     qhandle_t model;
     qhandle_t skin;
-    int colorPart; /* RD_PART_LOWER / UPPER / HEAD */
+    int colorPart;
 } rd_gib_subpart_t;
 
 enum {
@@ -154,9 +107,9 @@ typedef struct {
     int boneCount;
     int subCount;
     struct {
-        int modelPart; /* RD_MODEL_* */
-        int skinPart;  /* RD_PART_* */
-        int colorPart; /* RD_PART_* */
+        int modelPart;
+        int skinPart;
+        int colorPart;
     } sub[RD_GIB_MAX_SUBPARTS];
 } rd_gib_piece_def_t;
 
@@ -165,14 +118,6 @@ typedef struct {
     int pieces[RD_GIB_MAX_PIECES];
 } rd_gib_break_def_t;
 
-/* Break variants are partitions of the 12 rig bones into articulated
- * sub-ragdolls. Internal joints inside a piece stay active; joints crossing
- * pieces are cut.
- *  0: head + upper(6) + lower(5)                              = 3 pieces
- *  1: head + core(pelvis/spine/arms) + left leg + right leg   = 4 pieces
- *  2: head + upper + pelvis + left leg + right leg            = 5 pieces
- *  3: head + torso + pelvis + 2 arms + 2 legs                 = 7 pieces
- */
 static const rd_gib_piece_def_t cg_gibPieceDefs[RD_GIB_PIECE_COUNT] = {
     [RD_GIB_PIECE_HEAD] = {
         RD_BONE_NECK, { RD_BONE_NECK }, 1, 1,
@@ -225,22 +170,11 @@ static const rd_gib_piece_def_t cg_gibPieceDefs[RD_GIB_PIECE_COUNT] = {
 
 static const rd_gib_break_def_t cg_gibBreaks[RD_GIB_BREAK_VARIANTS] = {
     { 3, { RD_GIB_PIECE_HEAD, RD_GIB_PIECE_UPPER, RD_GIB_PIECE_LOWER } },
-    /* Temporarily disabled detailed break sets:
-    { 4, { RD_GIB_PIECE_HEAD, RD_GIB_PIECE_CORE, RD_GIB_PIECE_LEG_L, RD_GIB_PIECE_LEG_R } },
-    { 5, { RD_GIB_PIECE_HEAD, RD_GIB_PIECE_UPPER, RD_GIB_PIECE_PELVIS,
-           RD_GIB_PIECE_LEG_L, RD_GIB_PIECE_LEG_R } },
-    { 7, { RD_GIB_PIECE_HEAD, RD_GIB_PIECE_TORSO, RD_GIB_PIECE_PELVIS,
-           RD_GIB_PIECE_ARM_L, RD_GIB_PIECE_ARM_R, RD_GIB_PIECE_LEG_L, RD_GIB_PIECE_LEG_R } }
-    */
+
 };
 
-/* One fixed 60 Hz tick of rendering latency guarantees smooth interpolation
- * against asynchronously simulated physics without blocking the main thread. */
 #define CG_RAGDOLL_RENDER_TICK_DELAY 1.0f
 
-/* Box3D's thread/wake primitives are in timer.c and linked with every cgame
- * module (BOX3DOBJ). Only the idle wake semaphore and thread create/join are
- * needed; all producer/consumer data transfer uses lock-free SPSC rings. */
 typedef struct b3Semaphore b3Semaphore;
 typedef struct b3Thread b3Thread;
 typedef void b3ThreadFunction(void* context);
@@ -262,8 +196,9 @@ typedef struct cg_ragdoll_s {
     qboolean headless;
     qboolean bodyAttached;
     qboolean followServerLifetime;
-    qboolean deathPoseStart;
+    qboolean loose;
     qboolean dormant;
+    qboolean overLimit;
     qboolean pendingHeadshot;
     vec3_t pendingHeadshotDir;
     int uid;
@@ -279,6 +214,8 @@ typedef struct cg_ragdoll_s {
     qhandle_t skins[RD_PART_COUNT];
     int gibVariant;
     const rd_rig_t* rig;
+    float scale;
+    rd_bone_shape_t shape[RD_NUM_BONES];
     vec3_t modelOrigin;
     vec3_t modelAxisUnit[3];
     b3BodyId bodies[RD_NUM_BONES];
@@ -310,6 +247,8 @@ typedef struct cg_gib_s {
     int expireTimeMs;
     int spawnOrder;
     const rd_rig_t* rig;
+    float scale;
+    rd_bone_shape_t shape[RD_NUM_BONES];
     int subCount;
     rd_gib_subpart_t subparts[RD_GIB_MAX_SUBPARTS];
     int boneCount;
@@ -383,11 +322,10 @@ typedef struct rd_event_s {
     float impulse;
     float gibThreshold;
 
-    /* Spawn payload (death or gib-without-prior-ragdoll). Model handles are
-     * registered on the main thread before the event reaches the worker. */
     vec3_t spawnOrigin;
     vec3_t spawnAxis[3];
-    vec3_t spawnVel; /* m/s, physics space */
+    vec3_t spawnVel;
+    float modelScale;
     int deathTimeMs;
     int hasDeathPose;
     int spawnDormant;
@@ -397,7 +335,6 @@ typedef struct rd_event_s {
     qhandle_t models[RD_MODEL_COUNT];
     qhandle_t skins[RD_PART_COUNT];
 
-    /* Mover payload. */
     int moverModelIndex;
     trajectory_t moverPos;
     trajectory_t moverApos;
@@ -410,21 +347,18 @@ typedef struct {
 } rd_recent_hit_t;
 
 typedef struct {
-    char magic[4];
-    int version;
-    unsigned int mapHash;
-    int bspLength;
-    int vertexCount;
-    int indexCount;
-} rd_map_cache_header_t;
-
-typedef struct {
     int maxRagdolls;
     int maxGibs;
     int gibLifetime;
-    int gibMode;
-    int corpseLifetime;
+    int mode;
 } rd_worker_cfg_t;
+
+enum {
+    RD_MODE_OFF = 0,
+    RD_MODE_GORE,
+    RD_MODE_CLEAN,
+    RD_MODE_WHOLE
+};
 
 typedef struct {
     double renderMs;
@@ -444,7 +378,6 @@ typedef struct {
 
 enum {
     RD_VIS_LOCAL_REACT = 0,
-    RD_VIS_QL_SPARKS,
     RD_VIS_QL_GIBS
 };
 
@@ -473,6 +406,7 @@ typedef struct {
 typedef struct {
     qboolean active;
     qboolean hidden;
+    qboolean overLimit;
     qboolean dormant;
     qboolean headless;
     qboolean bodyAttached;
@@ -484,11 +418,13 @@ typedef struct {
     int lifeId;
     int deathTimeMs;
     int expireTimeMs;
+    int attachTimeMs;
     int anchorEntityNum;
     int anchorLastSeenMs;
     vec3_t anchorOrigin;
     vec3_t anchorVel;
     const rd_rig_t* rig;
+    float scale;
     qhandle_t partModels[RD_PART_COUNT];
     qhandle_t partSkins[RD_PART_COUNT];
     vec3_t modelOrigin;
@@ -506,6 +442,7 @@ typedef struct {
     int ownerEntityNum;
     int deathTimeMs;
     const rd_rig_t* rig;
+    float scale;
     int subCount;
     rd_gib_subpart_t subparts[RD_GIB_MAX_SUBPARTS];
     int repBone;
@@ -589,7 +526,6 @@ typedef struct {
     vec3_t origin;
 } rd_pending_anchor_t;
 
-/* Worker-owned physics state. */
 static cg_ragdoll_t cg_ragdolls[CG_RAGDOLL_MAX];
 static cg_gib_t cg_gibs[CG_GIB_MAX];
 static cg_mover_t cg_movers[CG_MOVER_MAX];
@@ -604,7 +540,7 @@ static cg_submodel_t cg_submodels[CG_SUBMODEL_MAX];
 static int cg_numSubmodels;
 
 static b3WorldId cg_physWorld = { 0 };
-static b3BodyId cg_physMapBody = b3_nullBodyId;
+static b3BodyId cg_physMapBody = { 0 };
 static b3MeshData* cg_physMapMesh = NULL;
 static qboolean cg_physWorldTried = qfalse;
 static qboolean cg_physWorldReady = qfalse;
@@ -617,13 +553,11 @@ static qboolean cg_workerEventWarned = qfalse;
 static qboolean cg_workerOutputWarned = qfalse;
 static int cg_snapshotGeneration = 0;
 
-/* Main-thread map preparation staging consumed once by the worker. */
 static rd_mesh_builder_t cg_mapStagingMesh;
 static qboolean cg_mapStagingReady = qfalse;
 static qboolean cg_mapPrepareTried = qfalse;
-static qboolean cg_mapWarned = qfalse;
+static qboolean cg_mapUsable = qfalse;
 
-/* Main-side event producers and render state. */
 static int cg_ragdollEventTime = 0;
 static cg_mover_seen_t cg_moverSeen[CG_MOVER_MAX];
 #define CG_DEATH_TRACK_MAX 256
@@ -664,7 +598,7 @@ static qboolean cg_anchorStateValid[MAX_CLIENTS];
 static entityState_t cg_anchorState[MAX_CLIENTS];
 static int cg_anchorStateTimeMs[MAX_CLIENTS];
 static cg_pending_death_t cg_pendingDeaths[MAX_CLIENTS];
-#define CG_DEATH_POSE_CACHE_SIZE 64
+#define CG_DEATH_POSE_CACHE_SIZE 129
 static cg_death_pose_cache_t cg_deathPoseCache[CG_DEATH_POSE_CACHE_SIZE];
 static int cg_deathPoseCacheNext = 0;
 #define CG_RAGDOLL_MODEL_CACHE_SIZE 32
@@ -682,16 +616,8 @@ static qboolean cg_worldWarnPrinted = qfalse;
 static qboolean cg_eventWarnPrinted = qfalse;
 static qboolean cg_outputWarnPrinted = qfalse;
 
-/* Debug instrumentation (main thread only, compiled out in release). */
-#if CG_RAGDOLL_DEBUG_ENABLED
-static int cg_ragdollDebugSession = 0;
-static qboolean cg_ragdollDebugLogWarned = qfalse;
-#endif
 static int cg_ragdollDrawSlotOverride = -1;
 
-/* Lock-free queues and thread state. Main is the sole producer on cg_inRing
- * and sole consumer on cg_outRing; the worker is the opposite. Snapshot
- * slots are owned via atomic bitmask and never overwritten while main reads. */
 static SPSC_ALIGN(SPSC_CACHE_LINE) unsigned char cg_inRingStorage[
     RD_RING_STORAGE_BYTES(CG_IN_RING_CAPACITY, rd_msg_t)];
 static SPSC_ALIGN(SPSC_CACHE_LINE) unsigned char cg_outRingStorage[
@@ -706,15 +632,24 @@ static _Atomic bool cg_workerWaiting = false;
 static _Atomic uint32_t cg_snapshotFreeMask = 0;
 
 static rd_pub_snapshot_t cg_pubSlots[CG_SNAPSHOT_SLOTS];
-static rd_pub_snapshot_t cg_render;
-static float cg_renderTicks = 0.0f;
+static rd_pub_snapshot_t cg_renderEmpty;
+static rd_pub_snapshot_t* cg_renderNow = &cg_renderEmpty;
+static int cg_renderSlot = -1;
+#define cg_render (*cg_renderNow)
+static double cg_renderTicks = 0.0;
 
 static cg_ragdoll_color_cache_t cg_ragColors[CG_RAGDOLL_MAX];
 static cg_gib_color_cache_t cg_gibColors[CG_GIB_MAX];
 static int cg_ragDrawnUid[CG_RAGDOLL_MAX];
 static int cg_ragDrawnFrame[CG_RAGDOLL_MAX];
 
-/* Main-side lifecycle state. */
+typedef struct {
+    int uid;
+    int drops;
+    vec3_t origin;
+} rd_blood_trail_t;
+static rd_blood_trail_t cg_bloodTrails[CG_GIB_MAX];
+
 static qboolean cg_ragdollHasState = qfalse;
 static int64_t cg_mainLastFloorTick = 0;
 static qboolean cg_frameQueued = qfalse;
@@ -741,12 +676,7 @@ static void CG_RagdollDrainOutput(void);
 static int CG_RagdollAcquireSnapshotSlot(void);
 static const entityState_t* CG_RagdollFindSnapshotEntity(int number);
 static void CG_RagdollReleaseSnapshotSlot(int slot);
-static void CG_RagdollDebugLogPublished(void);
 static void CG_RagdollPubSampleBone(const rd_pub_ragdoll_t* r, int bone, b3Pos* pos, b3Quat* rot);
-
-/* ------------------------------------------------------------------------- */
-/* Small utilities                                                           */
-/* ------------------------------------------------------------------------- */
 
 static int RD_ReadI32(const byte* p) {
     int v;
@@ -761,95 +691,13 @@ static float RD_ReadF32(const byte* p) {
     return f;
 }
 
-static uint32_t RD_HashBytes(const void* data, int len, uint32_t seed) {
-    const byte* p = (const byte*)data;
-    uint32_t h = seed ? seed : 2166136261u;
-    int i;
-    for (i = 0; i < len; i++) {
-        h ^= p[i];
-        h *= 16777619u;
-    }
-    return h;
-}
-
-static int CG_RagdollDebugLocalClient(void) {
-    if (cg.snap && cg.snap->ps.clientNum >= 0 && cg.snap->ps.clientNum < MAX_CLIENTS) {
-        return cg.snap->ps.clientNum;
-    }
-    if (cg.predictedPlayerState.clientNum >= 0 &&
-        cg.predictedPlayerState.clientNum < MAX_CLIENTS) {
-        return cg.predictedPlayerState.clientNum;
-    }
-    return cg.clientNum;
-}
-
-#if CG_RAGDOLL_DEBUG_ENABLED
-static void CG_RagdollDebugWrite(const char* text, qboolean truncateFile) {
-    fileHandle_t f = 0;
-    int mode = truncateFile ? FS_WRITE : FS_APPEND;
-    if (!text || !text[0]) return;
-    if (trap_FS_FOpenFile(CG_RAGDOLL_DEBUG_LOG, &f, mode) < 0 || !f) {
-        if (!cg_ragdollDebugLogWarned) {
-            cg_ragdollDebugLogWarned = qtrue;
-            CG_Printf("ragdoll: could not open debug log %s\n", CG_RAGDOLL_DEBUG_LOG);
-        }
-        return;
-    }
-    trap_FS_Write(text, (int)strlen(text), f);
-    trap_FS_FCloseFile(f);
-}
-
-static void CG_RagdollLog(const char* fmt, ...) {
-    char body[3072];
-    char line[3200];
-    va_list ap;
-    int n;
-    va_start(ap, fmt);
-    vsnprintf(body, sizeof(body), fmt, ap);
-    va_end(ap);
-    n = snprintf(line, sizeof(line), "[T=%d F=%d] %s\n", cg.time, cg.clientFrame, body);
-    if (n < 0) return;
-    if (n >= (int)sizeof(line)) {
-        line[sizeof(line) - 2] = '\n';
-        line[sizeof(line) - 1] = '\0';
-    }
-    CG_RagdollDebugWrite(line, qfalse);
-}
-
-static void CG_RagdollDebugSessionStart(void) {
-    char home[MAX_OSPATH];
-    char game[MAX_OSPATH];
-    char header[2048];
-    int n;
-    cg_ragdollDebugSession++;
-    cg_ragdollDebugLogWarned = qfalse;
-    home[0] = '\0';
-    game[0] = '\0';
-    trap_Cvar_VariableStringBuffer("fs_homepath", home, sizeof(home));
-    trap_Cvar_VariableStringBuffer("fs_game", game, sizeof(game));
-    n = snprintf(header, sizeof(header),
-                 "==== RAGDOLL DEBUG SESSION %d map=%s cgTime=%d cgClient=%d home=%s game=%s ====\n",
-                 cg_ragdollDebugSession, cgs.mapname, cg.time, cg.clientNum,
-                 home[0] ? home : "?", game[0] ? game : "?");
-    if (n > 0) {
-        CG_RagdollDebugWrite(header, qtrue);
-    }
-    CG_Printf("ragdoll: debug log reset: %s/%s/%s\n",
-              home[0] ? home : "?", game[0] ? game : "?",
-              CG_RAGDOLL_DEBUG_LOG);
-}
-#else
-#define CG_RagdollLog(...) ((void)0)
-static void CG_RagdollDebugSessionStart(void) { }
-#endif
-
 static float RD_HashFloat(uint32_t h) {
     h ^= h >> 16;
     h *= 0x7feb352du;
     h ^= h >> 15;
     h *= 0x846ca68bu;
     h ^= h >> 16;
-    return (float)(h & 0xffffffu) / (float)0x1000000u; /* [0,1) */
+    return (float)(h & 0xffffffu) / (float)0x1000000u;
 }
 
 static void RD_MakeHashAxis(uint32_t seed, vec3_t out) {
@@ -871,7 +719,6 @@ static float RD_DetCos(float radians) {
     return cs.cosine;
 }
 
-/* Deterministic AngleVectors equivalent (Box3D trig, no libm). */
 static void RD_AnglesToAxis(const vec3_t angles, vec3_t axis[3]) {
     float sy, cy, sp, cp, sr, cr;
     float angle;
@@ -884,11 +731,11 @@ static void RD_AnglesToAxis(const vec3_t angles, vec3_t axis[3]) {
     angle = angles[ROLL] * (2.0f * 3.14159265358979323846f / 360.0f);
     sr = RD_DetSin(angle);
     cr = RD_DetCos(angle);
-    /* forward (axis[0]) */
+
     axis[0][0] = cp * cy;
     axis[0][1] = cp * sy;
     axis[0][2] = -sp;
-    /* left = -right (Quake's AnglesToAxis stores -right in axis[1]) */
+
     axis[1][0] = -(float)(-1.0f * sr * sp * cy + -1.0f * cr * -sy);
     axis[1][1] = -(float)(-1.0f * sr * sp * sy + -1.0f * cr * cy);
     axis[1][2] = -(float)(-1.0f * sr * cp);
@@ -897,8 +744,6 @@ static void RD_AnglesToAxis(const vec3_t angles, vec3_t axis[3]) {
     axis[2][2] = cr * cp;
 }
 
-/* Deterministic trajectory evaluation (copied from BG_EvaluateTrajectory,
- * with deterministic sine for TR_SINE). */
 static void RD_EvaluateTrajectory(const trajectory_t* tr, int atTime, vec3_t result) {
     float deltaTime;
     switch (tr->trType) {
@@ -1001,14 +846,12 @@ static int CG_RagdollTickTimeMs(int64_t tick) {
         return 1;
     }
     x = (int64_t)timeMs * 60;
-    /* State index: ceil(timeMs*60/1000) + 1, one state of lookahead so
-     * render interpolation never needs a state produced before its events
-     * were available (live playback only). */
+
     return (x + 999) / 1000 + 1;
 }
 
 static void RD_SampleHist(const rd_hist_xf_t* hist, const int64_t* ticks, int head, int count,
-                          float renderTicks, b3Pos* outPos, b3Quat* outRot) {
+                          double renderTicks, b3Pos* outPos, b3Quat* outRot) {
     int first, j;
     if (!hist || !ticks || count <= 0) {
         outPos->x = outPos->y = outPos->z = 0.0f;
@@ -1017,7 +860,7 @@ static void RD_SampleHist(const rd_hist_xf_t* hist, const int64_t* ticks, int he
     }
     if (count > RD_RENDER_HISTORY) count = RD_RENDER_HISTORY;
     first = (head - count + RD_RENDER_HISTORY * 2) % RD_RENDER_HISTORY;
-    if (renderTicks <= (float)ticks[first]) {
+    if (renderTicks <= (double)ticks[first]) {
         *outPos = hist[first].pos;
         *outRot = hist[first].rot;
         return;
@@ -1025,9 +868,9 @@ static void RD_SampleHist(const rd_hist_xf_t* hist, const int64_t* ticks, int he
     for (j = 0; j < count - 1; j++) {
         int i0 = (first + j) % RD_RENDER_HISTORY;
         int i1 = (first + j + 1) % RD_RENDER_HISTORY;
-        if (renderTicks <= (float)ticks[i1]) {
+        if (renderTicks <= (double)ticks[i1]) {
             float span = (float)(ticks[i1] - ticks[i0]);
-            float a = span > 1e-6f ? (renderTicks - (float)ticks[i0]) / span : 1.0f;
+            float a = span > 1e-6f ? (float)(renderTicks - (double)ticks[i0]) / span : 1.0f;
             if (a < 0.0f) a = 0.0f;
             if (a > 1.0f) a = 1.0f;
             outPos->x = hist[i0].pos.x + a * (hist[i1].pos.x - hist[i0].pos.x);
@@ -1141,18 +984,6 @@ static int CG_RagdollMaxGibs(void) {
     return v;
 }
 
-static int CG_RagdollCorpseLifetimeMs(void) {
-    int v = cg_workerCfg.corpseLifetime;
-    if (v <= 0) v = CORPSE_LIFETIME_DEFAULT;
-    if (v < CORPSE_LIFETIME_MIN) v = CORPSE_LIFETIME_MIN;
-    if (v > CORPSE_LIFETIME_MAX) v = CORPSE_LIFETIME_MAX;
-    return v;
-}
-
-/* ------------------------------------------------------------------------- */
-/* Lifecycle / teardown                                                      */
-/* ------------------------------------------------------------------------- */
-
 static void CG_RagdollDestroyBodies(cg_ragdoll_t* r) {
     int i;
     if (!r) {
@@ -1231,10 +1062,6 @@ static void CG_RagdollDestroyWorld(void) {
     cg_physWorldReady = qfalse;
 }
 
-/* ------------------------------------------------------------------------- */
-/* BSP map collision mesh (world + submodel metadata for movers)             */
-/* ------------------------------------------------------------------------- */
-
 static void RD_MeshFree(rd_mesh_builder_t* mb) {
     free(mb->verts);
     free(mb->idx);
@@ -1281,7 +1108,7 @@ static qboolean RD_MeshAddTri(rd_mesh_builder_t* mb, int a, int b, int c) {
 static void RD_PatchEval(const float p[3][3][3], float s, float t, float out[3]) {
     float bs[3], bt[3];
     int i, j, k;
-    /* Quake 3 patches are biquadratic Bezier patches (3x3 control points). */
+
     bs[0] = (1.0f - s) * (1.0f - s);
     bs[1] = 2.0f * s * (1.0f - s);
     bs[2] = s * s;
@@ -1458,104 +1285,6 @@ static void RD_AddSurfaceList(rd_mesh_builder_t* mb, const byte* surfs, const by
     }
 }
 
-static void CG_RagdollMapCachePath(char* out, int outSize) {
-    char base[MAX_QPATH];
-    const char* p;
-    int i;
-    p = strrchr(cgs.mapname, '/');
-    p = p ? p + 1 : cgs.mapname;
-    Q_strncpyz(base, p, sizeof(base));
-    for (i = 0; base[i]; i++) {
-        if (base[i] == '.') {
-            base[i] = '\0';
-            break;
-        }
-    }
-    for (i = 0; base[i]; i++) {
-        if (!((base[i] >= 'a' && base[i] <= 'z') || (base[i] >= 'A' && base[i] <= 'Z') ||
-              (base[i] >= '0' && base[i] <= '9') || base[i] == '_' || base[i] == '-')) {
-            base[i] = '_';
-        }
-    }
-    if (!base[0]) {
-        Q_strncpyz(base, "map", sizeof(base));
-    }
-    Com_sprintf(out, outSize, "ragdoll/maps/%s.b3m", base);
-}
-
-static qboolean CG_RagdollLoadMapCache(const char* path, unsigned int mapHash, int bspLen,
-                                       rd_mesh_builder_t* mb) {
-    fileHandle_t f = 0;
-    int len;
-    rd_map_cache_header_t hdr;
-    int expected;
-    byte* raw;
-    len = trap_FS_FOpenFile(path, &f, FS_READ);
-    if (len <= 0) {
-        return qfalse;
-    }
-    if (len < (int)sizeof(hdr)) {
-        trap_FS_FCloseFile(f);
-        return qfalse;
-    }
-    trap_FS_Read(&hdr, sizeof(hdr), f);
-    if (hdr.magic[0] != 'R' || hdr.magic[1] != 'D' || hdr.magic[2] != 'M' || hdr.magic[3] != '1' ||
-        hdr.version != CG_RAGDOLL_MAP_CACHE_VERSION || hdr.mapHash != mapHash ||
-        hdr.bspLength != bspLen || hdr.vertexCount < 3 || hdr.indexCount < 3 ||
-        hdr.vertexCount > 2000000 || hdr.indexCount > 6000000) {
-        trap_FS_FCloseFile(f);
-        return qfalse;
-    }
-    expected = (int)sizeof(hdr) + hdr.vertexCount * (int)sizeof(b3Vec3) + hdr.indexCount * (int)sizeof(int32_t);
-    if (len != expected) {
-        trap_FS_FCloseFile(f);
-        return qfalse;
-    }
-    raw = (byte*)malloc((size_t)len - sizeof(hdr));
-    if (!raw) {
-        trap_FS_FCloseFile(f);
-        return qfalse;
-    }
-    trap_FS_Read(raw, len - (int)sizeof(hdr), f);
-    trap_FS_FCloseFile(f);
-    mb->verts = (b3Vec3*)malloc(sizeof(b3Vec3) * (size_t)hdr.vertexCount);
-    mb->idx = (int32_t*)malloc(sizeof(int32_t) * (size_t)hdr.indexCount);
-    if (!mb->verts || !mb->idx) {
-        free(raw);
-        RD_MeshFree(mb);
-        return qfalse;
-    }
-    memcpy(mb->verts, raw, sizeof(b3Vec3) * (size_t)hdr.vertexCount);
-    memcpy(mb->idx, raw + sizeof(b3Vec3) * (size_t)hdr.vertexCount,
-           sizeof(int32_t) * (size_t)hdr.indexCount);
-    free(raw);
-    mb->vertCount = mb->vertCap = hdr.vertexCount;
-    mb->idxCount = mb->idxCap = hdr.indexCount;
-    return qtrue;
-}
-
-static void CG_RagdollSaveMapCache(const char* path, unsigned int mapHash, int bspLen,
-                                   const rd_mesh_builder_t* mb) {
-    fileHandle_t f = 0;
-    rd_map_cache_header_t hdr;
-    if (trap_FS_FOpenFile(path, &f, FS_WRITE) < 0 || !f) {
-        return;
-    }
-    memset(&hdr, 0, sizeof(hdr));
-    hdr.magic[0] = 'R'; hdr.magic[1] = 'D'; hdr.magic[2] = 'M'; hdr.magic[3] = '1';
-    hdr.version = CG_RAGDOLL_MAP_CACHE_VERSION;
-    hdr.mapHash = mapHash;
-    hdr.bspLength = bspLen;
-    hdr.vertexCount = mb->vertCount;
-    hdr.indexCount = mb->idxCount;
-    trap_FS_Write(&hdr, sizeof(hdr), f);
-    trap_FS_Write(mb->verts, mb->vertCount * (int)sizeof(b3Vec3), f);
-    trap_FS_Write(mb->idx, mb->idxCount * (int)sizeof(int32_t), f);
-    trap_FS_FCloseFile(f);
-}
-
-/* Main-thread BSP/cache preparation. Only reads files and builds the raw
- * triangle mesh; all Box3D mesh/world/body creation happens on the worker. */
 static qboolean CG_RagdollPrepareMapData(void) {
     byte* file = NULL;
     int fileLen;
@@ -1565,8 +1294,6 @@ static qboolean CG_RagdollPrepareMapData(void) {
     int i;
     int firstSurface, numSurfaces;
     rd_mesh_builder_t* mb = &cg_mapStagingMesh;
-    unsigned int mapHash;
-    char cachePath[MAX_QPATH];
 
     RD_MeshFree(mb);
     cg_mapStagingReady = qfalse;
@@ -1605,7 +1332,6 @@ static qboolean CG_RagdollPrepareMapData(void) {
         return qfalse;
     }
 
-    /* Submodel bounds/surfaces for ET_MOVER kinematic boxes. */
     memset(cg_submodels, 0, sizeof(cg_submodels));
     cg_numSubmodels = lumpLen[LUMP_MODELS] / (int)sizeof(dmodel_t);
     if (cg_numSubmodels > CG_SUBMODEL_MAX) {
@@ -1620,26 +1346,17 @@ static qboolean CG_RagdollPrepareMapData(void) {
         }
     }
 
-    mapHash = RD_HashBytes(cgs.mapname, (int)strlen(cgs.mapname), 2166136261u);
-    mapHash = RD_HashBytes(file, fileLen, mapHash);
-    CG_RagdollMapCachePath(cachePath, sizeof(cachePath));
-
     memset(mb, 0, sizeof(*mb));
-    if (!CG_RagdollLoadMapCache(cachePath, mapHash, fileLen, mb)) {
-        firstSurface = RD_ReadI32(lumps[LUMP_MODELS] + 24);
-        numSurfaces = RD_ReadI32(lumps[LUMP_MODELS] + 28);
-        if (firstSurface < 0 || numSurfaces < 0 ||
-            (firstSurface + numSurfaces) * (int)sizeof(dsurface_t) > lumpLen[LUMP_SURFACES]) {
-            free(file);
-            return qfalse;
-        }
-        RD_AddSurfaceList(mb, lumps[LUMP_SURFACES], lumps[LUMP_DRAWVERTS], lumps[LUMP_DRAWINDEXES],
-                          lumps[LUMP_SHADERS], lumpLen[LUMP_DRAWVERTS], lumpLen[LUMP_DRAWINDEXES],
-                          lumpLen[LUMP_SHADERS], firstSurface, numSurfaces);
-        if (mb->vertCount >= 3 && mb->idxCount >= 3) {
-            CG_RagdollSaveMapCache(cachePath, mapHash, fileLen, mb);
-        }
+    firstSurface = RD_ReadI32(lumps[LUMP_MODELS] + 24);
+    numSurfaces = RD_ReadI32(lumps[LUMP_MODELS] + 28);
+    if (firstSurface < 0 || numSurfaces < 0 ||
+        (int64_t)firstSurface + numSurfaces > lumpLen[LUMP_SURFACES] / (int)sizeof(dsurface_t)) {
+        free(file);
+        return qfalse;
     }
+    RD_AddSurfaceList(mb, lumps[LUMP_SURFACES], lumps[LUMP_DRAWVERTS], lumps[LUMP_DRAWINDEXES],
+                      lumps[LUMP_SHADERS], lumpLen[LUMP_DRAWVERTS], lumpLen[LUMP_DRAWINDEXES],
+                      lumpLen[LUMP_SHADERS], firstSurface, numSurfaces);
     free(file);
 
     if (mb->vertCount < 3 || mb->idxCount < 3) {
@@ -1650,7 +1367,6 @@ static qboolean CG_RagdollPrepareMapData(void) {
     return qtrue;
 }
 
-/* Worker-thread Box3D mesh/world/static-body creation from prepared data. */
 static qboolean CG_RagdollBuildWorldFromMap(void) {
     rd_mesh_builder_t* mb = &cg_mapStagingMesh;
     b3MeshDef def;
@@ -1719,10 +1435,6 @@ static qboolean CG_RagdollEnsureWorld(void) {
     return qtrue;
 }
 
-/* ------------------------------------------------------------------------- */
-/* Lock-free SPSC queues                                                     */
-/* ------------------------------------------------------------------------- */
-
 static void CG_RagdollEnsureRings(void) {
     if (!cg_workerWake) {
         cg_workerWake = b3CreateSemaphore(0);
@@ -1738,6 +1450,7 @@ static void CG_RagdollEnsureRings(void) {
 }
 
 static void CG_RagdollWakeWorker(void) {
+    atomic_thread_fence(memory_order_seq_cst);
     if (atomic_exchange_explicit(&cg_workerWaiting, false, memory_order_acq_rel)) {
         if (cg_workerWake) {
             b3SignalSemaphore(cg_workerWake);
@@ -1752,46 +1465,42 @@ static void CG_RagdollMessageWarn(const char* msg) {
     }
 }
 
-#if CG_RAGDOLL_DEBUG_ENABLED
-static const char* CG_RagdollEventTypeName(int type) {
-    switch (type) {
-        case RD_EV_MOVER: return "MOVER";
-        case RD_EV_SPAWN: return "SPAWN";
-        case RD_EV_OBIT: return "OBIT";
-        case RD_EV_POINT: return "POINT";
-        case RD_EV_RAIL: return "RAIL";
-        case RD_EV_EXPLODE: return "EXPLODE";
-        case RD_EV_GIB: return "GIB";
-        case RD_EV_ATTACH: return "ATTACH";
-        case RD_EV_ANCHOR: return "ANCHOR";
-        case RD_EV_ANCHOR_LOST: return "ANCHOR_LOST";
-        default: return "?";
+static qboolean RD_VectorSane(const float* v, int count) {
+    int i;
+    for (i = 0; i < count; i++) {
+        if (!(v[i] > -CG_RAGDOLL_SANE_LIMIT && v[i] < CG_RAGDOLL_SANE_LIMIT)) return qfalse;
     }
+    return qtrue;
 }
-#endif
+
+static qboolean RD_TrajectorySane(const trajectory_t* tr) {
+    if (tr->trType == TR_SINE && tr->trDuration <= 0) return qfalse;
+    return RD_VectorSane(tr->trBase, 3) && RD_VectorSane(tr->trDelta, 3);
+}
+
+static qboolean RD_DeathPoseSane(const rd_death_pose_t* pose) {
+    return RD_VectorSane((const float*)pose->bones, sizeof(pose->bones) / sizeof(float)) &&
+           RD_VectorSane((const float*)pose->shape, sizeof(pose->shape) / sizeof(float));
+}
+
+static qboolean CG_RagdollEventSane(const rd_event_t* ev) {
+    return RD_VectorSane(ev->pos, 3) && RD_VectorSane(ev->pos2, 3) && RD_VectorSane(ev->lineStart, 3) &&
+           RD_VectorSane(ev->dir, 3) && RD_VectorSane(&ev->radius, 1) && RD_VectorSane(&ev->impulse, 1) &&
+           RD_VectorSane(&ev->gibThreshold, 1) && RD_VectorSane(ev->spawnOrigin, 3) &&
+           RD_VectorSane((const float*)ev->spawnAxis, 9) && RD_VectorSane(ev->spawnVel, 3) &&
+           RD_VectorSane(&ev->modelScale, 1) && RD_TrajectorySane(&ev->moverPos) &&
+           RD_TrajectorySane(&ev->moverApos) && (!ev->hasDeathPose || RD_DeathPoseSane(&ev->deathPose));
+}
 
 static void CG_RagdollQueueEvent(rd_event_t* ev) {
     rd_msg_t msg;
-    if (!ev) return;
+    if (!ev || !CG_RagdollEventSane(ev)) return;
     if (ev->eventTimeMs <= 0) {
         ev->eventTimeMs = cg_ragdollEventTime > 0 ? cg_ragdollEventTime
                                                   : (cg.snap ? cg.snap->serverTime : cg.time);
     }
     ev->tick = CG_RagdollEventTickForTime(ev->eventTimeMs);
     ev->seq = 0;
-#if CG_RAGDOLL_DEBUG_ENABLED
-    if (ev->clientNum == CG_RagdollDebugLocalClient() &&
-        (ev->type == RD_EV_SPAWN || ev->type == RD_EV_GIB ||
-         ev->type == RD_EV_ATTACH || ev->type == RD_EV_ANCHOR_LOST ||
-         ev->type == RD_EV_OBIT)) {
-        CG_RagdollLog("QUEUE %s tMs=%d tick=%lld client=%d entity=%d life=%d allowSpawn=%d model=%s origin=(%.1f,%.1f,%.1f) vel=(%.2f,%.2f,%.2f) dir=(%.2f,%.2f,%.2f)",
-                      CG_RagdollEventTypeName(ev->type), ev->eventTimeMs, (long long)ev->tick,
-                      ev->clientNum, ev->entityNum, ev->lifeId, ev->allowSpawn,
-                      ev->modelName, ev->spawnOrigin[0], ev->spawnOrigin[1], ev->spawnOrigin[2],
-                      ev->spawnVel[0], ev->spawnVel[1], ev->spawnVel[2],
-                      ev->dir[0], ev->dir[1], ev->dir[2]);
-    }
-#endif
     CG_RagdollEnsureRings();
     memset(&msg, 0, sizeof(msg));
     msg.type = RD_MSG_EVENT;
@@ -1863,72 +1572,65 @@ void CG_RagdollSetEventTime(int serverTimeMs) {
     cg_ragdollEventTime = serverTimeMs;
 }
 
-/* ------------------------------------------------------------------------- */
-/* Ragdoll / gib / mover creation                                            */
-/* ------------------------------------------------------------------------- */
+static b3Vec3 RD_ShapePoint(const rd_rig_t* rig, int bone, const float p[3], float scale) {
+    const float unit = CG_RAGDOLL_PHYS_SCALE * scale;
+    float mid[3];
+    RD_BoneMid(&rig->bones[bone], mid);
+    return (b3Vec3){ (p[0] - mid[0]) * unit, (p[1] - mid[1]) * unit, (p[2] - mid[2]) * unit };
+}
+
+static b3Capsule RD_ShapeCapsule(const rd_rig_t* rig, int bone, const rd_bone_shape_t* shape, float scale) {
+    b3Capsule capsule;
+    capsule.center1 = RD_ShapePoint(rig, bone, shape->ends[0], scale);
+    capsule.center2 = RD_ShapePoint(rig, bone, shape->ends[1], scale);
+    capsule.radius = shape->radius * CG_RAGDOLL_PHYS_SCALE * scale;
+    return capsule;
+}
+
+static float RD_ShapeDensity(const rd_bone_shape_t shape[RD_NUM_BONES], int bone, float density) {
+    float volume[RD_NUM_BONES], largest = 0.0f;
+    int i;
+    for (i = 0; i < RD_NUM_BONES; i++) {
+        volume[i] = shape[i].radius * shape[i].radius *
+                    (Distance(shape[i].ends[0], shape[i].ends[1]) + 1.3333f * shape[i].radius);
+        largest = volume[i] > largest ? volume[i] : largest;
+    }
+    if (volume[bone] < CG_RAGDOLL_MIN_MASS_SHARE * largest) {
+        density *= CG_RAGDOLL_MIN_MASS_SHARE * largest / volume[bone];
+    }
+    return density;
+}
+
+static void RD_BodySegmentQuake(b3BodyId body, const b3Capsule* capsule, float headOut[3], float tailOut[3]) {
+    const b3WorldTransform t = b3Body_GetTransform(body);
+    const b3Vec3 head = b3Add(t.p, b3RotateVector(t.q, capsule->center1));
+    const b3Vec3 tail = b3Add(t.p, b3RotateVector(t.q, capsule->center2));
+    headOut[0] = (float)head.x / CG_RAGDOLL_PHYS_SCALE;
+    headOut[1] = (float)head.y / CG_RAGDOLL_PHYS_SCALE;
+    headOut[2] = (float)head.z / CG_RAGDOLL_PHYS_SCALE;
+    tailOut[0] = (float)tail.x / CG_RAGDOLL_PHYS_SCALE;
+    tailOut[1] = (float)tail.y / CG_RAGDOLL_PHYS_SCALE;
+    tailOut[2] = (float)tail.z / CG_RAGDOLL_PHYS_SCALE;
+}
 
 static qboolean RD_BoneSegmentQuake(const cg_ragdoll_t* r, int bone, float headOut[3], float tailOut[3]) {
-    const rd_bone_def_t* boneDef;
-    float mid[3];
-    b3Vec3 localHead, localTail, worldHead, worldTail;
-    b3WorldTransform t;
+    b3Capsule capsule;
     if (!r || !r->rig || bone < 0 || bone >= RD_NUM_BONES || B3_IS_NULL(r->bodies[bone])) {
         return qfalse;
     }
-    boneDef = &r->rig->bones[bone];
-    RD_BoneMid(boneDef, mid);
-    localHead = (b3Vec3){
-        (boneDef->head[0] - mid[0]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->head[1] - mid[1]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->head[2] - mid[2]) * CG_RAGDOLL_PHYS_SCALE
-    };
-    localTail = (b3Vec3){
-        (boneDef->tail[0] - mid[0]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->tail[1] - mid[1]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->tail[2] - mid[2]) * CG_RAGDOLL_PHYS_SCALE
-    };
-    t = b3Body_GetTransform(r->bodies[bone]);
-    worldHead = b3Add(t.p, b3RotateVector(t.q, localHead));
-    worldTail = b3Add(t.p, b3RotateVector(t.q, localTail));
-    headOut[0] = (float)worldHead.x / CG_RAGDOLL_PHYS_SCALE;
-    headOut[1] = (float)worldHead.y / CG_RAGDOLL_PHYS_SCALE;
-    headOut[2] = (float)worldHead.z / CG_RAGDOLL_PHYS_SCALE;
-    tailOut[0] = (float)worldTail.x / CG_RAGDOLL_PHYS_SCALE;
-    tailOut[1] = (float)worldTail.y / CG_RAGDOLL_PHYS_SCALE;
-    tailOut[2] = (float)worldTail.z / CG_RAGDOLL_PHYS_SCALE;
+    capsule = RD_ShapeCapsule(r->rig, bone, &r->shape[bone], r->scale);
+    RD_BodySegmentQuake(r->bodies[bone], &capsule, headOut, tailOut);
     return qtrue;
 }
 
 static qboolean RD_GibBoneSegmentQuake(const cg_gib_t* g, int bone, float headOut[3], float tailOut[3]) {
-    const rd_bone_def_t* boneDef;
-    float mid[3];
-    b3Vec3 localHead, localTail, worldHead, worldTail;
-    b3WorldTransform t;
+    b3Capsule capsule;
     if (!g || !g->rig || !g->active || bone < 0 || bone >= RD_NUM_BONES ||
         !(g->boneMask & (1u << bone)) || B3_IS_NULL(g->bodies[bone])) {
         return qfalse;
     }
-    boneDef = &g->rig->bones[bone];
-    RD_BoneMid(boneDef, mid);
-    localHead = (b3Vec3){
-        (boneDef->head[0] - mid[0]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->head[1] - mid[1]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->head[2] - mid[2]) * CG_RAGDOLL_PHYS_SCALE
-    };
-    localTail = (b3Vec3){
-        (boneDef->tail[0] - mid[0]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->tail[1] - mid[1]) * CG_RAGDOLL_PHYS_SCALE,
-        (boneDef->tail[2] - mid[2]) * CG_RAGDOLL_PHYS_SCALE
-    };
-    t = b3Body_GetTransform(g->bodies[bone]);
-    worldHead = b3Add(t.p, b3RotateVector(t.q, localHead));
-    worldTail = b3Add(t.p, b3RotateVector(t.q, localTail));
-    headOut[0] = (float)worldHead.x / CG_RAGDOLL_PHYS_SCALE;
-    headOut[1] = (float)worldHead.y / CG_RAGDOLL_PHYS_SCALE;
-    headOut[2] = (float)worldHead.z / CG_RAGDOLL_PHYS_SCALE;
-    tailOut[0] = (float)worldTail.x / CG_RAGDOLL_PHYS_SCALE;
-    tailOut[1] = (float)worldTail.y / CG_RAGDOLL_PHYS_SCALE;
-    tailOut[2] = (float)worldTail.z / CG_RAGDOLL_PHYS_SCALE;
+    capsule = RD_ShapeCapsule(g->rig, bone, &g->shape[bone], g->scale);
+    RD_BodySegmentQuake(g->bodies[bone], &capsule, headOut, tailOut);
     return qtrue;
 }
 
@@ -1953,8 +1655,6 @@ static void RD_ClosestPointSegmentQuake(const float p[3], const float a[3], cons
     }
 }
 
-/* Closest distance between two line segments, plus optionally the closest
- * point on each segment and the parameter along the first segment. */
 static float RD_SegmentSegmentDistance(const float p1[3], const float q1[3],
                                        const float p2[3], const float q2[3],
                                        float out1[3], float out2[3], float* outT) {
@@ -2040,91 +1740,66 @@ static cg_ragdoll_t* CG_RagdollFindClientNewest(int clientNum, int lifeId) {
 }
 
 static void CG_RagdollConfigureLifetime(cg_ragdoll_t* r, int spawnTimeMs) {
-    /* Corpse ragdolls always follow the authoritative server corpse entity.
-     * The body queue lifetime starts when the server copies the corpse on
-     * respawn; until that attach/respawn time arrives this fallback keeps the
-     * ragdoll alive while the dead player entity persists. */
+
     r->followServerLifetime = qtrue;
     r->expireTimeMs = spawnTimeMs + CG_RAGDOLL_PLAYER_TIMEOUT;
 }
 
 static int CG_RagdollGibLifetime(void) {
     int life = cg_workerCfg.gibLifetime;
-    if (life <= 0) life = CG_RAGDOLL_GIB_DEFAULT_LIFETIME;
+    if (life < CG_RAGDOLL_GIB_MIN_LIFETIME) life = CG_RAGDOLL_GIB_MIN_LIFETIME;
     if (life > CG_RAGDOLL_GIB_MAX_LIFETIME) life = CG_RAGDOLL_GIB_MAX_LIFETIME;
     return life;
 }
 
+typedef struct {
+    float cone;
+    float twist;
+} rd_joint_limit_t;
+
 static void CG_RagdollConfigureJointLimits(int boneIndex, b3SphericalJointDef* jd) {
+    static const rd_joint_limit_t limits[RD_NUM_BONES] = {
+        { 20.0f, 6.0f },
+        { 18.0f, 10.0f },
+        { 18.0f, 10.0f },
+        { 35.0f, 25.0f },
+        { 48.0f, 18.0f },
+        { 48.0f, 6.0f },
+        { 48.0f, 18.0f },
+        { 48.0f, 6.0f },
+        { 70.0f, 30.0f },
+        { 55.0f, 10.0f },
+        { 70.0f, 30.0f },
+        { 55.0f, 10.0f }
+    };
+    const float rad = (float)M_PI / 180.0f;
     jd->enableConeLimit = qtrue;
     jd->enableTwistLimit = qtrue;
-    if (boneIndex == RD_BONE_SPINE_01 || boneIndex == RD_BONE_SPINE_03) {
-        jd->coneAngle = 12.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -8.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 8.0f * (float)M_PI / 180.0f;
-    } else if (boneIndex == RD_BONE_NECK) {
-        jd->coneAngle = 15.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -12.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 12.0f * (float)M_PI / 180.0f;
-    } else if (boneIndex == RD_BONE_THIGH_L || boneIndex == RD_BONE_THIGH_R) {
-        jd->coneAngle = 30.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -9.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 9.0f * (float)M_PI / 180.0f;
-    } else if (boneIndex == RD_BONE_CALF_L || boneIndex == RD_BONE_CALF_R) {
-        jd->coneAngle = 24.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -4.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 4.0f * (float)M_PI / 180.0f;
-    } else if (boneIndex == RD_BONE_UPPER_ARM_L || boneIndex == RD_BONE_UPPER_ARM_R) {
-        jd->coneAngle = 30.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -10.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 10.0f * (float)M_PI / 180.0f;
-    } else if (boneIndex == RD_BONE_LOWER_ARM_L || boneIndex == RD_BONE_LOWER_ARM_R) {
-        jd->coneAngle = 26.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -5.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 5.0f * (float)M_PI / 180.0f;
-    } else {
-        jd->coneAngle = 22.0f * (float)M_PI / 180.0f;
-        jd->lowerTwistAngle = -6.0f * (float)M_PI / 180.0f;
-        jd->upperTwistAngle = 6.0f * (float)M_PI / 180.0f;
-    }
+    jd->coneAngle = limits[boneIndex].cone * rad;
+    jd->lowerTwistAngle = -limits[boneIndex].twist * rad;
+    jd->upperTwistAngle = limits[boneIndex].twist * rad;
 }
 
-static b3JointId CG_RagdollCreateLimbJoint(const rd_rig_t* rig, int boneIndex,
-                                          b3BodyId parentBody, b3BodyId childBody) {
-    const rd_bone_def_t* bone;
-    int parent;
-    float midP[3], midC[3];
+static b3JointId CG_RagdollCreateLimbJoint(const rd_rig_t* rig, const rd_bone_shape_t* shape, float scale,
+                                           int boneIndex, b3BodyId parentBody, b3BodyId childBody) {
+    const int parent = rig->bones[boneIndex].parent;
     b3SphericalJointDef jd;
-    if (!rig || boneIndex < 0 || boneIndex >= RD_NUM_BONES) return b3_nullJointId;
-    bone = &rig->bones[boneIndex];
-    parent = bone->parent;
     if (parent < 0) return b3_nullJointId;
-    RD_BoneMid(&rig->bones[parent], midP);
-    RD_BoneMid(bone, midC);
     jd = b3DefaultSphericalJointDef();
     jd.base.bodyIdA = parentBody;
     jd.base.bodyIdB = childBody;
     jd.base.collideConnected = false;
-    jd.base.localFrameA.p = (b3Vec3){
-        (bone->head[0] - midP[0]) * CG_RAGDOLL_PHYS_SCALE,
-        (bone->head[1] - midP[1]) * CG_RAGDOLL_PHYS_SCALE,
-        (bone->head[2] - midP[2]) * CG_RAGDOLL_PHYS_SCALE
-    };
+    jd.base.localFrameA.p = RD_ShapePoint(rig, parent, shape[boneIndex].joint, scale);
     jd.base.localFrameA.q = b3Quat_identity;
-    jd.base.localFrameB.p = (b3Vec3){
-        (bone->head[0] - midC[0]) * CG_RAGDOLL_PHYS_SCALE,
-        (bone->head[1] - midC[1]) * CG_RAGDOLL_PHYS_SCALE,
-        (bone->head[2] - midC[2]) * CG_RAGDOLL_PHYS_SCALE
-    };
+    jd.base.localFrameB.p = RD_ShapePoint(rig, boneIndex, shape[boneIndex].joint, scale);
     jd.base.localFrameB.q = b3Quat_identity;
     CG_RagdollConfigureJointLimits(boneIndex, &jd);
     return b3CreateSphericalJoint(cg_physWorld, &jd);
 }
 
-static b3JointId CG_RagdollCreatePoseLimbJoint(const rd_rig_t* rig, int boneIndex,
+static b3JointId CG_RagdollCreatePoseLimbJoint(const rd_rig_t* rig, float scale, int boneIndex,
                                                b3BodyId parentBody, b3BodyId childBody,
                                                const rd_death_pose_t* pose) {
-    const rd_bone_def_t* bone;
     const rd_bone_pose_t* bp;
     const rd_bone_pose_t* bc;
     int parent;
@@ -2132,11 +1807,7 @@ static b3JointId CG_RagdollCreatePoseLimbJoint(const rd_rig_t* rig, int boneInde
     b3Matrix3 Rp, Rc, RcT, rel;
     b3Vec3 pP, pC, head, headP, headC, jp, jc, joint, localA, localB;
     b3SphericalJointDef jd;
-    if (!rig || !pose || !pose->valid || boneIndex < 0 || boneIndex >= RD_NUM_BONES) {
-        return CG_RagdollCreateLimbJoint(rig, boneIndex, parentBody, childBody);
-    }
-    bone = &rig->bones[boneIndex];
-    parent = bone->parent;
+    parent = rig->bones[boneIndex].parent;
     if (parent < 0) return b3_nullJointId;
     bp = &pose->bones[parent];
     bc = &pose->bones[boneIndex];
@@ -2145,8 +1816,9 @@ static b3JointId CG_RagdollCreatePoseLimbJoint(const rd_rig_t* rig, int boneInde
     pP = (b3Vec3){ bp->pos[0], bp->pos[1], bp->pos[2] };
     pC = (b3Vec3){ bc->pos[0], bc->pos[1], bc->pos[2] };
     RD_BoneMid(&rig->bones[parent], midP);
-    RD_BoneMid(bone, midC);
-    head = (b3Vec3){ bone->head[0], bone->head[1], bone->head[2] };
+    RD_BoneMid(&rig->bones[boneIndex], midC);
+    head = (b3Vec3){ pose->shape[boneIndex].joint[0], pose->shape[boneIndex].joint[1],
+                     pose->shape[boneIndex].joint[2] };
     headP = (b3Vec3){ midP[0], midP[1], midP[2] };
     headC = (b3Vec3){ midC[0], midC[1], midC[2] };
     jp = b3Add(pP, b3MulMV(Rp, b3Sub(head, headP)));
@@ -2160,9 +1832,9 @@ static b3JointId CG_RagdollCreatePoseLimbJoint(const rd_rig_t* rig, int boneInde
     jd.base.bodyIdA = parentBody;
     jd.base.bodyIdB = childBody;
     jd.base.collideConnected = false;
-    jd.base.localFrameA.p = b3MulSV(CG_RAGDOLL_PHYS_SCALE, localA);
+    jd.base.localFrameA.p = b3MulSV(CG_RAGDOLL_PHYS_SCALE * scale, localA);
     jd.base.localFrameA.q = b3Quat_identity;
-    jd.base.localFrameB.p = b3MulSV(CG_RAGDOLL_PHYS_SCALE, localB);
+    jd.base.localFrameB.p = b3MulSV(CG_RAGDOLL_PHYS_SCALE * scale, localB);
     jd.base.localFrameB.q = b3MakeQuatFromMatrix(&rel);
     CG_RagdollConfigureJointLimits(boneIndex, &jd);
     return b3CreateSphericalJoint(cg_physWorld, &jd);
@@ -2191,9 +1863,7 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
     if (!CG_RagdollEnsureWorld()) {
         return qfalse;
     }
-    /* A new life/gib on the same player can happen while a tombstone from a
-     * previous life is still around. Clear stale tombstones, but reject a
-     * duplicate spawn for a life that has already been gibbed/expired. */
+
     for (i = 0; i < CG_RAGDOLL_MAX; i++) {
         cg_ragdoll_t* old = &cg_ragdolls[i];
         if (!old->active || old->clientNum != ev->clientNum) continue;
@@ -2226,12 +1896,11 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
         }
     }
     if (activeCount >= maxActive && oldestActive >= 0) {
-        /* Configurable maximum mesh count: retire the oldest visible ragdoll.
-         * Keep it as a hidden tombstone so the server corpse does not pop
-         * back into view, then place the new ragdoll in another free slot. */
+
         cg_ragdoll_t* old = &cg_ragdolls[oldestActive];
         CG_RagdollDestroyBodies(old);
         old->hidden = qtrue;
+        old->overLimit = qtrue;
         old->cleanupTimeMs = ev->eventTimeMs + CG_RAGDOLL_PLAYER_TIMEOUT;
     }
     for (i = 0; i < CG_RAGDOLL_MAX; i++) {
@@ -2283,11 +1952,11 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
     if (r->gibVariant < 0 || r->gibVariant >= RD_GIB_BREAK_VARIANTS) {
         r->gibVariant = 0;
     }
-    r->deathPoseStart = (ev->hasDeathPose && ev->deathPose.valid) ? qtrue : qfalse;
     r->dormant = ev->spawnDormant ? qtrue : qfalse;
 
     r->uid = ++cg_uidCounter;
     r->rig = rig;
+    r->scale = ev->modelScale > 0.0f ? ev->modelScale : 1.0f;
     r->clientNum = ev->clientNum;
     r->entityNum = ev->entityNum;
     r->lifeId = ev->lifeId;
@@ -2321,11 +1990,16 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
     VectorCopy(ev->spawnVel, velMps);
     groupIndex = CG_RagdollGroupIndex(r->uid);
     usePose = ev->hasDeathPose && ev->deathPose.valid ? qtrue : qfalse;
+    if (usePose) {
+        memcpy(r->shape, ev->deathPose.shape, sizeof(r->shape));
+    } else {
+        RD_DefaultShape(rig, r->shape);
+    }
     {
         for (i = 0; i < RD_NUM_BONES; i++) {
             const rd_bone_def_t* bone = &rig->bones[i];
             float midf[3];
-            b3Vec3 rel;
+            int k;
             b3Vec3 world;
             b3Quat bodyRot = qEntity;
             b3BodyDef bodyDef;
@@ -2335,26 +2009,21 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
             if (usePose) {
                 const rd_bone_pose_t* bp = &ev->deathPose.bones[i];
                 b3Matrix3 Rpose, Rcombined;
-                float px = bp->pos[0];
-                float py = bp->pos[1];
-                float pz = bp->pos[2];
+                memcpy(midf, bp->pos, sizeof(midf));
                 RD_AxisToB3((const vec3_t*)bp->axis, &Rpose);
                 Rcombined = b3MulMM(R, Rpose);
                 bodyRot = b3MakeQuatFromMatrix(&Rcombined);
-                world.x = (r->modelOrigin[0] + r->modelAxisUnit[0][0] * px +
-                           r->modelAxisUnit[1][0] * py + r->modelAxisUnit[2][0] * pz) * CG_RAGDOLL_PHYS_SCALE;
-                world.y = (r->modelOrigin[1] + r->modelAxisUnit[0][1] * px +
-                           r->modelAxisUnit[1][1] * py + r->modelAxisUnit[2][1] * pz) * CG_RAGDOLL_PHYS_SCALE;
-                world.z = (r->modelOrigin[2] + r->modelAxisUnit[0][2] * px +
-                           r->modelAxisUnit[1][2] * py + r->modelAxisUnit[2][2] * pz) * CG_RAGDOLL_PHYS_SCALE;
-            } else {
-                world.x = (r->modelOrigin[0] + r->modelAxisUnit[0][0] * midf[0] +
-                           r->modelAxisUnit[1][0] * midf[1] + r->modelAxisUnit[2][0] * midf[2]) * CG_RAGDOLL_PHYS_SCALE;
-                world.y = (r->modelOrigin[1] + r->modelAxisUnit[0][1] * midf[0] +
-                           r->modelAxisUnit[1][1] * midf[1] + r->modelAxisUnit[2][1] * midf[2]) * CG_RAGDOLL_PHYS_SCALE;
-                world.z = (r->modelOrigin[2] + r->modelAxisUnit[0][2] * midf[0] +
-                           r->modelAxisUnit[1][2] * midf[1] + r->modelAxisUnit[2][2] * midf[2]) * CG_RAGDOLL_PHYS_SCALE;
             }
+            for (k = 0; k < 3; k++) {
+                midf[k] *= r->scale;
+            }
+            midf[2] += 24.0f * (r->scale - 1.0f);
+            world.x = (r->modelOrigin[0] + r->modelAxisUnit[0][0] * midf[0] +
+                       r->modelAxisUnit[1][0] * midf[1] + r->modelAxisUnit[2][0] * midf[2]) * CG_RAGDOLL_PHYS_SCALE;
+            world.y = (r->modelOrigin[1] + r->modelAxisUnit[0][1] * midf[0] +
+                       r->modelAxisUnit[1][1] * midf[1] + r->modelAxisUnit[2][1] * midf[2]) * CG_RAGDOLL_PHYS_SCALE;
+            world.z = (r->modelOrigin[2] + r->modelAxisUnit[0][2] * midf[0] +
+                       r->modelAxisUnit[1][2] * midf[1] + r->modelAxisUnit[2][2] * midf[2]) * CG_RAGDOLL_PHYS_SCALE;
 
             bodyDef = b3DefaultBodyDef();
             bodyDef.type = b3_dynamicBody;
@@ -2368,28 +2037,23 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
             bodyDef.enableSleep = qtrue;
             bodyDef.isAwake = ev->spawnDormant ? qfalse : qtrue;
             r->bodies[i] = b3CreateBody(cg_physWorld, &bodyDef);
+            if (B3_IS_NULL(r->bodies[i])) {
+                CG_RagdollDestroyBodies(r);
+                memset(r, 0, sizeof(*r));
+                return qfalse;
+            }
 
             shapeDef = b3DefaultShapeDef();
-            shapeDef.density = 1000.0f;
+            shapeDef.density = RD_ShapeDensity(r->shape, i, 1000.0f);
             shapeDef.baseMaterial.friction = 0.65f;
             shapeDef.baseMaterial.restitution = 0.03f;
             shapeDef.baseMaterial.rollingResistance = 0.08f;
             shapeDef.filter.groupIndex = groupIndex;
             if (ev->spawnDormant) {
-                /* Keep dormant corpses out of collision queries until a hit
-                 * wakes them, so they hold the exact death pose without any
-                 * solver push-out from floor/limb penetration. */
+
                 shapeDef.filter.categoryBits = 0;
             }
-            rel.x = (bone->head[0] - midf[0]) * CG_RAGDOLL_PHYS_SCALE;
-            rel.y = (bone->head[1] - midf[1]) * CG_RAGDOLL_PHYS_SCALE;
-            rel.z = (bone->head[2] - midf[2]) * CG_RAGDOLL_PHYS_SCALE;
-            capsule.center1 = rel;
-            rel.x = (bone->tail[0] - midf[0]) * CG_RAGDOLL_PHYS_SCALE;
-            rel.y = (bone->tail[1] - midf[1]) * CG_RAGDOLL_PHYS_SCALE;
-            rel.z = (bone->tail[2] - midf[2]) * CG_RAGDOLL_PHYS_SCALE;
-            capsule.center2 = rel;
-            capsule.radius = bone->radius * CG_RAGDOLL_PHYS_SCALE;
+            capsule = RD_ShapeCapsule(rig, i, &r->shape[i], r->scale);
             b3CreateCapsuleShape(r->bodies[i], &shapeDef, &capsule);
         }
     }
@@ -2398,9 +2062,9 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
         int parent = rig->bones[i].parent;
         if (parent < 0) continue;
         if (usePose) {
-            r->joints[i] = CG_RagdollCreatePoseLimbJoint(rig, i, r->bodies[parent], r->bodies[i], &ev->deathPose);
+            r->joints[i] = CG_RagdollCreatePoseLimbJoint(rig, r->scale, i, r->bodies[parent], r->bodies[i], &ev->deathPose);
         } else {
-            r->joints[i] = CG_RagdollCreateLimbJoint(rig, i, r->bodies[parent], r->bodies[i]);
+            r->joints[i] = CG_RagdollCreateLimbJoint(rig, r->shape, r->scale, i, r->bodies[parent], r->bodies[i]);
         }
     }
     r->active = qtrue;
@@ -2417,7 +2081,7 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
                 r->attachTimeMs = p->attachTimeMs;
             }
             if (r->followServerLifetime && r->attachTimeMs > 0) {
-                int expire = r->attachTimeMs + CG_RagdollCorpseLifetimeMs() +
+                int expire = r->attachTimeMs + CG_RAGDOLL_CORPSE_LIFETIME +
                              CG_RAGDOLL_CORPSE_EXPIRE_GRACE;
                 if (r->expireTimeMs <= 0 || expire < r->expireTimeMs) {
                     r->expireTimeMs = expire;
@@ -2429,15 +2093,6 @@ static qboolean CG_RagdollSpawnFromEvent(const rd_event_t* ev, int eventTimeMs) 
     return qtrue;
 }
 
-/* ------------------------------------------------------------------------- */
-/* Spawn event payload helpers                                               */
-/* ------------------------------------------------------------------------- */
-
-/* Main tracks a monotonically increasing life generation per client. It is
- * bumped whenever the client is observed alive again after death/gib events.
- * Worker ragdolls store the generation they were created for so a gib event
- * from a new life never targets a lingering corpse/tombstone from a prior
- * life (and a duplicate gib for the same life is still suppressed). */
 static int CG_RagdollNextDeathLife(int clientNum) {
     if (clientNum < 0 || clientNum >= MAX_CLIENTS) {
         return 1;
@@ -2455,20 +2110,8 @@ static void CG_RagdollMainSetAlive(int clientNum, qboolean alive) {
     oldLife = cg_mainClientLife[clientNum];
     oldAlive = cg_mainClientAlive[clientNum] ? 1 : 0;
     cg_mainClientAlive[clientNum] = alive ? qtrue : qfalse;
-#if CG_RAGDOLL_DEBUG_ENABLED
-    if (clientNum == CG_RagdollDebugLocalClient() &&
-        (oldAlive != (cg_mainClientAlive[clientNum] ? 1 : 0) ||
-         oldLife != cg_mainClientLife[clientNum])) {
-        CG_RagdollLog("MAIN_ALIVE alive=%d prevAlive=%d life=%d prevLife=%d lastDeathLife=%d snapTime=%d",
-                      cg_mainClientAlive[clientNum] ? 1 : 0, oldAlive,
-                      cg_mainClientLife[clientNum], oldLife,
-                      cg_lastDeathLife[clientNum],
-                      cg.snap ? cg.snap->serverTime : -1);
-    }
-#else
     (void)oldAlive;
     (void)oldLife;
-#endif
 }
 
 static int CG_RagdollFindTrackIndex(int clientNum, int lifeId) {
@@ -2607,9 +2250,7 @@ static void CG_RagdollQueueRespawnAttach(int clientNum, int timeMs) {
     int i;
     if (clientNum < 0 || clientNum >= MAX_CLIENTS) return;
     if (cg_mainClientAlive[clientNum] || cg_lastDeathLife[clientNum] <= 0) return;
-    /* On respawn the server copies each dead player entity into the body
-     * queue, which starts its BodySink lifetime. Queue the timestamp per death
-     * life so older corpses keep their own lifetime even after newer deaths. */
+
     for (i = 0; i < CG_DEATH_TRACK_MAX; i++) {
         cg_death_track_t* t = &cg_deathTracks[i];
         rd_event_t ev;
@@ -2634,8 +2275,7 @@ static int CG_RagdollBreakVariantForEvent(const centity_t* cent) {
     int number = 0;
     int client = 0;
     if (cent) {
-        /* Server event serial bits (EV_EVENT_BITS) rotate per server event,
-         * so every client picks the same break pattern for the same death. */
+
         serial = (cent->currentState.event & EV_EVENT_BITS) >> 8;
         number = cent->currentState.number;
         client = cent->currentState.clientNum;
@@ -2684,25 +2324,30 @@ static qboolean CG_RagdollGetDeathPose(const char* modelName, const char* headMo
             !Q_stricmp(c->modelName, modelName) &&
             !Q_stricmp(c->headModelName, headModelName ? headModelName : "")) {
             *out = c->pose;
-            return qtrue;
+            return out->valid ? qtrue : qfalse;
         }
     }
     memset(out, 0, sizeof(*out));
-    if (!RD_BuildDeathPose(modelName, headModelName, deathAnim,
-                           CG_RagdollReadModelFile, CG_RagdollFreeModelFile, out) ||
-        !out->valid) {
-        return qfalse;
+    for (i = 0; i < 3; i++) {
+        cache = &cg_deathPoseCache[cg_deathPoseCacheNext];
+        cg_deathPoseCacheNext = (cg_deathPoseCacheNext + 1) % CG_DEATH_POSE_CACHE_SIZE;
+        memset(cache, 0, sizeof(*cache));
+        cache->valid = qtrue;
+        Q_strncpyz(cache->modelName, modelName, sizeof(cache->modelName));
+        Q_strncpyz(cache->headModelName, headModelName ? headModelName : "",
+                   sizeof(cache->headModelName));
+        cache->deathAnim = i;
+        if (!RD_BuildDeathPose(modelName, headModelName, i,
+                               CG_RagdollReadModelFile, CG_RagdollFreeModelFile, &cache->pose) ||
+            !RD_DeathPoseSane(&cache->pose)) {
+            cache->pose.valid = 0;
+        }
+        if (i == deathAnim) {
+            *out = cache->pose;
+        }
     }
-    cache = &cg_deathPoseCache[cg_deathPoseCacheNext];
-    cg_deathPoseCacheNext = (cg_deathPoseCacheNext + 1) % CG_DEATH_POSE_CACHE_SIZE;
-    memset(cache, 0, sizeof(*cache));
-    cache->valid = qtrue;
-    Q_strncpyz(cache->modelName, modelName, sizeof(cache->modelName));
-    Q_strncpyz(cache->headModelName, headModelName ? headModelName : "",
-               sizeof(cache->headModelName));
-    cache->deathAnim = deathAnim;
-    cache->pose = *out;
-    return qtrue;
+    RD_Release();
+    return out->valid ? qtrue : qfalse;
 }
 
 static qboolean CG_RagdollModelPartUsed(int part) {
@@ -2751,24 +2396,62 @@ static cg_ragdoll_model_cache_t* CG_RagdollEnsureModelCache(const char* modelNam
                       modelName, headName, i);
         }
     }
+    trap_R_RegisterRagdollModel(modelName, headName, -1);
     return cache;
 }
 
-/* Build the ragdoll view meshes and death poses when a player model is first
- * loaded instead of doing the file parsing/IQM generation on the first death. */
+#define CG_RAGDOLL_PENDING_FRAMES 8
+
+typedef struct cg_ragdoll_pending_model_s {
+    char modelName[MAX_QPATH];
+    char headModelName[MAX_QPATH];
+    qboolean registered;
+} cg_ragdoll_pending_model_t;
+
+static cg_ragdoll_pending_model_t cg_pendingModels[MAX_CLIENTS];
+static int cg_pendingModelCount;
+static int cg_pendingModelFrame;
+static qboolean cg_ragdollLoading;
+
 void CG_RagdollPrecacheClientModel(const clientInfo_t* ci) {
-    const char* modelName;
+    cg_ragdoll_pending_model_t* pending;
     const char* headName;
-    int anim;
-    if (!ci || !cg_ragdoll.integer) return;
-    modelName = ci->modelName;
-    if (!modelName || !modelName[0]) return;
-    headName = ci->forcedHeadModel[0] ? ci->forcedHeadModel : modelName;
-    if (!CG_RagdollEnsureModelCache(modelName, headName)) return;
-    for (anim = 0; anim < 3; anim++) {
+    int i;
+    if (!ci || !cg_ragdoll.integer || !ci->modelName[0]) return;
+    headName = ci->forcedHeadModel[0] ? ci->forcedHeadModel : ci->modelName;
+    if (cg.loading || cg_ragdollLoading) {
         rd_death_pose_t pose;
-        CG_RagdollGetDeathPose(modelName, headName, anim, &pose);
+        CG_RagdollEnsureModelCache(ci->modelName, headName);
+        CG_RagdollGetDeathPose(ci->modelName, headName, 0, &pose);
+        return;
     }
+    for (i = 0; i < cg_pendingModelCount; i++) {
+        if (!Q_stricmp(cg_pendingModels[i].modelName, ci->modelName) &&
+            !Q_stricmp(cg_pendingModels[i].headModelName, headName)) {
+            return;
+        }
+    }
+    if (cg_pendingModelCount == MAX_CLIENTS) return;
+    pending = &cg_pendingModels[cg_pendingModelCount++];
+    Q_strncpyz(pending->modelName, ci->modelName, sizeof(pending->modelName));
+    Q_strncpyz(pending->headModelName, headName, sizeof(pending->headModelName));
+    pending->registered = qfalse;
+    cg_pendingModelFrame = cg.clientFrame;
+}
+
+static void CG_RagdollPreparePendingModel(void) {
+    cg_ragdoll_pending_model_t* pending = &cg_pendingModels[0];
+    rd_death_pose_t pose;
+    if (!cg_pendingModelCount || abs(cg.clientFrame - cg_pendingModelFrame) < CG_RAGDOLL_PENDING_FRAMES) return;
+    cg_pendingModelFrame = cg.clientFrame;
+    if (!pending->registered) {
+        CG_RagdollEnsureModelCache(pending->modelName, pending->headModelName);
+        pending->registered = qtrue;
+        return;
+    }
+    CG_RagdollGetDeathPose(pending->modelName, pending->headModelName, 0, &pose);
+    cg_pendingModelCount--;
+    memmove(cg_pendingModels, cg_pendingModels + 1, sizeof(cg_pendingModels[0]) * (size_t)cg_pendingModelCount);
 }
 
 static int CG_RagdollDeathAnimFromState(const entityState_t* es) {
@@ -2788,26 +2471,6 @@ static int CG_RagdollDeathAnimFromState(const entityState_t* es) {
         default:
             return 0;
     }
-}
-
-static int CG_RagdollDeathAnimDurationMs(int clientNum, int deathAnim) {
-    const clientInfo_t* ci;
-    const animation_t* anim;
-    int idx;
-    int duration;
-    if (deathAnim < 0 || deathAnim > 2) deathAnim = 0;
-    if (clientNum < 0 || clientNum >= MAX_CLIENTS) return 1200;
-    if (cg_noPlayerAnims.integer) return 0;
-    ci = &cgs.clientinfo[clientNum];
-    if (!ci->infoValid) return 1200;
-    idx = (int)BOTH_DEATH1 + deathAnim * 2;
-    if (idx < 0 || idx >= MAX_TOTALANIMATIONS) return 1200;
-    anim = &ci->animations[idx];
-    if (anim->numFrames <= 0 || anim->frameLerp <= 0) return 1200;
-    duration = anim->initialLerp + (anim->numFrames - 1) * anim->frameLerp;
-    if (duration < 0) duration = 0;
-    if (duration > 5000) duration = 5000;
-    return duration;
 }
 
 static qboolean CG_RagdollFillSpawnPayload(rd_event_t* ev, centity_t* cent, int eventTimeMs) {
@@ -2835,6 +2498,7 @@ static qboolean CG_RagdollFillSpawnPayload(rd_event_t* ev, centity_t* cent, int 
     angles[YAW] = apos[YAW];
     angles[ROLL] = 0.0f;
     RD_AnglesToAxis(angles, ev->spawnAxis);
+    ev->modelScale = cg_scalePlayerModelsToBB.integer && ci->modelScale > 0.0f ? ci->modelScale : 1.0f;
     for (i = 0; i < 3; i++) {
         ev->spawnVel[i] = cent->currentState.pos.trDelta[i] *
                           (CG_RAGDOLL_PHYS_SCALE * CG_RAGDOLL_SPAWN_VELOCITY_SCALE);
@@ -2864,10 +2528,6 @@ static qboolean CG_RagdollFillSpawnPayload(rd_event_t* ev, centity_t* cent, int 
     ev->gibVariant = CG_RagdollBreakVariantForEvent(cent);
     return qtrue;
 }
-
-/* ------------------------------------------------------------------------- */
-/* Physics reactions                                                         */
-/* ------------------------------------------------------------------------- */
 
 static void CG_RagdollApplyDeltaVel(cg_ragdoll_t* r, int bone, b3Vec3 dv, b3Vec3 dw) {
     b3BodyId b;
@@ -2902,8 +2562,6 @@ static void CG_RagdollApplyImpulseAll(cg_ragdoll_t* r, const vec3_t dir, float s
     }
 }
 
-/* Apply a translation + spin delta to the whole articulated gib piece while
- * preserving its internal joint motion. */
 static void CG_GibApplyVelocityDelta(cg_gib_t* g, b3Vec3 linearDelta, b3Vec3 spinOmega) {
     b3Vec3 center = { 0.0f, 0.0f, 0.0f };
     int b, n = 0;
@@ -3009,14 +2667,6 @@ static void CG_RagdollEnsureGlobalColorKey(void) {
     cg_ragdollColorGlobalKey = h;
 }
 
-static qboolean CG_RagdollShouldDarken(int deathTimeMs) {
-    int darken = cg_deadBodyDarken.integer;
-    if (darken <= 0) return qfalse;
-    if (darken == 1) return qtrue;
-    if (deathTimeMs <= 0) return qfalse;
-    return (cg.time - deathTimeMs) >= darken;
-}
-
 static void CG_RagdollUpdateColors(int idx) {
     const rd_pub_ragdoll_t* r;
     cg_ragdoll_color_cache_t* cache;
@@ -3038,7 +2688,7 @@ static void CG_RagdollUpdateColors(int idx) {
     infoValid = (r->clientNum >= 0 && r->clientNum < MAX_CLIENTS &&
                  cgs.clientinfo[r->clientNum].infoValid);
     playerTeam = infoValid ? cgs.clientinfo[r->clientNum].team : 0;
-    dark = CG_RagdollShouldDarken(r->deathTimeMs);
+    dark = cg_deadBodyDarken.integer ? qtrue : qfalse;
     CG_RagdollEnsureGlobalColorKey();
     key = CG_RagdollColorMix(cg_ragdollColorGlobalKey, playerTeam);
     key = CG_RagdollColorMix(key, dark ? 1 : 0);
@@ -3060,7 +2710,6 @@ static void CG_RagdollUpdateColors(int idx) {
     temp.currentState.clientNum = r->clientNum;
     temp.currentState.number = r->entityNum;
     temp.currentState.eFlags = EF_DEAD;
-    temp.deathTime = r->deathTimeMs;
     CG_PlayerTeamSkins(&temp, &skins[0], &skins[1], &skins[2]);
     for (p = 0; p < RD_PART_COUNT; p++) {
         memcpy(cache->colors[p], skins[p].shaderRGBA, 4);
@@ -3088,7 +2737,7 @@ static void CG_GibUpdateColor(int idx) {
     infoValid = (g->ownerClientNum >= 0 && g->ownerClientNum < MAX_CLIENTS &&
                  cgs.clientinfo[g->ownerClientNum].infoValid);
     playerTeam = infoValid ? cgs.clientinfo[g->ownerClientNum].team : 0;
-    dark = CG_RagdollShouldDarken(g->deathTimeMs);
+    dark = cg_deadBodyDarken.integer ? qtrue : qfalse;
     CG_RagdollEnsureGlobalColorKey();
     key = CG_RagdollColorMix(cg_ragdollColorGlobalKey, playerTeam);
     key = CG_RagdollColorMix(key, g->subCount);
@@ -3114,7 +2763,6 @@ static void CG_GibUpdateColor(int idx) {
     temp.currentState.clientNum = g->ownerClientNum;
     temp.currentState.number = g->ownerEntityNum;
     temp.currentState.eFlags = EF_DEAD;
-    temp.deathTime = g->deathTimeMs;
     CG_PlayerTeamSkins(&temp, &skins[0], &skins[1], &skins[2]);
     for (sp = 0; sp < g->subCount && sp < RD_GIB_MAX_SUBPARTS; sp++) {
         int cp = g->subparts[sp].colorPart;
@@ -3183,6 +2831,8 @@ static cg_gib_t* CG_RagdollCreateGibPiece(cg_ragdoll_t* r, int pieceId, int tick
     memset(g, 0, sizeof(*g));
     groupIndex = CG_RagdollGroupIndex(r->uid);
     g->rig = r->rig;
+    g->scale = r->scale;
+    memcpy(g->shape, r->shape, sizeof(g->shape));
     g->repBone = pdef->repBone;
     g->boneCount = pdef->boneCount;
     g->boneMask = 0;
@@ -3214,10 +2864,7 @@ static cg_gib_t* CG_RagdollCreateGibPiece(cg_ragdoll_t* r, int pieceId, int tick
         b3Vec3 origW = b3Body_GetAngularVelocity(r->bodies[b]);
         b3BodyDef bodyDef = b3DefaultBodyDef();
         b3ShapeDef shapeDef = b3DefaultShapeDef();
-        const rd_bone_def_t* bone = &r->rig->bones[b];
-        float midf[3];
         b3Capsule capsule;
-        RD_BoneMid(bone, midf);
         bodyDef.type = b3_dynamicBody;
         bodyDef.position = bt.p;
         bodyDef.position.x += (float)serverCenterShift[0] * CG_RAGDOLL_PHYS_SCALE;
@@ -3230,25 +2877,25 @@ static cg_gib_t* CG_RagdollCreateGibPiece(cg_ragdoll_t* r, int pieceId, int tick
         bodyDef.angularDamping = CG_RAGDOLL_GIB_ANGULAR_DAMPING;
         bodyDef.enableSleep = qtrue;
         g->bodies[b] = b3CreateBody(cg_physWorld, &bodyDef);
-        shapeDef.density = CG_RAGDOLL_GIB_DENSITY;
+        if (B3_IS_NULL(g->bodies[b])) {
+            g->active = qtrue;
+            CG_RagdollDestroyGib(g);
+            memset(g, 0, sizeof(*g));
+            return NULL;
+        }
+        shapeDef.density = RD_ShapeDensity(g->shape, b, CG_RAGDOLL_GIB_DENSITY);
         shapeDef.baseMaterial.friction = 0.65f;
         shapeDef.baseMaterial.restitution = 0.05f;
         shapeDef.baseMaterial.rollingResistance = 0.08f;
         shapeDef.filter.groupIndex = groupIndex;
-        capsule.center1 = (b3Vec3){ (bone->head[0] - midf[0]) * CG_RAGDOLL_PHYS_SCALE,
-                                   (bone->head[1] - midf[1]) * CG_RAGDOLL_PHYS_SCALE,
-                                   (bone->head[2] - midf[2]) * CG_RAGDOLL_PHYS_SCALE };
-        capsule.center2 = (b3Vec3){ (bone->tail[0] - midf[0]) * CG_RAGDOLL_PHYS_SCALE,
-                                   (bone->tail[1] - midf[1]) * CG_RAGDOLL_PHYS_SCALE,
-                                   (bone->tail[2] - midf[2]) * CG_RAGDOLL_PHYS_SCALE };
-        capsule.radius = bone->radius * CG_RAGDOLL_PHYS_SCALE * 1.05f;
+        capsule = RD_ShapeCapsule(r->rig, b, &g->shape[b], g->scale);
         b3CreateCapsuleShape(g->bodies[b], &shapeDef, &capsule);
     }
     for (k = 0; k < g->boneCount; k++) {
         int b = g->bones[k];
         int parent = r->rig->bones[b].parent;
         if (parent >= 0 && (g->boneMask & (1u << parent))) {
-            g->joints[b] = CG_RagdollCreateLimbJoint(r->rig, b, g->bodies[parent], g->bodies[b]);
+            g->joints[b] = CG_RagdollCreateLimbJoint(r->rig, g->shape, g->scale, b, g->bodies[parent], g->bodies[b]);
         }
     }
     g->active = qtrue;
@@ -3257,11 +2904,26 @@ static cg_gib_t* CG_RagdollCreateGibPiece(cg_ragdoll_t* r, int pieceId, int tick
     return g;
 }
 
+static void CG_RagdollGibOutward(const cg_gib_t* g, const vec3_t center, vec3_t outward) {
+    int i, count = 0;
+    VectorClear(outward);
+    for (i = 0; i < RD_NUM_BONES; i++) {
+        if ((g->boneMask & (1u << i)) && !B3_IS_NULL(g->bodies[i])) {
+            const b3Pos p = b3Body_GetPosition(g->bodies[i]);
+            outward[0] += (float)p.x / CG_RAGDOLL_PHYS_SCALE - center[0];
+            outward[1] += (float)p.y / CG_RAGDOLL_PHYS_SCALE - center[1];
+            outward[2] += (float)p.z / CG_RAGDOLL_PHYS_SCALE - center[2];
+            count++;
+        }
+    }
+    if (!count || VectorNormalize(outward) < 1e-3f) {
+        VectorSet(outward, 0.0f, 0.0f, 1.0f);
+    }
+}
+
 static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStrength, qboolean explosive,
                           int weapon, int tickTimeMs) {
     int remaining;
-    int gibMode;
-    qboolean doMesh, doSparks, doGibs;
     vec3_t center;
     vec3_t gibDir;
     vec3_t serverCenterShift = { 0.0f, 0.0f, 0.0f };
@@ -3274,19 +2936,15 @@ static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStren
     r->dormant = qfalse;
     r->pendingHeadshot = qfalse;
 
-    /* Gib pieces get their own client lifetime instead of inheriting the
-     * corpse's short server body-queue expiry. */
     remaining = CG_RagdollGibLifetime();
-    gibMode = cg_workerCfg.gibMode;
-    if (gibMode != 0 && gibMode != 1 && gibMode != 3 && gibMode != 4 && gibMode != 5) {
-        gibMode = 4;
+    if (cg_workerCfg.mode == RD_MODE_WHOLE) {
+        CG_RagdollApplyImpulseAll(r, gibDirIn, gibStrength);
+        r->followServerLifetime = qfalse;
+        r->hasAnchor = qfalse;
+        r->loose = qtrue;
+        r->expireTimeMs = tickTimeMs + remaining;
+        return;
     }
-    if (gibMode == 2) {
-        gibMode = 4;
-    }
-    doMesh = (gibMode == 3 || gibMode == 4 || gibMode == 5);
-    doSparks = (gibMode == 0 || gibMode == 5);
-    doGibs = (gibMode == 1 || gibMode == 4);
 
     VectorClear(center);
     for (i = 0; i < RD_NUM_BONES; i++) {
@@ -3307,9 +2965,7 @@ static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStren
     if (VectorNormalize(gibDir) < 1e-4f) {
         VectorSet(gibDir, 0.0f, 0.0f, 1.0f);
     }
-    /* Server-side gibs/explosions happen at the corpse anchor. If the local
-     * ragdoll was mid-flight, keep the gib burst inside a small envelope
-     * around that anchor and bleed off extreme inherited travel velocity. */
+
     if (r->hasAnchor) {
         float dx = center[0] - r->anchorOrigin[0];
         float dy = center[1] - r->anchorOrigin[1];
@@ -3330,7 +2986,7 @@ static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStren
         }
     }
 
-    if (doMesh && remaining > 0) {
+    if (remaining > 0) {
         int variant = r->gibVariant;
         const rd_gib_break_def_t* brk;
         if (variant < 0 || variant >= RD_GIB_BREAK_VARIANTS) variant = 0;
@@ -3338,7 +2994,8 @@ static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStren
         for (i = 0; i < brk->count; i++) {
             int pieceId = brk->pieces[i];
             cg_gib_t* g;
-            vec3_t scatter, axis;
+            const float spread = explosive ? CG_RAGDOLL_GIB_EXPLOSIVE_SPREAD : CG_RAGDOLL_GIB_SPREAD;
+            vec3_t scatter, axis, outward;
             vec3_t impulseVel;
             float partScale;
             b3Vec3 linearDelta, omega;
@@ -3348,9 +3005,12 @@ static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStren
             if (!g) break;
             RD_MakeHashAxis((uint32_t)(g->uid * 2654435761u + pieceId * 97u +
                                        variant * 131u + g->spawnOrder * 31u), scatter);
-            impulseVel[0] = gibDir[0] * gibStrength + scatter[0] * (explosive ? 1.75f : 0.85f);
-            impulseVel[1] = gibDir[1] * gibStrength + scatter[1] * (explosive ? 1.75f : 0.85f);
-            impulseVel[2] = gibDir[2] * gibStrength + scatter[2] * (explosive ? 1.75f : 0.85f);
+            CG_RagdollGibOutward(g, center, outward);
+            VectorMA(outward, 0.5f, scatter, outward);
+            VectorNormalize(outward);
+            impulseVel[0] = gibDir[0] * gibStrength + outward[0] * spread;
+            impulseVel[1] = gibDir[1] * gibStrength + outward[1] * spread;
+            impulseVel[2] = gibDir[2] * gibStrength + outward[2] * spread;
             if (explosive) {
                 impulseVel[2] += 0.65f;
             }
@@ -3366,15 +3026,7 @@ static void CG_RagdollGib(cg_ragdoll_t* r, const vec3_t gibDirIn, float gibStren
         }
     }
 
-    if (doSparks) {
-        rd_visual_cmd_t cmd;
-        memset(&cmd, 0, sizeof(cmd));
-        cmd.type = RD_VIS_QL_SPARKS;
-        VectorCopy(center, cmd.a);
-        VectorCopy(gibDir, cmd.dir);
-        CG_RagdollQueueVisual(&cmd);
-    }
-    if (doGibs) {
+    if (cg_workerCfg.mode == RD_MODE_GORE) {
         rd_visual_cmd_t cmd;
         memset(&cmd, 0, sizeof(cmd));
         cmd.type = RD_VIS_QL_GIBS;
@@ -3396,7 +3048,7 @@ static void CG_RagdollDetachHead(cg_ragdoll_t* r, const vec3_t dir, int tickTime
     cg_gib_t* headGib;
     vec3_t hd, spinDir;
     b3Vec3 linearDelta, omega;
-    if (!r || r->headless) return;
+    if (!r || r->headless || cg_workerCfg.mode == RD_MODE_WHOLE) return;
     headGib = CG_RagdollCreateGibPiece(r, RD_GIB_PIECE_HEAD, tickTimeMs, remaining,
                                        zeroShift, 1.0f);
     if (!headGib) return;
@@ -3411,9 +3063,6 @@ static void CG_RagdollDetachHead(cg_ragdoll_t* r, const vec3_t dir, int tickTime
     r->headless = qtrue;
 }
 
-/* Make a sleeping dormant corpse visible and physical the first time a server
- * hit/explosion reaches it. The joints already hold the exact death pose, so
- * no solver snap is needed before the hit impulse moves the whole body. */
 static void CG_RagdollActivateDormant(cg_ragdoll_t* r, int tickTimeMs) {
     int i;
     if (!r || !r->active || !r->dormant) return;
@@ -3460,8 +3109,6 @@ static void CG_RagdollPointImpact(const rd_event_t* ev, int64_t stateTick, int t
         CG_RagdollRecordRecentHit(ev->targetNum, stateTick, dir);
     }
 
-    /* Test against the full bone capsule segment, not just its midpoint, so
-     * head/feet/limb hits are covered over the ragdoll's real body height. */
     for (i = 0; i < CG_RAGDOLL_MAX; i++) {
         cg_ragdoll_t* r = &cg_ragdolls[i];
         float minDist = 1e30f;
@@ -3612,9 +3259,6 @@ static void CG_RagdollExplosion(const rd_event_t* ev, int64_t stateTick, int tic
     if (impulse < 0.0f) impulse = 0.0f;
     VectorCopy(ev->pos, origin);
 
-    /* Projectile wall miss: check the projectile line from the shooter to the
-     * server impact point against the current ragdoll pose and detonate at
-     * the first ragdoll it actually passes through. */
     if (ev->hasLine) {
         float bestT = 2.0f;
         vec3_t bestPoint = { 0.0f, 0.0f, 0.0f };
@@ -3748,10 +3392,7 @@ static void CG_RagdollExplosion(const rd_event_t* ev, int64_t stateTick, int tic
         }
         if (maxApplied > 0.0f) {
             CG_RagdollNoteImpact(r, stateTick, maxApplied, qtrue, ev->weapon);
-            /* Server weapon explosions only push the ragdoll. Gibbing is
-             * driven by the authoritative EV_GIB_PLAYER state from the server.
-             * The local debug command (weapon 0) still gibs on threshold for
-             * standalone testing. */
+
             if (ev->weapon == 0 && threshold > 0.0f &&
                 (maxApplied >= threshold || r->impulseAccum >= threshold)) {
                 CG_RagdollGib(r, bestDir, maxApplied * 0.25f, qtrue, ev->weapon, tickTimeMs);
@@ -3810,8 +3451,7 @@ static void CG_RagdollObituaryEvent(const rd_event_t* ev, int64_t stateTick, int
     if (!r) return;
 
     if (r->dormant) {
-        /* The visible corpse is still the vanilla dead-body model until a
-         * hit wakes the ragdoll, so defer headshot gore to that wake-up. */
+
         if (ev->headshot && !r->headless && !r->pendingHeadshot) {
             r->pendingHeadshot = qtrue;
             VectorCopy(ev->dir, r->pendingHeadshotDir);
@@ -3882,9 +3522,6 @@ static void CG_RagdollObituaryEvent(const rd_event_t* ev, int64_t stateTick, int
             strength = 3.0f;
             break;
     }
-    if (r->deathPoseStart) {
-        return;
-    }
     CG_RagdollApplyImpulseAll(r, dir, strength);
 }
 
@@ -3932,9 +3569,7 @@ static void CG_RagdollGibEvent(const rd_event_t* ev, int64_t stateTick, int tick
     }
 
     if (ev->lifeId != 0) {
-        /* Life IDs are authoritative. An entityNum collision (for example the
-         * player entity = clientNum across respawns) must never redirect a
-         * fresh instant-gib death to an older ragdoll/tombstone. */
+
         if (bestLife) {
             if (bestLife->hidden) return;
             r = bestLife;
@@ -3984,10 +3619,6 @@ static void CG_RagdollGibEvent(const rd_event_t* ev, int64_t stateTick, int tick
     CG_RagdollGib(r, dir, strength, explosive, ev->weapon ? ev->weapon : r->lastImpactWeapon, tickTimeMs);
 }
 
-/* ------------------------------------------------------------------------- */
-/* Movers                                                                    */
-/* ------------------------------------------------------------------------- */
-
 static cg_mover_t* CG_RagdollFindMover(int entityNum, qboolean create) {
     int i;
     cg_mover_t* freeSlot = NULL;
@@ -4015,6 +3646,7 @@ static qboolean CG_RagdollMoverTransform(const trajectory_t* pos, const trajecto
     b3Matrix3 R;
     RD_EvaluateTrajectory(pos, timeMs, origin);
     RD_EvaluateTrajectory(apos, timeMs, angles);
+    if (!RD_VectorSane(origin, 3) || !RD_VectorSane(angles, 3)) return qfalse;
     RD_AnglesToAxis(angles, axis);
     outPos->x = origin[0] * CG_RAGDOLL_PHYS_SCALE;
     outPos->y = origin[1] * CG_RAGDOLL_PHYS_SCALE;
@@ -4040,14 +3672,15 @@ static void CG_RagdollApplyMoverEvent(const rd_event_t* ev, int tickTimeMs) {
         b3BoxHull hull;
         float cx, cy, cz, hx, hy, hz;
         CG_RagdollDestroyMoverBody(m);
+        if (!CG_RagdollMoverTransform(&ev->moverPos, &ev->moverApos, tickTimeMs, &pos, &rot)) return;
         m->modelIndex = ev->moverModelIndex;
-        CG_RagdollMoverTransform(&ev->moverPos, &ev->moverApos, tickTimeMs, &pos, &rot);
         bodyDef = b3DefaultBodyDef();
         bodyDef.type = b3_kinematicBody;
         bodyDef.position = pos;
         bodyDef.rotation = rot;
         bodyDef.enableSleep = qfalse;
         m->body = b3CreateBody(cg_physWorld, &bodyDef);
+        if (B3_IS_NULL(m->body)) return;
         cx = 0.5f * (sm->mins[0] + sm->maxs[0]) * CG_RAGDOLL_PHYS_SCALE;
         cy = 0.5f * (sm->mins[1] + sm->maxs[1]) * CG_RAGDOLL_PHYS_SCALE;
         cz = 0.5f * (sm->mins[2] + sm->maxs[2]) * CG_RAGDOLL_PHYS_SCALE;
@@ -4076,7 +3709,7 @@ static void CG_RagdollUpdateMovers(int64_t stateTick) {
         b3Quat rot;
         b3WorldTransform target;
         if (!m->known || B3_IS_NULL(m->body)) continue;
-        CG_RagdollMoverTransform(&m->pos, &m->apos, timeMs, &pos, &rot);
+        if (!CG_RagdollMoverTransform(&m->pos, &m->apos, timeMs, &pos, &rot)) continue;
         target.p = pos;
         target.q = rot;
         b3Body_SetTargetTransform(m->body, target, CG_RAGDOLL_STEP, qtrue);
@@ -4103,10 +3736,6 @@ static cg_mover_seen_t* CG_RagdollFindMoverSeen(int entityNum, qboolean create) 
     return NULL;
 }
 
-/* The snapshot transition calls CG_RagdollOnSnapshot before CG_CheckEvents
- * delivers the entity event that invokes CG_RagdollOnDeath. A player entity
- * that just died is already DEAD in this snapshot while cg_lastDeathLife still
- * names the previous life, so never bind an older life's anchor to it. */
 static qboolean CG_RagdollSnapshotHasDeathEvent(const entityState_t* es) {
     int event;
     if (!es) return qfalse;
@@ -4131,59 +3760,19 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
         ownState.number = ownClient;
         ownValid = qtrue;
         if (ownState.eType == ET_PLAYER && !(ownState.eFlags & EF_DEAD)) {
-            /* The local player's own entity is represented by snapshot ps and
-             * is not part of snap->entities. */
+
             CG_RagdollQueueRespawnAttach(ownClient, snap->serverTime);
             CG_RagdollMainSetAlive(ownClient, qtrue);
         } else if (ownState.eType == ET_PLAYER && (ownState.eFlags & EF_DEAD)) {
             ownDead = qtrue;
         }
     }
-#if CG_RAGDOLL_DEBUG_ENABLED
-    if (ownClient >= 0 && ownClient < MAX_CLIENTS &&
-        ownClient == CG_RagdollDebugLocalClient()) {
-        static int prevSession = -1;
-        static int prevEType = -9999;
-        static int prevDead = -1;
-        static int prevHealth = -99999;
-        static int prevLife = -1;
-        static int prevFlags = -1;
-        int curDead = ownDead ? 1 : 0;
-        int curFlags = snap->ps.eFlags & (EF_DEAD | EF_SPECTATOR | EF_TELEPORT_BIT);
-        int curHealth = snap->ps.stats[STAT_HEALTH];
-        if (prevSession != cg_ragdollDebugSession) {
-            prevSession = cg_ragdollDebugSession;
-            prevEType = -9999;
-            prevDead = -1;
-            prevHealth = -99999;
-            prevLife = -1;
-            prevFlags = -1;
-        }
-        if (prevEType != ownState.eType || prevDead != curDead ||
-            prevHealth != curHealth || prevLife != cg_mainClientLife[ownClient] ||
-            prevFlags != curFlags) {
-            CG_RagdollLog("OWN_SNAP t=%d local=%d ownStateEType=%d ownDead=%d health=%d pmType=%d eFlags=0x%x origin=(%.1f,%.1f,%.1f) vel=(%.1f,%.1f,%.1f) mainLife=%d mainAlive=%d lastDeathLife=%d entities=%d",
-                          snap->serverTime, ownClient, ownState.eType, curDead,
-                          curHealth, snap->ps.pm_type, snap->ps.eFlags,
-                          snap->ps.origin[0], snap->ps.origin[1], snap->ps.origin[2],
-                          snap->ps.velocity[0], snap->ps.velocity[1], snap->ps.velocity[2],
-                          cg_mainClientLife[ownClient],
-                          cg_mainClientAlive[ownClient] ? 1 : 0,
-                          cg_lastDeathLife[ownClient], snap->numEntities);
-            prevEType = ownState.eType;
-            prevDead = curDead;
-            prevHealth = curHealth;
-            prevLife = cg_mainClientLife[ownClient];
-            prevFlags = curFlags;
-        }
-    }
-#endif
     for (i = 0; i < CG_DEATH_TRACK_MAX; i++) {
         cg_death_track_t* t = &cg_deathTracks[i];
         int expire;
         if (!t->active) continue;
         if (t->attachTimeMs > 0) {
-            expire = t->attachTimeMs + CG_RagdollCorpseLifetimeMs() +
+            expire = t->attachTimeMs + CG_RAGDOLL_CORPSE_LIFETIME +
                      CG_RAGDOLL_CORPSE_EXPIRE_GRACE + CG_RAGDOLL_PLAYER_TIMEOUT + 2000;
         } else {
             expire = t->deathTimeMs + CG_RAGDOLL_PLAYER_TIMEOUT + 5000;
@@ -4201,10 +3790,7 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
             CG_RagdollMainSetAlive(es->clientNum, qtrue);
         }
     }
-    /* Maintain the body-queue slot -> death-track map. Body entities stay
-     * mapped to their own death life across PVS gaps; a new entity is matched
-     * to the nearest not-yet-bound death record for that client, so old
-     * corpses first seen after a later death still keep their old ragdoll. */
+
     cg_bodySnapGen++;
     if (cg_bodySnapGen <= 0) {
         memset(cg_bodySeenSnap, 0, sizeof(cg_bodySeenSnap));
@@ -4280,23 +3866,9 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
             VectorCopy(origin, track->corpseOrigin);
         }
         (void)boundNow;
-#if CG_RAGDOLL_DEBUG_ENABLED
-        if (boundNow || oldBodyClient != cg_bodyClientByEntity[es->number] ||
-            oldBodyLife != cg_bodyLifeByEntity[es->number]) {
-            CG_RagdollLog("BODYMAP t=%d ent=%d client=%d eType=%d eFlags=0x%x origin=(%.1f,%.1f,%.1f) newCorpse=%d oldClient=%d oldLife=%d newLife=%d trackLife=%d deathLife=%d seenPrevGen=%d gen=%d",
-                          snap->serverTime, es->number, clientNum, es->eType,
-                          es->eFlags, origin[0], origin[1], origin[2],
-                          boundNow ? 1 : 0, oldBodyClient, oldBodyLife,
-                          cg_bodyLifeByEntity[es->number],
-                          track ? track->lifeId : 0,
-                          cg_lastDeathLife[clientNum], oldBodySeen, cg_bodySnapGen);
-        }
-#endif
         VectorCopy(origin, cg_bodyLastOrigin[es->number]);
     }
-    /* Attach each death life to its own server body-queue entity once mapped.
-     * No distance cutoff: dead player entities can slide/fall far between the
-     * death event and respawn before the body queue copy is created. */
+
     for (ti = 0; ti < CG_DEATH_TRACK_MAX; ti++) {
         cg_death_track_t* t = &cg_deathTracks[ti];
         int best = -1;
@@ -4340,15 +3912,9 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
         if (t->attachTimeMs <= 0 || snap->serverTime < t->attachTimeMs) {
             t->attachTimeMs = snap->serverTime;
         }
-        CG_RagdollLog("ATTACH_SELECT t=%d client=%d life=%d ent=%d score=%.1f deathOrigin=(%.1f,%.1f,%.1f)",
-                      snap->serverTime, client, t->lifeId, best, bestDist,
-                      t->deathOrigin[0], t->deathOrigin[1], t->deathOrigin[2]);
         CG_RagdollQueueEvent(&ev);
     }
-    /* Stream the server corpse anchor for every death life. Before respawn it
-     * is the dead player entity; after respawn it is that life's body-queue
-     * entity. Old ragdolls keep following their own corpse after the same
-     * client dies again. */
+
     for (ti = 0; ti < CG_DEATH_TRACK_MAX; ti++) {
         cg_death_track_t* t = &cg_deathTracks[ti];
         int life = t->lifeId;
@@ -4356,9 +3922,6 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
         int chosenNum = -1;
         vec3_t origin, anchor, d;
         float score, best = 1e30f;
-#if CG_RAGDOLL_DEBUG_ENABLED
-        float anchorDist = 0.0f;
-#endif
         qboolean hadAnchor;
         if (!t->active) continue;
         client = t->clientNum;
@@ -4389,10 +3952,7 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
                 }
             }
         }
-        /* Own dead player entity (before respawn), only for newest death.
-         * The snapshot carrying a new death is processed before its event,
-         * so reject reused player entity numbers while a death event is
-         * pending or the client is still considered alive. */
+
         if (!chosen && !hadAnchor && ownDead && ownValid &&
             client == ownClient && !cg_mainClientAlive[client] &&
             life == cg_lastDeathLife[client]) {
@@ -4410,7 +3970,7 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
                 }
             }
         }
-        /* Body-queue entity selected by attach logic. */
+
         if (!chosen && t->attachEntityNum >= 0) {
             for (i = 0; i < snap->numEntities; i++) {
                 const entityState_t* es = &snap->entities[i];
@@ -4424,7 +3984,7 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
                 }
             }
         }
-        /* Any body-queue entity mapped to this exact death life. */
+
         if (!chosen) {
             for (i = 0; i < snap->numEntities; i++) {
                 const entityState_t* es = &snap->entities[i];
@@ -4455,33 +4015,10 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
                 ev.eventTimeMs = snap->serverTime;
                 ev.clientNum = client;
                 ev.lifeId = life;
-#if CG_RAGDOLL_DEBUG_ENABLED
-                if (client == CG_RagdollDebugLocalClient()) {
-                    CG_RagdollLog("ANCHOR_LOST_SEND t=%d client=%d life=%d lastEntity=%d lastSentLife=%d lastSentEntity=%d entities=%d ownDead=%d",
-                                  snap->serverTime, client, life, t->anchorEntityNum,
-                                  t->anchorSentLife, t->anchorSentEntity,
-                                  snap->numEntities, ownDead ? 1 : 0);
-                }
-#endif
                 CG_RagdollQueueEvent(&ev);
                 t->anchorSeen = qfalse;
                 t->anchorSentValid = qfalse;
             }
-#if CG_RAGDOLL_DEBUG_ENABLED
-            else if (client == CG_RagdollDebugLocalClient()) {
-                static int lastAbsentLogTime = -100000;
-                if (lastAbsentLogTime < 0 || snap->serverTime - lastAbsentLogTime >= 250) {
-                    lastAbsentLogTime = snap->serverTime;
-                    CG_RagdollLog("ANCHOR_ABSENT t=%d client=%d life=%d entities=%d ownDead=%d anchorLife=%d anchorEntity=%d mainLife=%d mainAlive=%d attachReq=%d attachReqEnt=%d",
-                                  snap->serverTime, client, life, snap->numEntities,
-                                  ownDead ? 1 : 0, t->anchorLife,
-                                  t->anchorEntityNum, cg_mainClientLife[client],
-                                  cg_mainClientAlive[client] ? 1 : 0,
-                                  t->attachRequested ? 1 : 0,
-                                  t->attachEntityNum);
-                }
-            }
-#endif
             continue;
         }
         chosenNum = chosen->number;
@@ -4498,27 +4035,12 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
         anchor[1] = origin[1];
         anchor[2] = origin[2] + CG_RAGDOLL_CORPSE_CENTER_Z;
         VectorSubtract(anchor, t->anchorSentOrigin, d);
-#if CG_RAGDOLL_DEBUG_ENABLED
-        anchorDist = (float)sqrt(DotProduct(d, d));
-#endif
         if (!t->anchorSentValid ||
             t->anchorSentLife != life ||
             t->anchorSentEntity != chosenNum ||
             DotProduct(d, d) > 0.01f ||
             snap->serverTime - t->anchorLastSentTimeMs >= CG_RAGDOLL_ANCHOR_HEARTBEAT_MS) {
             rd_event_t ev;
-#if CG_RAGDOLL_DEBUG_ENABLED
-            const char* reason = !t->anchorSentValid ? "init" :
-                                 t->anchorSentLife != life ? "life" :
-                                 t->anchorSentEntity != chosenNum ? "entity" :
-                                 DotProduct(d, d) > 0.01f ? "move" : "heartbeat";
-            if (client == CG_RagdollDebugLocalClient()) {
-                CG_RagdollLog("ANCHOR_SEND reason=%s t=%d client=%d life=%d ent=%d anchor=(%.1f,%.1f,%.1f) move=%.2f ownDead=%d entities=%d",
-                              reason, snap->serverTime, client, life, chosenNum,
-                              anchor[0], anchor[1], anchor[2], anchorDist,
-                              ownDead ? 1 : 0, snap->numEntities);
-            }
-#endif
             memset(&ev, 0, sizeof(ev));
             ev.type = RD_EV_ANCHOR;
             ev.prio = 1;
@@ -4536,7 +4058,7 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
             CG_RagdollQueueEvent(&ev);
         }
     }
-    /* Movers. */
+
     for (i = 0; i < snap->numEntities; i++) {
         entityState_t* es = &snap->entities[i];
         if (es->eType == ET_MOVER) {
@@ -4568,10 +4090,6 @@ void CG_RagdollOnSnapshot(snapshot_t* snap) {
     }
 }
 
-/* ------------------------------------------------------------------------- */
-/* Event execution                                                           */
-/* ------------------------------------------------------------------------- */
-
 static void CG_RagdollAttachEvent(const rd_event_t* ev) {
     int client = ev->clientNum;
     int i;
@@ -4591,7 +4109,7 @@ static void CG_RagdollAttachEvent(const rd_event_t* ev) {
             r->attachTimeMs = ev->eventTimeMs;
         }
         if (!r->hidden && r->followServerLifetime && r->attachTimeMs > 0) {
-            int expire = r->attachTimeMs + CG_RagdollCorpseLifetimeMs() +
+            int expire = r->attachTimeMs + CG_RAGDOLL_CORPSE_LIFETIME +
                          CG_RAGDOLL_CORPSE_EXPIRE_GRACE;
             if (r->expireTimeMs <= 0 || expire < r->expireTimeMs) {
                 r->expireTimeMs = expire;
@@ -4623,9 +4141,10 @@ static void CG_RagdollApplyAnchorEvent(const rd_event_t* ev, int64_t stateTick) 
         float dx, dy, dz;
         qboolean moved, wake, anyAwake = qfalse;
         int b;
-        if (!r->active || r->hidden || r->clientNum != client) continue;
+        if (!r->active || r->hidden || r->loose || r->clientNum != client) continue;
         if (ev->lifeId != 0 && r->lifeId != ev->lifeId) continue;
         if (ev->lifeId == 0 && r->entityNum != ev->entityNum) continue;
+        if (r->attachTimeMs > 0 && ev->eventTimeMs - r->attachTimeMs >= CG_RAGDOLL_CORPSE_SINK) continue;
         for (b = 0; b < RD_NUM_BONES; b++) {
             if (!B3_IS_NULL(r->bodies[b]) && b3Body_IsAwake(r->bodies[b])) {
                 anyAwake = qtrue;
@@ -4638,8 +4157,7 @@ static void CG_RagdollApplyAnchorEvent(const rd_event_t* ev, int64_t stateTick) 
         moved = !r->hasAnchor || (dx * dx + dy * dy + dz * dz) > 0.01f;
         wake = anyAwake && (moved || !r->anchorObserved);
         if (r->dormant && moved) {
-            /* The dormant ragdoll is not simulated, so keep its sleeping pose
-             * rigidly following the authoritative server corpse position. */
+
             b3Vec3 shift = {
                 dx * CG_RAGDOLL_PHYS_SCALE,
                 dy * CG_RAGDOLL_PHYS_SCALE,
@@ -4705,11 +4223,9 @@ static void CG_RagdollApplyAnchorLostEvent(const rd_event_t* ev) {
         r->anchorObserved = qfalse;
         r->anchorVelExpireMs = 0;
         VectorClear(r->anchorVel);
-        /* Server BodySink unlinks the body-queue corpse after g_corpseLifetime.
-         * Remove the ragdoll on that same snapshot instead of leaving a
-         * visual corpse that can no longer receive server damage/gib events. */
+
         if (r->followServerLifetime && r->attachTimeMs > 0 &&
-            ev->eventTimeMs - r->attachTimeMs >= CG_RagdollCorpseLifetimeMs()) {
+            ev->eventTimeMs - r->attachTimeMs >= CG_RAGDOLL_CORPSE_LIFETIME) {
             CG_RagdollDestroyBodies(r);
             r->hidden = qtrue;
             r->dormant = qfalse;
@@ -4759,14 +4275,9 @@ static void CG_RagdollExecuteEvent(rd_event_t* ev, int64_t stateTick) {
     }
 }
 
-/* ------------------------------------------------------------------------- */
-/* Server event hooks                                                        */
-/* ------------------------------------------------------------------------- */
-
 void CG_RagdollOnDeath(centity_t* cent) {
     rd_event_t ev;
     int deathAnim;
-    int revealDelay;
     if (!cg_ragdoll.integer || !cent || cgs.gametype == GT_FREEZE) {
         return;
     }
@@ -4775,29 +4286,11 @@ void CG_RagdollOnDeath(centity_t* cent) {
     }
     memset(&ev, 0, sizeof(ev));
     if (!CG_RagdollFillSpawnPayload(&ev, cent, cg_ragdollEventTime)) {
-        if (cent->currentState.clientNum == CG_RagdollDebugLocalClient()) {
-            CG_RagdollLog("DEATH_PAYLOAD_FAIL client=%d centNum=%d centClient=%d eType=%d eFlags=0x%x cgRagdollEventTime=%d",
-                          CG_RagdollDebugLocalClient(), cent->currentState.number,
-                          cent->currentState.clientNum, cent->currentState.eType,
-                          cent->currentState.eFlags, cg_ragdollEventTime);
-        }
         return;
     }
     deathAnim = CG_RagdollDeathAnimFromState(&cent->currentState);
-    revealDelay = CG_RagdollDeathAnimDurationMs(ev.clientNum, deathAnim);
     if (ev.clientNum >= 0 && ev.clientNum < MAX_CLIENTS) {
         ev.lifeId = CG_RagdollNextDeathLife(ev.clientNum);
-    }
-    {
-        CG_RagdollLog("DEATH client=%d centNum=%d centClient=%d eType=%d eFlags=0x%x life=%d lastDeathLifeBefore=%d eventTime=%d origin=(%.1f,%.1f,%.1f) rawDelta=(%.1f,%.1f,%.1f) spawnVel=(%.2f,%.2f,%.2f) anim=%d revealDelayMs=%d model=%s",
-                      ev.clientNum, cent->currentState.number, cent->currentState.clientNum,
-                      cent->currentState.eType, cent->currentState.eFlags,
-                      ev.lifeId, cg_lastDeathLife[ev.clientNum], cg_ragdollEventTime,
-                      ev.spawnOrigin[0], ev.spawnOrigin[1], ev.spawnOrigin[2],
-                      cent->currentState.pos.trDelta[0], cent->currentState.pos.trDelta[1],
-                      cent->currentState.pos.trDelta[2],
-                      ev.spawnVel[0], ev.spawnVel[1], ev.spawnVel[2],
-                      deathAnim, revealDelay, ev.modelName);
     }
     CG_RagdollMainSetAlive(ev.clientNum, qfalse);
     if (ev.clientNum >= 0 && ev.clientNum < MAX_CLIENTS) {
@@ -4812,7 +4305,7 @@ void CG_RagdollOnDeath(centity_t* cent) {
         pd->lifeId = ev.lifeId;
         pd->deathTimeMs = cg_ragdollEventTime;
         pd->deathAnim = deathAnim;
-        pd->revealTimeCgMs = cg.time + revealDelay;
+        pd->revealTimeCgMs = cg.time;
         pd->spawnEv = ev;
         pd->spawnEv.type = RD_EV_SPAWN;
         pd->spawnEv.prio = 1;
@@ -4825,9 +4318,6 @@ void CG_RagdollOnDeath(centity_t* cent) {
             pd->spawnEv.hasDeathPose = 1;
             pd->spawnEv.deathPose = pd->pose;
         }
-        CG_RagdollLog("DEATH_POSE client=%d life=%d anim=%d valid=%d revealAtCgTime=%d",
-                      ev.clientNum, ev.lifeId, deathAnim, pd->poseValid,
-                      pd->revealTimeCgMs);
     }
 }
 
@@ -4991,7 +4481,7 @@ void CG_RagdollOnWeaponFire(centity_t* cent, entityState_t* es) {
     vec3_t origin, angles, axis[3], dir, start, end;
     int weapon, shooter, timeMs;
     float viewheight = 26.0f;
-    if (!cg_ragdoll.integer || !cg_ragdollWeaponEffects.integer || !es ||
+    if (!cg_ragdoll.integer || !es ||
         cgs.gametype == GT_FREEZE) {
         return;
     }
@@ -5045,7 +4535,7 @@ void CG_RagdollOnGauntletFire(centity_t* cent, entityState_t* es) {
     vec3_t origin, angles, axis[3], dir, point;
     int shooter;
     int timeMs = cg_ragdollEventTime;
-    if (!cg_ragdoll.integer || !cg_ragdollWeaponEffects.integer || !es ||
+    if (!cg_ragdoll.integer || !es ||
         cgs.gametype == GT_FREEZE) {
         return;
     }
@@ -5096,51 +4586,10 @@ void CG_RagdollOnGauntletFire(centity_t* cent, entityState_t* es) {
     CG_RagdollQueueEvent(&ev);
 }
 
-void CG_RagdollRegisterHelp(void) {
-    trap_Cvar_SetHelp("cg_ragdoll",
-        "enable client-side Box3D ragdoll dead bodies\n"
-        "0 = disabled (normal server corpse rendering)\n"
-        "1 = enabled (default)");
-    trap_Cvar_SetHelp("cg_ragdollMax",
-        "maximum number of active simulated ragdoll corpses at once\n"
-        "range: 1..64, default 16\n"
-        "when exceeded, the oldest ragdoll is removed and recycled");
-    trap_Cvar_SetHelp("cg_ragdollMaxGibs",
-        "maximum number of active physics gib rigid bodies/meshes at once\n"
-        "range: 1..192, default 48\n"
-        "when exceeded, the least recently created gib is recycled");
-    trap_Cvar_SetHelp("cg_deadBodyDarken",
-        "time after death before dead bodies are darkened to cg_deadBodyColor\n"
-        "0 = disabled\n"
-        "1 = immediately (legacy behavior)\n"
-        "2+ = delay in milliseconds");
-    trap_Cvar_SetHelp("cg_ragdollGibLifetime",
-        "lifetime in milliseconds of gib pieces after a ragdoll is gibbed\n"
-        "0 = default 30000\n"
-        "maximum 60000\n"
-        "(corpse ragdolls always follow the server corpse lifetime)");
-    trap_Cvar_SetHelp("cg_ragdollGibs",
-        "how a blown ragdoll is gibbed\n"
-        "0 = QL sparks\n"
-        "1 = QL gib models if available\n"
-        "3 = physics mesh gibs only\n"
-        "4 = physics mesh gibs + QL gibs (default)\n"
-        "5 = physics mesh gibs + QL sparks\n"
-        "(mode 2 is treated as mode 4)");
-    trap_Cvar_SetHelp("cg_ragdollWeaponEffects",
-        "apply existing server weapon events (explosions, rail, bullets, shotgun, gauntlet) to ragdolls\n"
-        "0 = only death/obituary/server gib events affect ragdolls\n"
-        "1 = enabled (default)");
-    trap_Cmd_SetHelp("cg_ragdoll_explode",
-        "debug client-side explosion applied to ragdolls near its origin\n"
-        "Usage: cg_ragdoll_explode [here|view|x y z]\n"
-        "Uses fixed compile-time explosion parameters for deterministic physics.");
-}
-
 void CG_RagdollOnWeaponEvent(entityState_t* es, const vec3_t position, int event) {
     rd_event_t ev;
     int timeMs = cg_ragdollEventTime;
-    if (!cg_ragdoll.integer || !cg_ragdollWeaponEffects.integer || !es) {
+    if (!cg_ragdoll.integer || !es) {
         return;
     }
     if (cgs.gametype == GT_FREEZE) {
@@ -5151,13 +4600,13 @@ void CG_RagdollOnWeaponEvent(entityState_t* es, const vec3_t position, int event
         vec3_t dir;
         int weapon = es->weapon;
         if (weapon == WP_RAILGUN) {
-            return; /* rail trail line event handles every target in line */
+            return;
         }
         if (weapon == WP_GAUNTLET) {
-            return; /* EV_FIRE_WEAPON carries the successful gauntlet hit */
+            return;
         }
         if (weapon == WP_LIGHTNING) {
-            return; /* EV_FIRE_WEAPON line trace handles the lightning beam */
+            return;
         }
         ByteToDir(es->eventParm, dir);
         if (VectorNormalize(dir) < 1e-4f) {
@@ -5189,7 +4638,7 @@ void CG_RagdollOnWeaponEvent(entityState_t* es, const vec3_t position, int event
         vec3_t dir, start, shotDir;
         int weapon = es->weapon;
         if (weapon == 0) {
-            return; /* lightning wall-miss temp entity is covered by fire event */
+            return;
         }
         if (!CG_RagdollWeaponIsExplosive(weapon)) {
             ByteToDir(es->eventParm, dir);
@@ -5272,7 +4721,7 @@ void CG_RagdollOnWeaponEvent(entityState_t* es, const vec3_t position, int event
             return;
         }
         memset(&ev, 0, sizeof(ev));
-        /* Approximate shotgun cone along the server-provided shot line. */
+
         ev.type = RD_EV_RAIL;
         ev.prio = 2;
         ev.eventTimeMs = timeMs;
@@ -5335,6 +4784,24 @@ void CG_RagdollOnWeaponEvent(entityState_t* es, const vec3_t position, int event
     }
 }
 
+void CG_RagdollOwnEvent(playerState_t* ps, centity_t* cent) {
+    const entityState_t saved = cent->currentState;
+    snapshot_t* snap = cg.nextSnap ? cg.nextSnap : cg.snap;
+
+    if (cg.snap && cg.snap->ps.externalEvent == ps->externalEvent &&
+        !(cg.nextSnap && cg.nextSnap->ps.externalEvent == ps->externalEvent)) {
+        snap = cg.snap;
+    }
+    if (snap) {
+        BG_PlayerStateToEntityState(&snap->ps, &cent->currentState, qfalse);
+        cent->currentState.event = ps->externalEvent;
+        cent->currentState.eventParm = ps->externalEventParm;
+    }
+    CG_RagdollSetEventTime(snap ? snap->serverTime : cg.time);
+    CG_EntityEvent(cent, cent->lerpOrigin);
+    cent->currentState = saved;
+}
+
 qboolean CG_RagdollOnGibEvent(centity_t* cent, entityState_t* es) {
     rd_event_t ev;
     vec3_t dir;
@@ -5381,13 +4848,11 @@ qboolean CG_RagdollOnGibEvent(centity_t* cent, entityState_t* es) {
                 ev.allowSpawn = 1;
             }
         } else {
-            /* Unknown/stale body-queue slot: let the worker match the ragdoll
-             * by entity or server-corpse position instead of guessing a life. */
+
             ev.lifeId = 0;
         }
     } else if (havePayload) {
-        /* Own dead player entity. If no EV_DEATH preceded this gib, this is an
-         * instant-gib death for the current life and still needs one burst. */
+
         ev.allowSpawn = 1;
     }
     if (ev.clientNum >= 0 && ev.clientNum < MAX_CLIENTS &&
@@ -5424,70 +4889,27 @@ qboolean CG_RagdollOnGibEvent(centity_t* cent, entityState_t* es) {
             pd->active = qfalse;
         }
     }
+    if (!cg_mapUsable) {
+        return qfalse;
+    }
+    if (havePayload) {
+        int part;
+
+        for (part = 0; part < RD_PART_COUNT; part++) {
+            if (!ev.models[part]) {
+                return qfalse;
+            }
+        }
+    }
     ev.type = RD_EV_GIB;
     ev.prio = 5;
     ev.eventTimeMs = cg_ragdollEventTime;
     ev.clientNum = clientNum;
     ev.entityNum = cent->currentState.number;
     VectorCopy(dir, ev.dir);
-    {
-        CG_RagdollLog("GIB_EVENT client=%d ownEntity=%d centNum=%d centClient=%d eType=%d eFlags=0x%x havePayload=%d lifeId=%d allowSpawn=%d lastDeathLife=%d spawnOrigin=(%.1f,%.1f,%.1f) bodyMapClient=%d bodyMapLife=%d eventParm=%d dir=(%.2f,%.2f,%.2f)",
-                      clientNum, ownEntity ? 1 : 0, cent->currentState.number,
-                      cent->currentState.clientNum, cent->currentState.eType,
-                      cent->currentState.eFlags, havePayload ? 1 : 0, ev.lifeId,
-                      ev.allowSpawn, cg_lastDeathLife[clientNum],
-                      ev.spawnOrigin[0], ev.spawnOrigin[1], ev.spawnOrigin[2],
-                      cg_bodyClientByEntity[cent->currentState.number],
-                      cg_bodyLifeByEntity[cent->currentState.number],
-                      es->eventParm, dir[0], dir[1], dir[2]);
-    }
     CG_RagdollQueueEvent(&ev);
     return qtrue;
 }
-
-/* ------------------------------------------------------------------------- */
-/* Client-side explosion API / console command                               */
-/* ------------------------------------------------------------------------- */
-
-void CG_RagdollExplode(const vec3_t origin) {
-    int eventTimeMs;
-    if (!cg_ragdoll.integer) {
-        return;
-    }
-    eventTimeMs = cg.time;
-    CG_RagdollQueueExplosionEvent(origin, NULL, CG_RAGDOLL_EXPLODE_RADIUS,
-                                  CG_RAGDOLL_EXPLODE_IMPULSE,
-                                  CG_RAGDOLL_EXPLODE_GIB_THRESHOLD,
-                                  0, NULL, -1, eventTimeMs);
-}
-
-void CG_RagdollExplode_f(void) {
-    int argc = trap_Argc();
-    char arg[MAX_STRING_CHARS];
-    vec3_t origin;
-
-    if (argc <= 1) {
-        VectorCopy(cg.refdef.vieworg, origin);
-    } else {
-        trap_Argv(1, arg, sizeof(arg));
-        if (!Q_stricmp(arg, "here") || !Q_stricmp(arg, "view")) {
-            VectorCopy(cg.refdef.vieworg, origin);
-        } else if (argc >= 4) {
-            origin[0] = (float)atof(arg);
-            trap_Argv(2, arg, sizeof(arg));
-            origin[1] = (float)atof(arg);
-            trap_Argv(3, arg, sizeof(arg));
-            origin[2] = (float)atof(arg);
-        } else {
-            VectorCopy(cg.refdef.vieworg, origin);
-        }
-    }
-    CG_RagdollExplode(origin);
-}
-
-/* ------------------------------------------------------------------------- */
-/* Simulation / rendering                                                    */
-/* ------------------------------------------------------------------------- */
 
 static void CG_RagdollApplyLimits(int timeMs) {
     int maxActive = CG_RagdollMaxActive();
@@ -5513,6 +4935,7 @@ static void CG_RagdollApplyLimits(int timeMs) {
         if (oldest < 0) break;
         CG_RagdollDestroyBodies(&cg_ragdolls[oldest]);
         cg_ragdolls[oldest].hidden = qtrue;
+        cg_ragdolls[oldest].overLimit = qtrue;
         cg_ragdolls[oldest].cleanupTimeMs = timeMs + CG_RAGDOLL_PLAYER_TIMEOUT;
         activeCount--;
     }
@@ -5551,7 +4974,7 @@ static void CG_RagdollExpire(int timeMs) {
             continue;
         }
         if (r->followServerLifetime && r->attachTimeMs > 0) {
-            r->expireTimeMs = r->attachTimeMs + CG_RagdollCorpseLifetimeMs() +
+            r->expireTimeMs = r->attachTimeMs + CG_RAGDOLL_CORPSE_LIFETIME +
                               CG_RAGDOLL_CORPSE_EXPIRE_GRACE;
         }
         if (r->expireTimeMs > 0 && timeMs >= r->expireTimeMs) {
@@ -5570,11 +4993,33 @@ static void CG_RagdollExpire(int timeMs) {
     }
 }
 
+static qboolean CG_RagdollBroken(const cg_ragdoll_t* r) {
+    const float limit = CG_RAGDOLL_MAX_JOINT_GAP * CG_RAGDOLL_PHYS_SCALE * r->scale;
+    int i;
+    for (i = 0; i < RD_NUM_BONES; i++) {
+        const int parent = r->rig->bones[i].parent;
+        b3WorldTransform a, b;
+        b3Vec3 gap;
+        if (parent < 0 || B3_IS_NULL(r->bodies[i]) || B3_IS_NULL(r->bodies[parent])) continue;
+        a = b3Body_GetTransform(r->bodies[parent]);
+        b = b3Body_GetTransform(r->bodies[i]);
+        gap = b3Sub(b3Add(a.p, b3RotateVector(a.q, RD_ShapePoint(r->rig, parent, r->shape[i].joint, r->scale))),
+                    b3Add(b.p, b3RotateVector(b.q, RD_ShapePoint(r->rig, i, r->shape[i].joint, r->scale))));
+        if (!(b3Dot(gap, gap) < limit * limit)) return qtrue;
+    }
+    return qfalse;
+}
+
 static void CG_RagdollAdvanceTransforms(int64_t tick) {
     int i;
     for (i = 0; i < CG_RAGDOLL_MAX; i++) {
         cg_ragdoll_t* r = &cg_ragdolls[i];
         if (!r->active || r->hidden) continue;
+        if (CG_RagdollBroken(r)) {
+            CG_RagdollDestroyBodies(r);
+            memset(r, 0, sizeof(*r));
+            continue;
+        }
         CG_RagdollAppendRagdollHist(r, tick);
     }
     for (i = 0; i < CG_GIB_MAX; i++) {
@@ -5584,10 +5029,6 @@ static void CG_RagdollAdvanceTransforms(int64_t tick) {
         }
     }
 }
-
-/* ------------------------------------------------------------------------- */
-/* Worker -> main output queue and snapshot slots                            */
-/* ------------------------------------------------------------------------- */
 
 static int CG_RagdollAcquireSnapshotSlot(void) {
     uint32_t mask = atomic_load_explicit(&cg_snapshotFreeMask, memory_order_acquire);
@@ -5647,26 +5088,62 @@ static void CG_RagdollQueueLocalReact(const vec3_t a, const vec3_t b, qboolean l
     CG_RagdollQueueVisual(&cmd);
 }
 
+static void CG_RagdollBloodPuff(const vec3_t origin, float radius, int duration) {
+    const qboolean original = cgs.media.bloodSprayShaders[0] ? qtrue : qfalse;
+    localEntity_t* puff = CG_SmokePuff(origin, vec3_origin, radius, original ? 1.0f : 0.42f, original ? 1.0f : 0.0f,
+                                       original ? 1.0f : 0.0f, original ? 1.0f : 0.8f, duration, cg.time, 0,
+                                       original ? 0 : LEF_PUFF_DONT_SCALE_NOT_KIDDING_MAN,
+                                       original ? cgs.media.bloodSprayShaders[rand() & 3] : cgs.media.smokePuffShader);
+    puff->leType = LE_FALL_SCALE_FADE;
+    puff->pos.trDelta[2] = 40;
+}
+
+static void CG_RagdollBloodBurst(const vec3_t center) {
+    int i;
+    if (!cg_blood.integer) return;
+    for (i = 0; i < CG_RAGDOLL_BLOOD_BURST; i++) {
+        vec3_t origin;
+        origin[0] = center[0] + crandom() * 14.0f;
+        origin[1] = center[1] + crandom() * 14.0f;
+        origin[2] = center[2] + crandom() * 22.0f;
+        CG_RagdollBloodPuff(origin, 4.0f + random() * 6.0f, 350 + (int)(random() * 300.0f));
+    }
+}
+
+static void CG_RagdollBloodTrail(int slot, int uid, const vec3_t origin) {
+    rd_blood_trail_t* trail = &cg_bloodTrails[slot];
+    if (trail->uid != uid) {
+        trail->uid = uid;
+        trail->drops = 0;
+        VectorCopy(origin, trail->origin);
+        return;
+    }
+    if (!cg_blood.integer || trail->drops >= CG_RAGDOLL_BLOOD_DROPS ||
+        Distance(origin, trail->origin) < CG_RAGDOLL_BLOOD_STEP) {
+        return;
+    }
+    trail->drops++;
+    VectorCopy(origin, trail->origin);
+    CG_RagdollBloodPuff(origin, 4.0f, 450);
+}
+
 static void CG_RagdollExecuteVisual(rd_visual_cmd_t* cmd) {
     switch (cmd->type) {
         case RD_VIS_LOCAL_REACT:
             CG_ReactLocalGibFragments(cmd->a, cmd->line ? cmd->b : NULL, cmd->line,
                                       cmd->dir, cmd->radius, cmd->speed, cmd->radial);
             break;
-        case RD_VIS_QL_SPARKS:
-            CG_GibPlayerSparks(cmd->a, cmd->dir);
-            break;
         case RD_VIS_QL_GIBS:
-            CG_GibPlayerGibs(cmd->a, cmd->dir);
+            if (cgs.media.gibSkull) {
+                CG_GibPlayer(cmd->a, cmd->dir);
+            } else {
+                CG_RagdollBloodBurst(cmd->a);
+            }
             break;
         default:
             break;
     }
 }
-
-/* ------------------------------------------------------------------------- */
-/* Worker thread                                                             */
-/* ------------------------------------------------------------------------- */
 
 static void CG_RagdollPublishSnapshot(void) {
     int slot = CG_RagdollAcquireSnapshotSlot();
@@ -5676,7 +5153,7 @@ static void CG_RagdollPublishSnapshot(void) {
     int i;
 
     if (slot < 0) {
-        return; /* all slots held by main; next frame will publish */
+        return;
     }
     if (cg_workerWorldNotice) flags |= RD_NOTICE_WORLD_FAILED;
     if (cg_workerEventWarned) flags |= RD_NOTICE_EVENT_FULL;
@@ -5711,6 +5188,7 @@ static void CG_RagdollPublishSnapshot(void) {
         }
         pr->active = qtrue;
         pr->hidden = (r->hidden || r->dormant) ? qtrue : qfalse;
+        pr->overLimit = r->overLimit;
         pr->dormant = r->dormant;
         pr->headless = r->headless;
         pr->bodyAttached = r->bodyAttached;
@@ -5722,11 +5200,13 @@ static void CG_RagdollPublishSnapshot(void) {
         pr->lifeId = r->lifeId;
         pr->deathTimeMs = r->deathTimeMs;
         pr->expireTimeMs = r->expireTimeMs;
+        pr->attachTimeMs = r->followServerLifetime ? r->attachTimeMs : 0;
         pr->anchorEntityNum = r->anchorEntityNum;
         pr->anchorLastSeenMs = r->anchorLastSeenMs;
         VectorCopy(r->anchorOrigin, pr->anchorOrigin);
         VectorCopy(r->anchorVel, pr->anchorVel);
         pr->rig = r->rig;
+        pr->scale = r->scale;
         memcpy(pr->partModels, r->models, sizeof(pr->partModels));
         memcpy(pr->partSkins, r->skins, sizeof(pr->partSkins));
         VectorCopy(r->modelOrigin, pr->modelOrigin);
@@ -5760,6 +5240,7 @@ static void CG_RagdollPublishSnapshot(void) {
         pg->ownerEntityNum = g->ownerEntityNum;
         pg->deathTimeMs = g->deathTimeMs;
         pg->rig = g->rig;
+        pg->scale = g->scale;
         pg->subCount = g->subCount;
         memcpy(pg->subparts, g->subparts, sizeof(pg->subparts));
         pg->repBone = g->repBone;
@@ -5868,9 +5349,7 @@ static void CG_RagdollApplyTether(cg_ragdoll_t* r, float dt, int timeMs) {
             b3Body_SetLinearVelocity(b, v);
         }
     }
-    /* Ground friction can otherwise hold a settled ragdoll short of the
-     * anchor. Once it is slow, translate every bone by the same horizontal
-     * delta so joints stay unchanged and the corpse settles on the server XY. */
+
     if (settle > 0.0f && (err.x != 0.0f || err.y != 0.0f)) {
         float frac = settle * CG_RAGDOLL_TETHER_SETTLE_POSITION_RATE * dt;
         b3Vec3 shift;
@@ -5978,6 +5457,7 @@ static void CG_RagdollWorkerMain(void* context) {
         }
 
         atomic_store_explicit(&cg_workerWaiting, true, memory_order_release);
+        atomic_thread_fence(memory_order_seq_cst);
         if (CG_RagdollWorkerStopRequested()) {
             atomic_store_explicit(&cg_workerWaiting, false, memory_order_release);
             break;
@@ -5990,7 +5470,7 @@ static void CG_RagdollWorkerMain(void* context) {
         b3WaitSemaphore(cg_workerWake);
         atomic_store_explicit(&cg_workerWaiting, false, memory_order_release);
     }
-    /* All Box3D world teardown stays on the owning worker thread. */
+
     CG_RagdollDestroyWorld();
 }
 
@@ -6009,15 +5489,11 @@ static void CG_RagdollStopWorker(void) {
     cg_workerThread = NULL;
 }
 
-/* ------------------------------------------------------------------------- */
-/* Lifecycle                                                                 */
-/* ------------------------------------------------------------------------- */
-
 static void CG_RagdollClearState(void) {
     RD_MeshFree(&cg_mapStagingMesh);
     cg_mapStagingReady = qfalse;
     cg_mapPrepareTried = qfalse;
-    cg_mapWarned = qfalse;
+    cg_mapUsable = qfalse;
 
     memset(cg_ragdolls, 0, sizeof(cg_ragdolls));
     memset(cg_gibs, 0, sizeof(cg_gibs));
@@ -6070,12 +5546,14 @@ static void CG_RagdollClearState(void) {
     cg_outputWarnPrinted = qfalse;
 
     memset(cg_pubSlots, 0, sizeof(cg_pubSlots));
-    memset(&cg_render, 0, sizeof(cg_render));
-    cg_renderTicks = 0.0f;
+    cg_renderNow = &cg_renderEmpty;
+    cg_renderSlot = -1;
+    cg_renderTicks = 0.0;
     memset(cg_ragColors, 0, sizeof(cg_ragColors));
     memset(cg_gibColors, 0, sizeof(cg_gibColors));
     memset(cg_ragDrawnUid, 0, sizeof(cg_ragDrawnUid));
     memset(cg_ragDrawnFrame, 0, sizeof(cg_ragDrawnFrame));
+    memset(cg_bloodTrails, 0, sizeof(cg_bloodTrails));
     cg_ragdollColorGlobalFrame = -1;
 
     cg_ragdollHasState = qfalse;
@@ -6084,7 +5562,6 @@ static void CG_RagdollClearState(void) {
     cg_lastQueuedTargetTick = 0;
     memset(&cg_lastQueuedCfg, 0, sizeof(cg_lastQueuedCfg));
 
-    /* Worker is already stopped here; reset both rings and slot ownership. */
     CG_RagdollEnsureRings();
     cg_inRing = spsc_ring_init(cg_inRingStorage, CG_IN_RING_CAPACITY);
     cg_outRing = spsc_ring_init(cg_outRingStorage, CG_OUT_RING_CAPACITY);
@@ -6094,6 +5571,9 @@ static void CG_RagdollClearState(void) {
 }
 
 void CG_RagdollReset(void) {
+    if (!cg_ringsInitialized && !cg_mapPrepareTried) {
+        return;
+    }
     CG_RagdollEnsureRings();
     CG_RagdollStopWorker();
     CG_RagdollClearState();
@@ -6101,6 +5581,8 @@ void CG_RagdollReset(void) {
 
 void CG_RagdollShutdown(void) {
     CG_RagdollReset();
+    RD_Release();
+    cg_pendingModelCount = 0;
     if (cg_workerWake) {
         b3DestroySemaphore(cg_workerWake);
         cg_workerWake = NULL;
@@ -6133,7 +5615,7 @@ static void CG_RagdollProcessPendingDeaths(void) {
         ev.lifeId = pd->lifeId;
         ev.deathTimeMs = pd->deathTimeMs;
         ev.hasDeathPose = pd->poseValid;
-        ev.spawnDormant = 1;
+        ev.spawnDormant = 0;
         if (pd->poseValid) {
             ev.deathPose = pd->pose;
         }
@@ -6166,11 +5648,6 @@ static void CG_RagdollProcessPendingDeaths(void) {
         if (ev.eventTimeMs <= 0) {
             ev.eventTimeMs = cg.snap ? cg.snap->serverTime : 1;
         }
-        CG_RagdollLog("REVEAL client=%d life=%d anim=%d pose=%d dormant=1 t=%d entity=%d origin=(%.1f,%.1f,%.1f) vel=(%.2f,%.2f,%.2f)",
-                      client, pd->lifeId, pd->deathAnim, pd->poseValid,
-                      ev.eventTimeMs, ev.entityNum, ev.spawnOrigin[0],
-                      ev.spawnOrigin[1], ev.spawnOrigin[2], ev.spawnVel[0],
-                      ev.spawnVel[1], ev.spawnVel[2]);
         pd->active = qfalse;
         CG_RagdollQueueEvent(&ev);
         if (pd->hasObit) {
@@ -6187,6 +5664,33 @@ static void CG_RagdollProcessPendingDeaths(void) {
             VectorCopy(pd->obitDir, oev.dir);
             CG_RagdollQueueEvent(&oev);
         }
+    }
+}
+
+static void CG_RagdollPrepare(void) {
+    int i;
+
+    if (cg_mapPrepareTried) {
+        return;
+    }
+    cg_mapPrepareTried = qtrue;
+    cg_mapUsable = CG_RagdollPrepareMapData();
+    if (!cg_mapUsable) {
+        CG_Printf(S_COLOR_YELLOW "ragdoll: no collision data in %s\n", cgs.mapname);
+        return;
+    }
+    for (i = 0; i < MAX_CLIENTS; i++) {
+        if (cgs.clientinfo[i].infoValid) {
+            CG_RagdollPrecacheClientModel(&cgs.clientinfo[i]);
+        }
+    }
+}
+
+void CG_RagdollLoad(void) {
+    if (cg_ragdoll.integer) {
+        cg_ragdollLoading = qtrue;
+        CG_RagdollPrepare();
+        cg_ragdollLoading = qfalse;
     }
 }
 
@@ -6211,9 +5715,8 @@ void CG_RagdollFrame(void) {
         cg_ragdollHasState = qtrue;
         cg_mainLastFloorTick = floorTick;
         CG_RagdollEnsureRings();
-        CG_RagdollDebugSessionStart();
     } else if (floorTick + 2 < cg_mainLastFloorTick) {
-        /* Time moved backwards (demo seek, map restart). Reset determinism timeline. */
+
         int keepTime = cg_ragdollEventTime;
         CG_RagdollReset();
         cg_ragdollEventTime = keepTime;
@@ -6223,25 +5726,20 @@ void CG_RagdollFrame(void) {
     }
     cg_mainLastFloorTick = floorTick;
 
-    if (!cg_mapPrepareTried) {
-        cg_mapPrepareTried = qtrue;
-        if (!CG_RagdollPrepareMapData()) {
-            if (!cg_mapWarned) {
-                cg_mapWarned = qtrue;
-                CG_Printf("ragdoll: failed to build collision world for %s\\n", cgs.mapname);
-            }
-        }
+    CG_RagdollPrepare();
+    if (!cg_mapUsable) {
+        return;
     }
     CG_RagdollEnsureWorker();
     CG_RagdollDrainOutput();
     CG_RagdollProcessPendingDeaths();
+    CG_RagdollPreparePendingModel();
 
     memset(&cfg, 0, sizeof(cfg));
     cfg.maxRagdolls = cg_ragdollMax.integer;
-    cfg.maxGibs = cg_ragdollMaxGibs.integer;
+    cfg.maxGibs = CG_GIB_DEFAULT_MAX;
     cfg.gibLifetime = cg_ragdollGibLifetime.integer;
-    cfg.gibMode = cg_ragdollGibs.integer;
-    cfg.corpseLifetime = cgs.corpseLifetime;
+    cfg.mode = cg_ragdoll.integer;
     {
         int64_t targetTick = floorTick + 1;
         qboolean cfgChanged = !cg_frameQueued ||
@@ -6256,10 +5754,6 @@ void CG_RagdollFrame(void) {
     }
 }
 
-/* ------------------------------------------------------------------------- */
-/* Main-thread render snapshot                                               */
-/* ------------------------------------------------------------------------- */
-
 static void CG_RagdollDrainOutput(void) {
     double renderTicksD = ((double)cg.time + (double)cg.timeFraction) * 60.0 / 1000.0 -
                           CG_RAGDOLL_RENDER_TICK_DELAY;
@@ -6268,7 +5762,7 @@ static void CG_RagdollDrainOutput(void) {
     int i;
 
     if (renderTicksD < 0.0) renderTicksD = 0.0;
-    cg_renderTicks = (float)renderTicksD;
+    cg_renderTicks = renderTicksD;
     if (!cg_outRing) return;
     while (spsc_ring_pop(cg_outRing, &msg, sizeof(msg))) {
         if (msg.type == RD_OUT_VISUAL) {
@@ -6284,9 +5778,11 @@ static void CG_RagdollDrainOutput(void) {
     if (latestSlot < 0) {
         return;
     }
-    cg_render = cg_pubSlots[latestSlot];
-    CG_RagdollReleaseSnapshotSlot(latestSlot);
-    CG_RagdollDebugLogPublished();
+    if (cg_renderSlot >= 0) {
+        CG_RagdollReleaseSnapshotSlot(cg_renderSlot);
+    }
+    cg_renderSlot = latestSlot;
+    cg_renderNow = &cg_pubSlots[latestSlot];
 
     if ((cg_render.noticeFlags & RD_NOTICE_WORLD_FAILED) && !cg_worldWarnPrinted) {
         cg_worldWarnPrinted = qtrue;
@@ -6331,243 +5827,13 @@ static void CG_RagdollPubSampleGibBone(const rd_pub_gib_t* g, int bone, b3Pos* p
                   cg_renderTicks, pos, rot);
 }
 
-#if CG_RAGDOLL_DEBUG_ENABLED
-typedef struct {
-    int session;
-    int uid;
-    int clientNum;
-    int entityNum;
-    int lifeId;
-    int anchorEntityNum;
-    qboolean active;
-    qboolean hidden;
-    qboolean dormant;
-    qboolean anchorObserved;
-    qboolean bodyAttached;
-    unsigned int boneMask;
-    int anchorLastSeenMs;
-    int expireTimeMs;
-    int lastLogMs;
-} cg_ragdoll_pub_log_state_t;
-
-static cg_ragdoll_pub_log_state_t cg_ragdollPubLogState[CG_RAGDOLL_MAX];
-static int cg_ragdollPubLogGibCount = -1;
-static int cg_ragdollPubLogSession = -1;
-
-static void CG_RagdollDebugLogPublished(void) {
-    int i;
-    int local = CG_RagdollDebugLocalClient();
-    int localGibs = 0;
-    if (cg_ragdollPubLogSession != cg_ragdollDebugSession) {
-        memset(cg_ragdollPubLogState, 0, sizeof(cg_ragdollPubLogState));
-        cg_ragdollPubLogSession = cg_ragdollDebugSession;
-        cg_ragdollPubLogGibCount = -1;
-    }
-    for (i = 0; i < CG_GIB_MAX; i++) {
-        const rd_pub_gib_t* g = &cg_render.gibs[i];
-        if (g->active && g->ownerClientNum == local) localGibs++;
-    }
-    if (localGibs != cg_ragdollPubLogGibCount) {
-        cg_ragdollPubLogGibCount = localGibs;
-        CG_RagdollLog("PUB_GIBS local=%d activeCount=%d", local, localGibs);
-    }
-    for (i = 0; i < CG_RAGDOLL_MAX; i++) {
-        const rd_pub_ragdoll_t* r = &cg_render.ragdolls[i];
-        cg_ragdoll_pub_log_state_t* p = &cg_ragdollPubLogState[i];
-        qboolean curAny = r->active ? qtrue : qfalse;
-        qboolean prevAny = (p->session == cg_ragdollDebugSession && p->active) ? qtrue : qfalse;
-        qboolean changed;
-        if (!curAny && !prevAny) continue;
-        changed = (p->session != cg_ragdollDebugSession ||
-                   p->uid != r->uid || p->clientNum != r->clientNum ||
-                   p->active != r->active || p->hidden != r->hidden ||
-                   p->dormant != r->dormant ||
-                   p->anchorObserved != r->anchorObserved ||
-                   p->bodyAttached != r->bodyAttached ||
-                   p->boneMask != r->boneMask ||
-                   p->entityNum != r->entityNum || p->lifeId != r->lifeId ||
-                   p->anchorEntityNum != r->anchorEntityNum ||
-                   p->anchorLastSeenMs != r->anchorLastSeenMs ||
-                   p->expireTimeMs != r->expireTimeMs);
-        if (!changed && cg.time - p->lastLogMs < 250) continue;
-        {
-            b3Pos pelvis;
-            b3Quat pelvisRot;
-            pelvis.x = pelvis.y = pelvis.z = 0.0f;
-            pelvisRot = b3Quat_identity;
-            if (r->active && (r->boneMask & (1u << RD_BONE_PELVIS))) {
-                CG_RagdollPubSampleBone(r, RD_BONE_PELVIS, &pelvis, &pelvisRot);
-            }
-            CG_RagdollLog("PUB slot=%d uid=%d client=%d entity=%d life=%d active=%d hidden=%d dormant=%d headless=%d boneMask=0x%x hist=%d death=%d expire=%d attached=%d hasAnchor=%d anchorObs=%d anchorEnt=%d anchorSeenMs=%d anchor=(%.1f,%.1f,%.1f) anchorVel=(%.2f,%.2f,%.2f) pelvis=(%.1f,%.1f,%.1f) changed=%d prevActive=%d prevUid=%d",
-                          i, r->uid, r->clientNum, r->entityNum, r->lifeId,
-                          r->active ? 1 : 0, r->hidden ? 1 : 0,
-                          r->dormant ? 1 : 0, r->headless ? 1 : 0,
-                          r->boneMask, r->histCount, r->deathTimeMs, r->expireTimeMs,
-                          r->bodyAttached ? 1 : 0, r->hasAnchor ? 1 : 0,
-                          r->anchorObserved ? 1 : 0, r->anchorEntityNum,
-                          r->anchorLastSeenMs, r->anchorOrigin[0],
-                          r->anchorOrigin[1], r->anchorOrigin[2],
-                          r->anchorVel[0], r->anchorVel[1], r->anchorVel[2],
-                          (float)pelvis.x / CG_RAGDOLL_PHYS_SCALE,
-                          (float)pelvis.y / CG_RAGDOLL_PHYS_SCALE,
-                          (float)pelvis.z / CG_RAGDOLL_PHYS_SCALE,
-                          changed ? 1 : 0, p->active ? 1 : 0, p->uid);
-        }
-        p->session = cg_ragdollDebugSession;
-        p->uid = r->uid;
-        p->clientNum = r->clientNum;
-        p->entityNum = r->entityNum;
-        p->lifeId = r->lifeId;
-        p->anchorEntityNum = r->anchorEntityNum;
-        p->active = r->active;
-        p->hidden = r->hidden;
-        p->dormant = r->dormant;
-        p->anchorObserved = r->anchorObserved;
-        p->bodyAttached = r->bodyAttached;
-        p->boneMask = r->boneMask;
-        p->anchorLastSeenMs = r->anchorLastSeenMs;
-        p->expireTimeMs = r->expireTimeMs;
-        p->lastLogMs = cg.time;
-    }
-}
-#else
-static void CG_RagdollDebugLogPublished(void) { }
-#endif
-
-void CG_RagdollDebugDump(const char* reason) {
-#if CG_RAGDOLL_DEBUG_ENABLED
-    int local = CG_RagdollDebugLocalClient();
-    int i;
-    CG_RagdollLog("======== RAGDOLL DUMP reason='%s' session=%d cgTime=%d timeFraction=%.3f frame=%d cgClient=%d local=%d ========",
-                  reason ? reason : "?", cg_ragdollDebugSession, cg.time,
-                  cg.timeFraction, cg.clientFrame, cg.clientNum, local);
-    if (cg.snap) {
-        CG_RagdollLog("DUMP_SNAP serverTime=%d health=%d armor=%d pmType=%d pmFlags=0x%x eFlags=0x%x origin=(%.1f,%.1f,%.1f) velocity=(%.1f,%.1f,%.1f) numEntities=%d",
-                      cg.snap->serverTime, cg.snap->ps.stats[STAT_HEALTH],
-                      cg.snap->ps.stats[STAT_ARMOR], cg.snap->ps.pm_type,
-                      cg.snap->ps.pm_flags, cg.snap->ps.eFlags,
-                      cg.snap->ps.origin[0], cg.snap->ps.origin[1],
-                      cg.snap->ps.origin[2], cg.snap->ps.velocity[0],
-                      cg.snap->ps.velocity[1], cg.snap->ps.velocity[2],
-                      cg.snap->numEntities);
-    }
-    {
-        cg_death_track_t* lt = CG_RagdollFindTrack(local, cg_lastDeathLife[local]);
-        CG_RagdollLog("DUMP_MAIN mainLife=%d mainAlive=%d lastDeathLife=%d deathOrigin=(%.1f,%.1f,%.1f) anchorLife=%d anchorEntity=%d anchorSeen=%d anchorLastSentMs=%d attachReq=%d attachReqEnt=%d anchorSentValid=%d anchorSentLife=%d anchorSentEntity=%d anchorSentOrigin=(%.1f,%.1f,%.1f)",
-                      cg_mainClientLife[local],
-                      cg_mainClientAlive[local] ? 1 : 0, cg_lastDeathLife[local],
-                      cg_lastDeathOrigin[local][0], cg_lastDeathOrigin[local][1],
-                      cg_lastDeathOrigin[local][2],
-                      lt ? lt->anchorLife : 0,
-                      lt ? lt->anchorEntityNum : -1,
-                      lt && lt->anchorSeen ? 1 : 0,
-                      lt ? lt->anchorLastSentTimeMs : 0,
-                      lt && lt->attachRequested ? 1 : 0,
-                      lt ? lt->attachEntityNum : -1,
-                      lt && lt->anchorSentValid ? 1 : 0,
-                      lt ? lt->anchorSentLife : 0,
-                      lt ? lt->anchorSentEntity : -1,
-                      lt ? lt->anchorSentOrigin[0] : 0.0f,
-                      lt ? lt->anchorSentOrigin[1] : 0.0f,
-                      lt ? lt->anchorSentOrigin[2] : 0.0f);
-        for (i = 0; i < CG_DEATH_TRACK_MAX; i++) {
-            cg_death_track_t* t = &cg_deathTracks[i];
-            if (!t->active) continue;
-            CG_RagdollLog("DUMP_TRACK index=%d client=%d life=%d bodyEnt=%d attachEnt=%d attachReq=%d attachTimeMs=%d respawnQueued=%d deathTimeMs=%d deathOrigin=(%.1f,%.1f,%.1f) corpseOrigin=(%.1f,%.1f,%.1f) anchorEnt=%d anchorLife=%d anchorSeen=%d sentValid=%d",
-                          i, t->clientNum, t->lifeId, t->bodyEntityNum, t->attachEntityNum,
-                          t->attachRequested ? 1 : 0, t->attachTimeMs,
-                          t->respawnAttachQueued ? 1 : 0, t->deathTimeMs,
-                          t->deathOrigin[0], t->deathOrigin[1], t->deathOrigin[2],
-                          t->corpseOrigin[0], t->corpseOrigin[1], t->corpseOrigin[2],
-                          t->anchorEntityNum, t->anchorLife,
-                          t->anchorSeen ? 1 : 0, t->anchorSentValid ? 1 : 0);
-        }
-    }
-    for (i = 0; i < MAX_GENTITIES; i++) {
-        if (cg_bodyLifeByEntity[i] != 0 || cg_bodyTrackByEntity[i] != 0) {
-            CG_RagdollLog("DUMP_BODY ent=%d bodyClient=%d bodyLife=%d track=%d seenSnapGen=%d snapGen=%d lastOrigin=(%.1f,%.1f,%.1f)",
-                          i, cg_bodyClientByEntity[i], cg_bodyLifeByEntity[i],
-                          cg_bodyTrackByEntity[i] - 1, cg_bodySeenSnap[i], cg_bodySnapGen,
-                          cg_bodyLastOrigin[i][0], cg_bodyLastOrigin[i][1],
-                          cg_bodyLastOrigin[i][2]);
-        }
-    }
-    {
-        int any = 0;
-        for (i = 0; i < CG_RAGDOLL_MAX; i++) {
-            const rd_pub_ragdoll_t* r = &cg_render.ragdolls[i];
-            if (!r->active || r->clientNum != local) continue;
-            any++;
-            {
-                b3Pos pelvis;
-                b3Quat pelvisRot;
-                unsigned int partMask = 0;
-                int p;
-                pelvis.x = pelvis.y = pelvis.z = 0.0f;
-                pelvisRot = b3Quat_identity;
-                if (r->boneMask & (1u << RD_BONE_PELVIS)) {
-                    CG_RagdollPubSampleBone(r, RD_BONE_PELVIS, &pelvis, &pelvisRot);
-                }
-                for (p = 0; p < RD_PART_COUNT; p++) {
-                    if (r->partModels[p]) partMask |= (1u << p);
-                }
-                CG_RagdollLog("DUMP_RAG slot=%d uid=%d client=%d entity=%d life=%d active=%d hidden=%d dormant=%d headless=%d boneMask=0x%x partMask=0x%x hist=%d death=%d expire=%d attached=%d hasAnchor=%d anchorObs=%d anchorEnt=%d anchorSeenMs=%d anchor=(%.1f,%.1f,%.1f) anchorVel=(%.2f,%.2f,%.2f) pelvis=(%.1f,%.1f,%.1f) drawnUid=%d drawnFrame=%d cgFrame=%d",
-                              i, r->uid, r->clientNum, r->entityNum, r->lifeId,
-                              r->active ? 1 : 0, r->hidden ? 1 : 0,
-                              r->dormant ? 1 : 0,
-                              r->headless ? 1 : 0, r->boneMask, partMask,
-                              r->histCount, r->deathTimeMs, r->expireTimeMs,
-                              r->bodyAttached ? 1 : 0, r->hasAnchor ? 1 : 0,
-                              r->anchorObserved ? 1 : 0, r->anchorEntityNum,
-                              r->anchorLastSeenMs, r->anchorOrigin[0],
-                              r->anchorOrigin[1], r->anchorOrigin[2],
-                              r->anchorVel[0], r->anchorVel[1], r->anchorVel[2],
-                              (float)pelvis.x / CG_RAGDOLL_PHYS_SCALE,
-                              (float)pelvis.y / CG_RAGDOLL_PHYS_SCALE,
-                              (float)pelvis.z / CG_RAGDOLL_PHYS_SCALE,
-                              cg_ragDrawnUid[i], cg_ragDrawnFrame[i], cg.clientFrame);
-            }
-        }
-        if (!any) {
-            CG_RagdollLog("DUMP_RAG none active for local=%d", local);
-        }
-    }
-    {
-        int gibCount = 0;
-        for (i = 0; i < CG_GIB_MAX; i++) {
-            if (cg_render.gibs[i].active && cg_render.gibs[i].ownerClientNum == local) gibCount++;
-        }
-        CG_RagdollLog("DUMP_GIB local=%d activeCount=%d", local, gibCount);
-    }
-    CG_RagdollLog("DUMP_CAM cgTime=%d renderTicks=%.2f vieworg=(%.1f,%.1f,%.1f) viewFwd=(%.3f,%.3f,%.3f) thirdPerson=%d fov=(%.1f,%.1f) size=(%dx%d) simTick=%lld pubGen=%d notice=0x%x",
-                  cg.time, cg_renderTicks, cg.refdef.vieworg[0],
-                  cg.refdef.vieworg[1], cg.refdef.vieworg[2],
-                  cg.refdef.viewaxis[0][0], cg.refdef.viewaxis[0][1],
-                  cg.refdef.viewaxis[0][2],
-                  cg.renderingThirdPerson ? 1 : 0, cg.refdef.fov_x,
-                  cg.refdef.fov_y, cg.refdef.width, cg.refdef.height,
-                  (long long)cg_render.simTick, cg_render.generation,
-                  cg_render.noticeFlags);
-    CG_RagdollLog("======== END RAGDOLL DUMP reason='%s' ========", reason ? reason : "?");
-    CG_Printf("ragdoll: debug dump '%s' written to %s\n",
-              reason ? reason : "?", CG_RAGDOLL_DEBUG_LOG);
-#else
-    (void)reason;
-#endif
-}
-
-void CG_RagdollDump_f(void) {
-#if CG_RAGDOLL_DEBUG_ENABLED
-    CG_RagdollDebugDump("console cg_ragdoll_dump");
-#endif
-}
-
-static void CG_RagdollGibComputeBoneMatrix(const rd_rig_t* rig, int boneIndex,
+static void CG_RagdollGibComputeBoneMatrix(const rd_rig_t* rig, float scale, int boneIndex,
                                            b3Pos bodyPos, b3Quat bodyRot,
                                            b3Pos repPos, b3Quat repRot,
                                            float out[12]) {
     b3Matrix3 Rb, Rrep, RrepT, dR;
     b3Vec3 deltaP, mid, rotMid, trans;
+    const float unit = CG_RAGDOLL_PHYS_SCALE * scale;
     float midf[3];
     if (!rig || boneIndex < 0 || boneIndex >= RD_NUM_BONES) {
         memset(out, 0, sizeof(float) * 12);
@@ -6579,9 +5845,9 @@ static void CG_RagdollGibComputeBoneMatrix(const rd_rig_t* rig, int boneIndex,
     RrepT = b3Transpose(Rrep);
     dR = b3MulMM(RrepT, Rb);
     deltaP = (b3Vec3){
-        ((float)bodyPos.x - (float)repPos.x) / CG_RAGDOLL_PHYS_SCALE,
-        ((float)bodyPos.y - (float)repPos.y) / CG_RAGDOLL_PHYS_SCALE,
-        ((float)bodyPos.z - (float)repPos.z) / CG_RAGDOLL_PHYS_SCALE
+        ((float)bodyPos.x - (float)repPos.x) / unit,
+        ((float)bodyPos.y - (float)repPos.y) / unit,
+        ((float)bodyPos.z - (float)repPos.z) / unit
     };
     deltaP = b3MulMV(RrepT, deltaP);
     RD_BoneMid(&rig->bones[boneIndex], midf);
@@ -6593,10 +5859,6 @@ static void CG_RagdollGibComputeBoneMatrix(const rd_rig_t* rig, int boneIndex,
     out[8] = dR.cx.z; out[9] = dR.cy.z; out[10] = dR.cz.z; out[11] = trans.z;
 }
 
-/* Resolve which death life a rendered dead-body entity belongs to. Body-queue
- * entities are mapped to their own life as soon as they appear; the dead player
- * entity itself belongs to the client's newest death. A previous life must
- * never borrow a newer life's ragdoll or model suppression. */
 static int CG_RagdollEntityTargetLife(const centity_t* cent) {
     int clientNum;
     int entityNum;
@@ -6671,7 +5933,7 @@ qboolean CG_RagdollPrepareEntity(centity_t* cent) {
     if (targetLife <= 0) return qfalse;
     if (cg_pendingDeaths[clientNum].active &&
         cg_pendingDeaths[clientNum].lifeId == targetLife) {
-        return qfalse; /* vanilla death animation still playing */
+        return qfalse;
     }
     {
         const rd_pub_ragdoll_t* best = NULL;
@@ -6684,50 +5946,20 @@ qboolean CG_RagdollPrepareEntity(centity_t* cent) {
         }
         if (best) return qtrue;
     }
-    /* One client can have an old body-queue corpse and a newer one in the
-     * snapshot. An active ragdoll for the same corpse life replaces the server
-     * dead-body model; older lives must not hide a new death animation. */
+
     for (i = 0; i < CG_RAGDOLL_MAX; i++) {
         const rd_pub_ragdoll_t* r = &cg_render.ragdolls[i];
         if (r->active && !r->hidden && r->clientNum == clientNum) {
             if (r->lifeId != targetLife) continue;
-#if CG_RAGDOLL_DEBUG_ENABLED
-            if (clientNum == CG_RagdollDebugLocalClient()) {
-                static int lastFallbackLogMs = -100000;
-                static int lastFallbackUid = -1;
-                if (r->entityNum != entityNum &&
-                    (lastFallbackUid != r->uid || cg.time - lastFallbackLogMs >= 250)) {
-                    lastFallbackLogMs = cg.time;
-                    lastFallbackUid = r->uid;
-                    CG_RagdollLog("PREP_FALLBACK centEnt=%d client=%d centEType=%d eFlags=0x%x -> ragSlot=%d uid=%d ragEnt=%d life=%d",
-                                  entityNum, clientNum, cent->currentState.eType,
-                                  cent->currentState.eFlags, i, r->uid,
-                                  r->entityNum, r->lifeId);
-                }
-            }
-#endif
             return qtrue;
         }
     }
     for (i = 0; i < CG_RAGDOLL_MAX; i++) {
         const rd_pub_ragdoll_t* r = &cg_render.ragdolls[i];
         if (r->active && r->hidden && r->clientNum == clientNum) {
-            if (r->dormant) continue; /* dormant ragdoll still renders vanilla corpse */
+            if (r->dormant) continue;
             if (r->lifeId != targetLife) continue;
-#if CG_RAGDOLL_DEBUG_ENABLED
-            if (clientNum == CG_RagdollDebugLocalClient()) {
-                static int lastTombLogMs = -100000;
-                static int lastTombUid = -1;
-                if (lastTombUid != r->uid || cg.time - lastTombLogMs >= 250) {
-                    lastTombLogMs = cg.time;
-                    lastTombUid = r->uid;
-                    CG_RagdollLog("TOMBSTONE_SUPPRESS centEnt=%d client=%d centEType=%d eFlags=0x%x tombSlot=%d uid=%d life=%d",
-                                  entityNum, clientNum, cent->currentState.eType,
-                                  cent->currentState.eFlags, i, r->uid, r->lifeId);
-                }
-            }
-#endif
-            return qtrue; /* suppress drawing the server corpse for a tombstone */
+            return r->overLimit ? qfalse : qtrue;
         }
     }
     return qfalse;
@@ -6755,13 +5987,24 @@ static void CG_RagdollBuildRenderPose(const rd_pub_ragdoll_t* r, b3Pos* refPos, 
             b3Pos pos;
             b3Quat rot;
             CG_RagdollPubSampleBone(r, i, &pos, &rot);
-            CG_RagdollGibComputeBoneMatrix(r->rig, i, pos, rot, *refPos, *refRot, &pose[i * 12]);
+            CG_RagdollGibComputeBoneMatrix(r->rig, r->scale, i, pos, rot, *refPos, *refRot, &pose[i * 12]);
         } else {
             float* m = &pose[i * 12];
             memset(m, 0, sizeof(float) * 12);
             m[0] = m[5] = m[10] = 1.0f;
         }
     }
+}
+
+static void CG_RagdollScaleAxis(refEntity_t* re, float scale) {
+    int i;
+    if (scale == 1.0f) {
+        return;
+    }
+    for (i = 0; i < 3; i++) {
+        VectorScale(re->axis[i], scale, re->axis[i]);
+    }
+    re->nonNormalizedAxes = qtrue;
 }
 
 void CG_RagdollDrawEntity(centity_t* cent, int renderfx, float shadowPlane) {
@@ -6819,6 +6062,9 @@ void CG_RagdollDrawEntity(centity_t* cent, int renderfx, float shadowPlane) {
     cg_ragDrawnFrame[slot] = cg.clientFrame;
     CG_RagdollBuildRenderPose(r, &refPos, &refRot, pose);
     refRb = b3MakeMatrixFromQuat(refRot);
+    if (r->attachTimeMs > 0 && cg.time - r->attachTimeMs > CG_RAGDOLL_CORPSE_SINK) {
+        refPos.z -= (cg.time - r->attachTimeMs - CG_RAGDOLL_CORPSE_SINK) * 0.01f * CG_RAGDOLL_PHYS_SCALE;
+    }
     CG_RagdollUpdateColors(slot);
     for (i = 0; i < RD_NUM_BONES; i++) {
         if (r->boneMask & (1u << i)) {
@@ -6836,61 +6082,6 @@ void CG_RagdollDrawEntity(centity_t* cent, int renderfx, float shadowPlane) {
     } else {
         VectorCopy(r->modelOrigin, center);
     }
-#if CG_RAGDOLL_DEBUG_ENABLED
-    if (r->clientNum == CG_RagdollDebugLocalClient()) {
-        static int lastSession = -1;
-        static int lastUid[CG_RAGDOLL_MAX];
-        static int lastPartMask[CG_RAGDOLL_MAX];
-        static int lastLogMs[CG_RAGDOLL_MAX];
-        static float lastRef[CG_RAGDOLL_MAX][3];
-        unsigned int partMask = 0;
-        float rx = (float)refPos.x / CG_RAGDOLL_PHYS_SCALE;
-        float ry = (float)refPos.y / CG_RAGDOLL_PHYS_SCALE;
-        float rz = (float)refPos.z / CG_RAGDOLL_PHYS_SCALE;
-        float dx, dy, dz, moved;
-        float vdx, vdy, vdz, viewDist;
-        int p;
-        if (slot < 0 || slot >= CG_RAGDOLL_MAX) return;
-        if (lastSession != cg_ragdollDebugSession) {
-            memset(lastUid, 0, sizeof(lastUid));
-            memset(lastPartMask, 0, sizeof(lastPartMask));
-            memset(lastLogMs, 0, sizeof(lastLogMs));
-            memset(lastRef, 0, sizeof(lastRef));
-            lastSession = cg_ragdollDebugSession;
-        }
-        dx = rx - lastRef[slot][0];
-        dy = ry - lastRef[slot][1];
-        dz = rz - lastRef[slot][2];
-        moved = (float)sqrt(dx * dx + dy * dy + dz * dz);
-        vdx = rx - cg.refdef.vieworg[0];
-        vdy = ry - cg.refdef.vieworg[1];
-        vdz = rz - cg.refdef.vieworg[2];
-        viewDist = (float)sqrt(vdx * vdx + vdy * vdy + vdz * vdz);
-        for (p = 0; p < RD_PART_COUNT; p++) {
-            if (r->partModels[p]) partMask |= (1u << p);
-        }
-        if (lastUid[slot] != r->uid || lastPartMask[slot] != (int)partMask ||
-            cg.time - lastLogMs[slot] >= 250 || moved > 128.0f) {
-            CG_RagdollLog("DRAW slot=%d uid=%d client=%d ragEnt=%d centNum=%d centEntType=%d eFlags=0x%x life=%d refPos=(%.1f,%.1f,%.1f) center=(%.1f,%.1f,%.1f) partMask=0x%x boneMask=0x%x hist=%d death=%d cgTime=%d frame=%d vieworg=(%.1f,%.1f,%.1f) viewFwd=(%.3f,%.3f,%.3f) viewDist=%.1f thirdPerson=%d renderfx=0x%x moved=%.1f",
-                          slot, r->uid, r->clientNum, r->entityNum,
-                          cent->currentState.number, cent->currentState.eType,
-                          cent->currentState.eFlags, r->lifeId, rx, ry, rz,
-                          center[0], center[1], center[2], partMask,
-                          r->boneMask, r->histCount, r->deathTimeMs, cg.time,
-                          cg.clientFrame, cg.refdef.vieworg[0],
-                          cg.refdef.vieworg[1], cg.refdef.vieworg[2],
-                          cg.refdef.viewaxis[0][0], cg.refdef.viewaxis[0][1],
-                          cg.refdef.viewaxis[0][2], viewDist,
-                          cg.renderingThirdPerson ? 1 : 0, renderfx, moved);
-            lastUid[slot] = r->uid;
-            lastPartMask[slot] = (int)partMask;
-            lastLogMs[slot] = cg.time;
-            lastRef[slot][0] = rx;
-            lastRef[slot][1] = ry;
-            lastRef[slot][2] = rz;
-        }
-    }
-#endif
     for (i = 0; i < RD_PART_COUNT; i++) {
         refEntity_t re;
         if (r->headless && i == RD_PART_HEAD) continue;
@@ -6909,6 +6100,7 @@ void CG_RagdollDrawEntity(centity_t* cent, int renderfx, float shadowPlane) {
         re.axis[0][0] = refRb.cx.x; re.axis[0][1] = refRb.cx.y; re.axis[0][2] = refRb.cx.z;
         re.axis[1][0] = refRb.cy.x; re.axis[1][1] = refRb.cy.y; re.axis[1][2] = refRb.cy.z;
         re.axis[2][0] = refRb.cz.x; re.axis[2][1] = refRb.cz.y; re.axis[2][2] = refRb.cz.z;
+        CG_RagdollScaleAxis(&re, r->scale);
         VectorCopy(center, re.lightingOrigin);
         re.shadowPlane = shadowPlane;
         re.renderfx = renderfx;
@@ -6956,7 +6148,7 @@ void CG_RagdollPostEntities(void) {
         int sp, b, n = 0;
         int repBone;
         if (!g->active || g->boneMask == 0 || g->subCount <= 0) continue;
-        /* Pick a valid reference bone for the fragment render transform. */
+
         repBone = g->repBone;
         if (repBone < 0 || repBone >= RD_NUM_BONES || !(g->boneMask & (1u << repBone))) {
             repBone = -1;
@@ -6971,7 +6163,7 @@ void CG_RagdollPostEntities(void) {
                 b3Pos bp;
                 b3Quat br;
                 CG_RagdollPubSampleGibBone(g, b, &bp, &br);
-                CG_RagdollGibComputeBoneMatrix(g->rig, b, bp, br, repPos, repRot, &pose[b * 12]);
+                CG_RagdollGibComputeBoneMatrix(g->rig, g->scale, b, bp, br, repPos, repRot, &pose[b * 12]);
                 light[0] += (float)bp.x / CG_RAGDOLL_PHYS_SCALE;
                 light[1] += (float)bp.y / CG_RAGDOLL_PHYS_SCALE;
                 light[2] += (float)bp.z / CG_RAGDOLL_PHYS_SCALE;
@@ -7002,9 +6194,13 @@ void CG_RagdollPostEntities(void) {
         re.axis[0][0] = Rb.cx.x; re.axis[0][1] = Rb.cx.y; re.axis[0][2] = Rb.cx.z;
         re.axis[1][0] = Rb.cy.x; re.axis[1][1] = Rb.cy.y; re.axis[1][2] = Rb.cy.z;
         re.axis[2][0] = Rb.cz.x; re.axis[2][1] = Rb.cz.y; re.axis[2][2] = Rb.cz.z;
+        CG_RagdollScaleAxis(&re, g->scale);
         VectorCopy(light, re.lightingOrigin);
         re.renderfx = RF_NOSHADOW | RF_LIGHTING_ORIGIN;
         CG_GibUpdateColor(i);
+        if (cg_ragdoll.integer == RD_MODE_GORE) {
+            CG_RagdollBloodTrail(i, g->uid, re.origin);
+        }
         for (sp = 0; sp < g->subCount && sp < RD_GIB_MAX_SUBPARTS; sp++) {
             refEntity_t sub = re;
             if (!g->subparts[sp].model) continue;

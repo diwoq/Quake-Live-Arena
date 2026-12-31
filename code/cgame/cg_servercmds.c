@@ -1402,6 +1402,9 @@ static void CG_MapRestart(void) {
     CG_InitLocalEntities();
     CG_InitMarkPolys();
     CG_ClearParticles();
+    if (cg_ragdoll.integer) {
+        CG_RagdollReset();
+    }
 
     cg.damageTime = 0;
     cg.intermissionStarted = qfalse;

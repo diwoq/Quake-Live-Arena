@@ -669,6 +669,7 @@ cscript.exe glsl_stringify.vbs ..\..\code\renderergl2\glsl\qlcombine_fp.glsl ..\
     <ClCompile Include="..\..\code\renderergl2\tr_model_iqm.c" />
     <ClCompile Include="..\..\code\renderergl2\tr_postprocess.c" />
     <ClCompile Include="..\..\code\renderergl2\tr_qlpost.c" />
+    <ClCompile Include="..\..\code\ragdoll\ragdoll_rig.c" />
     <ClCompile Include="..\..\code\renderergl2\tr_scene.c" />
     <ClCompile Include="..\..\code\renderergl2\tr_shade.c" />
     <ClCompile Include="..\..\code\renderergl2\tr_shader.c" />

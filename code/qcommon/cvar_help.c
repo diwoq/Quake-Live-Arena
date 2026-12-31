@@ -504,6 +504,13 @@ static const cvarHelp_t cvarHelp[] = {
     {"cg_screenDamageAlpha", "strength of the flash when an enemy hurts you"},
     {"cg_screenDamageAlpha_Team", "strength of the flash when a teammate hurts you"},
 
+    {"cg_ragdoll", "dead bodies fall with physics\n"
+                   "0 = original\n"
+                   "1 = they come apart, with blood\n"
+                   "2 = they come apart, no blood\n"
+                   "3 = they stay whole, no blood"},
+    {"cg_ragdollGibLifetime", "milliseconds the pieces of a body stay, with " HC("cg_ragdoll")},
+    {"cg_ragdollMax", "bodies with physics at once; past this the oldest goes back to the original body, with " HC("cg_ragdoll")},
     {"cg_railStyle", "rail trail\n"
                      HV("1") "Beam\n"
                      HV("2") "Spiral"},
