@@ -448,7 +448,7 @@ static void R_MipMapUI( byte *out, const byte *in, int width, int height ) {
 
 static void R_MipMap( byte *out, byte *in, int width, int height ) {
 	int		i, j;
-	int		row;
+	int		row, skip;
 
 	if ( in == NULL )
 		return;
@@ -463,6 +463,7 @@ static void R_MipMap( byte *out, byte *in, int width, int height ) {
 	}
 
 	row = width * 4;
+	skip = row + ( width & 1 ) * 4;
 	width >>= 1;
 	height >>= 1;
 
@@ -477,7 +478,7 @@ static void R_MipMap( byte *out, byte *in, int width, int height ) {
 		return;
 	}
 
-	for (i=0 ; i<height ; i++, in+=row) {
+	for (i=0 ; i<height ; i++, in+=skip) {
 		for (j=0 ; j<width ; j++, out+=4, in+=8) {
 			out[0] = (in[0] + in[4] + in[row+0] + in[row+4])>>2;
 			out[1] = (in[1] + in[5] + in[row+1] + in[row+5])>>2;
@@ -565,7 +566,7 @@ static void generate_image_upload_data( image_t *image, byte *data, Image_Upload
 
 	Com_Memset( upload_data, 0, sizeof( *upload_data ) );
 
-	if ( ( image->flags & IMGFLAG_NOSCALE ) || !mipmap ) {
+	if ( ( image->flags & IMGFLAG_NOSCALE ) || !mipmap || textureNonPowerOfTwo ) {
 		scaled_width = width;
 		scaled_height = height;
 	} else {
