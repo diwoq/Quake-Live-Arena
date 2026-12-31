@@ -104,8 +104,8 @@ void GL_TextureMode( const char *string ) {
 	vk_update_attachment_descriptors();
 	for ( i = 0; i < tr.numImages; i++ ) {
 		img = tr.images[i];
-		if ( img->flags & IMGFLAG_MIPMAP ) {
-			vk_update_descriptor_set( img, qtrue );
+		if ( img->descriptor != VK_NULL_HANDLE ) {
+			vk_update_descriptor_set( img, ( img->flags & IMGFLAG_MIPMAP ) ? qtrue : qfalse );
 		}
 	}
 #else
