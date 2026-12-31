@@ -1304,6 +1304,7 @@ static void CG_InterpolateEntityPosition(centity_t* cent) {
     cent->lerpAngles[2] = LerpAngle(current[2], next[2], f);
 }
 
+#ifndef CGAME_Q3A
 static void CG_EvaluateTrajectoryFrac(const trajectory_t* tr, int atTime, vec3_t result) {
     vec3_t next;
 
@@ -1316,6 +1317,7 @@ static void CG_EvaluateTrajectoryFrac(const trajectory_t* tr, int atTime, vec3_t
     result[1] += cg.timeFraction * (next[1] - result[1]);
     result[2] += cg.timeFraction * (next[2] - result[2]);
 }
+#endif
 
 static void CG_CalcEntityLerpPositions(centity_t* cent) {
     static int lastNudge;
@@ -1417,6 +1419,7 @@ static void CG_CalcEntityLerpPositions(centity_t* cent) {
     }
 }
 
+#ifndef CGAME_Q3A
 #define GUESS_EASE_MSEC 4.0f
 #define GUESS_EASE_LIMIT 40.0f
 
@@ -1472,6 +1475,7 @@ static void CG_EaseGuess(centity_t* cent) {
         }
     }
 }
+#endif
 
 static void CG_TeamBase(centity_t* cent) {
     refEntity_t model;
@@ -1638,7 +1642,15 @@ static void CG_AddCEntity(centity_t* cent) {
 
             VectorCopy(cent->lerpOrigin, origin);
             CG_SteadyOrigin(cent, cg.frameInterpolation, cent->lerpOrigin);
+            /*
+             * Preserve the playtested Q3A movement during Quake Zero merges.
+             * With cg_smoothPlayers off, render at the exact origin computed by
+             * CG_CalcEntityLerpPositions. QZ extrapolation easing would shift
+             * the model when a new snapshot arrives, even with smoothing off.
+             */
+#ifndef CGAME_Q3A
             CG_EaseGuess(cent);
+#endif
             CG_SplitOwner(cent->currentState.number);
             CG_Player(cent);
             CG_SplitOwner(-1);

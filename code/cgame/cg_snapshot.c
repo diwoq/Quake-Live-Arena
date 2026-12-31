@@ -133,8 +133,12 @@ void CG_SteadyOrigin(const centity_t* cent, float f, vec3_t origin) {
 static void CG_TransitionEntity(centity_t* cent) {
 #ifndef CGAME_Q3A
     int i;
+#endif
 
+    // Both clients need the same offset at the end of one interval and the start
+    // of the next. Only CG_SteadyOrigin applies it when cg_smoothPlayers is on.
     VectorCopy(cent->nextSteady, cent->steady);
+#ifndef CGAME_Q3A
     cent->stuckAxes = 0;
     if (cent->interpolate && cent->nextState.number < MAX_CLIENTS && cg.snap->serverTime > cent->snapShotTime) {
         float dt = (cg.snap->serverTime - cent->snapShotTime) * 0.001f;
