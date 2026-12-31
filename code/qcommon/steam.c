@@ -2398,7 +2398,7 @@ static void Steam_WorkshopMount(uint64_t item, qboolean inCache) {
         FS_WorkshopRestart();
         return;
     }
-    if (!inCache) {
+    if (!inCache && item == ws.current) {
         Steam_WorkshopNext();
     }
 }
