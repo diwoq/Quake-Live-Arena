@@ -740,6 +740,9 @@ extern int bg_numItems;
 
 extern int bg_weaponReloadTime[WP_NUM_WEAPONS];
 extern const byte bg_brightWeaponColors[WP_NUM_WEAPONS][3];
+
+#define NUM_KILL_BEEPS 16
+extern const char* const bg_killBeepSounds[NUM_KILL_BEEPS];
 void BG_SetWeaponReload(int weapon, int reloadTime);
 
 void PM_SetAirAccel(float value);

@@ -1248,7 +1248,7 @@ typedef struct {
     sfxHandle_t hitSounds[4];
     sfxHandle_t ospHitSounds[3][4];
     sfxHandle_t gotDamageSounds[4];
-    sfxHandle_t killBeepSounds[16];
+    sfxHandle_t killBeepSounds[NUM_KILL_BEEPS];
     sfxHandle_t watrInSound;
     sfxHandle_t watrOutSound;
     sfxHandle_t watrUnSound;

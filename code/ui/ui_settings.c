@@ -2258,6 +2258,18 @@ static int ST_OptionCount(int i) {
     }
 }
 
+static void ST_PlayOption(const stCvar_t* cv, int option) {
+    int beep = cv->options == stOpts_cg_killbeep ? atoi(cv->options[option].value) : 0;
+    char volume[16];
+
+    if (beep < 1 || beep > NUM_KILL_BEEPS) {
+        return;
+    }
+    trap_Cvar_VariableStringBuffer("s_killBeepVolume", volume, sizeof(volume));
+    trap_S_StartLocalSoundVolume(trap_S_RegisterSound(bg_killBeepSounds[beep - 1], qfalse), CHAN_LOCAL_SOUND,
+                                 volume[0] ? (float)atof(volume) : 1.0f);
+}
+
 static float ST_MenuWidth(int i) {
     float w = st.selectControl.w;
     int k;
@@ -2940,6 +2952,7 @@ static void ST_Click(void) {
                 ST_Set(st.select, va("%i", index + 1));
             } else {
                 ST_Set(st.select, ST_Options(&stCvars[st.select])[index].value);
+                ST_PlayOption(&stCvars[st.select], index);
             }
             st.select = -1;
             return;

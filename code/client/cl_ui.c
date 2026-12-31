@@ -888,6 +888,9 @@ intptr_t CL_UISystemCalls(intptr_t* args) {
             return 0;
         case UI_CVAR_FLAGS:
             return Cvar_Flags(VMA(1));
+        case UI_S_STARTLOCALSOUNDVOLUME:
+            S_StartLocalSoundVolume(args[1], args[2], VMF(3));
+            return 0;
         case UI_R_FONT_REGISTER:
             return re.Font_Register(VMA(1));
         case UI_SYS_OPENURL:

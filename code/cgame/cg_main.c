@@ -1847,22 +1847,9 @@ static void CG_RegisterSounds(void) {
             cgs.media.gotDamageSounds[d] = cgs.media.ospHitSounds[2][d];
         }
     }
-    cgs.media.killBeepSounds[0] = trap_S_RegisterSound("sound/feedback/impact1.ogg", qfalse);
-    cgs.media.killBeepSounds[1] = trap_S_RegisterSound("sound/feedback/impact2.ogg", qfalse);
-    cgs.media.killBeepSounds[2] = trap_S_RegisterSound("sound/feedback/impact3.ogg", qfalse);
-    cgs.media.killBeepSounds[3] = trap_S_RegisterSound("sound/feedback/impact4.ogg", qfalse);
-    cgs.media.killBeepSounds[4] = trap_S_RegisterSound("sound/feedback/impact5.ogg", qfalse);
-    cgs.media.killBeepSounds[5] = trap_S_RegisterSound("sound/feedback/impact6.ogg", qfalse);
-    cgs.media.killBeepSounds[6] = trap_S_RegisterSound("sound/world/bell_01.ogg", qfalse);
-    cgs.media.killBeepSounds[7] = trap_S_RegisterSound("sound/misc/chaching.ogg", qfalse);
-    cgs.media.killBeepSounds[8] = trap_S_RegisterSound("sound/feedback/tonal_impact_d.wav", qfalse);
-    cgs.media.killBeepSounds[9] = trap_S_RegisterSound("sound/feedback/tonal_impact_e.wav", qfalse);
-    cgs.media.killBeepSounds[10] = trap_S_RegisterSound("sound/feedback/tonal_impact_fs.wav", qfalse);
-    cgs.media.killBeepSounds[11] = trap_S_RegisterSound("sound/feedback/tonal_impact_g.wav", qfalse);
-    cgs.media.killBeepSounds[12] = trap_S_RegisterSound("sound/feedback/cork_pop.wav", qfalse);
-    cgs.media.killBeepSounds[13] = trap_S_RegisterSound("sound/feedback/cash_register.wav", qfalse);
-    cgs.media.killBeepSounds[14] = trap_S_RegisterSound("sound/pure3/grapple/dink.wav", qfalse);
-    cgs.media.killBeepSounds[15] = trap_S_RegisterSound("sound/feedback/impact_qc.ogg", qfalse);
+    for (i = 0; i < NUM_KILL_BEEPS; i++) {
+        cgs.media.killBeepSounds[i] = trap_S_RegisterSound(bg_killBeepSounds[i], qfalse);
+    }
 
     cgs.media.watrInSound = trap_S_RegisterSound("sound/player/watr_in.ogg", qfalse);
     cgs.media.watrOutSound = trap_S_RegisterSound("sound/player/watr_out.ogg", qfalse);
