@@ -285,11 +285,8 @@ static void S_HrtfBuild(const vec3_t dir, float gain, hrtfFilter_t* f) {
     }
 }
 
-static void S_HrtfConvolve(const hrtfFilter_t* f, int ear, int n, float* out) {
+void S_Convolve(const float* coef, int taps, const float* x, int n, float* out) {
     int i = 0, k;
-    const int taps = hrtf.taps;
-    const float* coef = f->coef[ear];
-    const float* x = hrtfIn + hrtf.history - f->delay[ear] - (taps - 1);
 
 #ifdef USE_SIMD
     for (; i + 32 <= n; i += 32) {
@@ -335,6 +332,10 @@ static void S_HrtfConvolve(const hrtfFilter_t* f, int ear, int n, float* out) {
         }
         out[i] = s;
     }
+}
+
+static void S_HrtfConvolve(const hrtfFilter_t* f, int ear, int n, float* out) {
+    S_Convolve(f->coef[ear], hrtf.taps, hrtfIn + hrtf.history - f->delay[ear] - (hrtf.taps - 1), n, out);
 }
 
 qboolean S_HrtfPaint(const channel_t* ch, const sfx_t* sc, int count, double base, paintSample_t* samp, float vol, qboolean loop) {

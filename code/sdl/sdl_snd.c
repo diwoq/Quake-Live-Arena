@@ -178,6 +178,7 @@ qboolean SNDDMA_Init(void) {
     dma.samplebits = SDL_AUDIO_BITSIZE(spec.format);
     dma.channels = spec.channels;
     dma.speed = spec.freq;
+    S_MixFilter();
 
     playbackDevice = SND_FindPlaybackDevice();
     Com_Printf("SDL audio output device: %s\n",

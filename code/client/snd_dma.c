@@ -615,6 +615,7 @@ void S_Base_AddLoopingSound(int entityNum, const vec3_t origin, const vec3_t vel
     if (!sfx->soundLength) {
         Com_Error(ERR_DROP, "%s has length 0", sfx->soundName);
     }
+    S_CloseLoop(sfx);
 
     loop = &loopSounds[entityNum];
     if (loop->sfx != sfx || loop->framenum < cls.framecount - 1) {

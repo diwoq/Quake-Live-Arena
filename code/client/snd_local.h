@@ -53,6 +53,7 @@ typedef struct sfx_s {
     qboolean loading;
     int soundLength;
     int soundChannels;
+    int seam;
     float gain;
     char soundName[MAX_QPATH];
     int lastTimeUsed;
@@ -213,6 +214,7 @@ extern cvar_t* s_hrtf;
 extern cvar_t* s_testsound;
 
 qboolean S_LoadSound(sfx_t* sfx);
+void S_CloseLoop(sfx_t* sfx);
 
 void SND_free(sndBuffer* v);
 sndBuffer* SND_malloc(void);
@@ -222,6 +224,8 @@ void SND_shutdown(void);
 void S_PaintStreams(int count);
 void S_TakeChannels(void);
 void S_PaintChannels(float* out, int count);
+void S_MixFilter(void);
+void S_Convolve(const float* coef, int taps, const float* x, int n, float* out);
 void S_FetchSound(const sfx_t* sc, qboolean loop, int from, int n, int channel, float* out);
 
 #define RESAMPLE_HALF 32
