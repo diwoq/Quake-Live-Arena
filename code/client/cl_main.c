@@ -2441,6 +2441,8 @@ static qboolean CL_DemoWorkshopMap(void) {
     return qtrue;
 }
 
+static netadr_t cl_workshopServer;
+
 qboolean CL_InitDownloads(void) {
     char copy[BIG_INFO_STRING];
     const char* list;
@@ -2450,7 +2452,15 @@ qboolean CL_InitDownloads(void) {
 
     list = cl.gameState.stringData + cl.gameState.stringOffsets[CS_STEAM_WORKSHOP_IDS];
     if (!com_sv_running->integer) {
-        Steam_WorkshopServerItems(list);
+        const qboolean sameServer =
+            (qboolean)(!clc.demoplaying && NET_CompareAdr(clc.serverAddress, cl_workshopServer));
+
+        Steam_WorkshopServerItems(list, sameServer);
+        if (clc.demoplaying) {
+            Com_Memset(&cl_workshopServer, 0, sizeof(cl_workshopServer));
+        } else {
+            cl_workshopServer = clc.serverAddress;
+        }
     }
     if (list[0]) {
         Com_Printf(clc.demoplaying ? "Demo uses the following workshop items: %s\n"

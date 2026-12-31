@@ -2556,14 +2556,16 @@ int Steam_WorkshopAnnouncer(uint64_t item) {
     return 0;
 }
 
-void Steam_WorkshopServerItems(const char* list) {
+void Steam_WorkshopServerItems(const char* list, qboolean sameServer) {
     char copy[BIG_INFO_STRING];
     char* token;
     unsigned long long item;
     int i;
 
     for (i = 0; i < STEAM_WORKSHOP_FOLDERS && ws.folders[i][0]; i++) {
-        ws.folderUnused[i] = qtrue;
+        if (!sameServer) {
+            ws.folderUnused[i] = qtrue;
+        }
         Q_strncpyz(copy, list, sizeof(copy));
         for (token = strtok(copy, " "); token; token = strtok(NULL, " ")) {
             item = 0;
