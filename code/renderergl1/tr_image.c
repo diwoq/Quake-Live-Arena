@@ -21,7 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 #include "../renderercommon/tr_image_blur.h"
-#include "../renderercommon/tr_image_edge.h"
+#include "../renderercommon/tr_image_crosshair.h"
 #include "../renderercommon/tr_image_icon.h"
 
 static byte	s_intensitytable[256];
@@ -1440,8 +1440,8 @@ image_t	*R_FindImageFile( const char *name, imgFlags_t flags )
 		R_GreyImage( pic, width, height );
 		r_lastImageName[0] = '\0';
 	}
-	if ( !Q_stricmpn( name, "gfx/2d/crosshair11", 18 ) ) {
-		R_SpreadEdgeColor( pic, width, height );
+	if ( R_RoundCrosshair( name, &pic, &width, &height ) ) {
+		flags = ( flags & ~IMGFLAG_PICMIP ) | IMGFLAG_UI | IMGFLAG_MIPMAP | IMGFLAG_NOSCALE | IMGFLAG_NO_COMPRESSION;
 	}
 	if ( r_hdIcons->integer && !blur && R_IsIcon( name ) && R_SharpenIcon( &pic, &width, &height ) ) {
 		flags = ( flags & ~IMGFLAG_PICMIP ) | IMGFLAG_UI | IMGFLAG_MIPMAP | IMGFLAG_NOSCALE | IMGFLAG_NO_COMPRESSION;
