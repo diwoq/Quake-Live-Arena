@@ -2250,6 +2250,41 @@ static float BR_SpacedBold(float size, const char* text, float spacing) {
     return w;
 }
 
+static void BR_DrawQ3APlayerName(float x, float baseline, float width, const char* name) {
+    vec4_t color;
+
+    Vector4Copy(smText, color);
+    while (*name) {
+        int rgb, token = Q_OSPColorToken(name, &rgb);
+        int len;
+        float advance;
+
+        if (token) {
+            if (rgb >= 0) {
+                Q_UnpackRGB(rgb, color);
+            } else {
+                VectorCopy(Q_ColorFromCodeIndex(Q_ColorCodeIndex(name[1], qtrue)), color);
+            }
+            name += token;
+            continue;
+        }
+        len = 1;
+        while (name[len] && name[len] != '^') {
+            len++;
+        }
+        advance = SM_AdvanceRaw(FONT_SANS, 15, name, len, qfalse);
+        if (advance > width) {
+            int cut = BR_FitHostnameBytes(FONT_SANS, 15, name, 0, len, width, qfalse);
+            SM_TextRaw(x, baseline, FONT_SANS, 15, color, name, cut, qfalse);
+            return;
+        }
+        SM_TextRaw(x, baseline, FONT_SANS, 15, color, name, len, qfalse);
+        x += advance;
+        width -= advance;
+        name += len;
+    }
+}
+
 static void BR_DrawQ3APlayers(float x, float y, float w, float height, const char* players, float* scroll, int hit) {
     const float line = SM_LineHeight(15.0f, 1.6f);
     const float scoreX = x + w * 0.62f;
@@ -2288,12 +2323,7 @@ static void BR_DrawQ3APlayers(float x, float y, float w, float height, const cha
             break;
         }
         if (SM_TextInside(baseline, 15, &clip) && sscanf(row, "%63[^\t]\t%15s\t%15s", name, score, ping) == 3) {
-            int length = (int)strlen(name);
-
-            while (length > 0 && SM_Advance(FONT_SANS, 15, name, length) > scoreX - x - 15) {
-                length--;
-            }
-            SM_Text(x + 10, baseline, FONT_SANS, 15, smText, name, length, qfalse);
+            BR_DrawQ3APlayerName(x + 10, baseline, scoreX - x - 15, name);
             BR_TextIn(scoreX, top, line, 15, smText, score, qfalse, &clip);
             BR_TextIn(pingX, top, line, 15, smText, ping, qfalse, &clip);
         }
