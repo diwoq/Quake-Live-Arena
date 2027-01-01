@@ -2577,7 +2577,7 @@ static void CL_Q3ADownloadTempName(char* name, int size) {
         nonce = (unsigned)Sys_Milliseconds();
     }
     Com_sprintf(name, size,
-                "%s/%08x-%08x.tmp", Q3A_DOWNLOAD_CACHE, nonce, ++serial);
+                "q3a/%08x-%08x.tmp", nonce, ++serial);
 }
 
 typedef struct {

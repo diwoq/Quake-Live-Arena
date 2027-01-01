@@ -32,7 +32,7 @@ QLA and Quake Zero can share an installation directory in either installation or
 
 By default, QLA stores settings and bindings in `baseqz/qlaconfig.cfg` and `baseqz/qlarepconfig.cfg` under the game directory. Quake Zero keeps its own `qzconfig.cfg` and `repconfig.cfg`. On first launch without an existing QLA profile, QLA copies settings and bindings from these Quake Zero files. Each client saves subsequent changes independently. To use another profile, add `+set fs_homepath "path"`.
 
-QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other packages stay in `q3a-downloads/`.
+QLA loads the Quake III Arena archives only for protocols 68 and 71. Downloaded maps keep their server PK3 names in your profile’s `q3a/` folder. Other downloaded packages are stored in the same folder as `<checksum>.pk3`.
 
 ### Bright items and weapons
 

@@ -206,7 +206,6 @@ qboolean Netchan_Process(netchan_t* chan, msg_t* msg);
 #define Q3A_PROTOCOL_VERSION 68
 #define Q3A_MODERN_PROTOCOL_VERSION 71
 #define Q3A_MAX_MSGLEN 16384
-#define Q3A_DOWNLOAD_CACHE "q3a-downloads"
 #define Q3A_MAX_DOWNLOAD_BYTES (256 * 1024 * 1024)
 typedef struct {
     char name[MAX_QPATH];

@@ -2441,7 +2441,7 @@ qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int c
 			}
 		}
 	}
-	// Only BSP 46 map archives belong alongside the local Q3A maps.
+	// Keep map names readable and identify other server packages by checksum.
 	if (valid && pak->q3aMaps) {
 		valid = Com_sprintf(localPath, sizeof(localPath), "%s/q3a/%s",
 		                    fs_homepath->string, localName) < sizeof(localPath);
@@ -2452,8 +2452,8 @@ qboolean FS_Q3ACommitDownload(const char* tempName, const char* localName, int c
 			                    fs_homepath->string, stem, (unsigned)checksum) < sizeof(localPath);
 		}
 	} else if (valid) {
-		valid = Com_sprintf(localPath, sizeof(localPath), "%s/%s/%08x.pk3",
-		                    fs_homepath->string, Q3A_DOWNLOAD_CACHE, (unsigned)checksum) < sizeof(localPath);
+		valid = Com_sprintf(localPath, sizeof(localPath), "%s/q3a/%08x.pk3",
+		                    fs_homepath->string, (unsigned)checksum) < sizeof(localPath);
 	}
 	FS_FreePak(pak);
 	if (!valid || FS_FileInPathExists(localPath) || FS_CreatePath(localPath)) {
@@ -3595,7 +3595,7 @@ static void FS_ReorderPurePaks(void) {
 
 static void FS_AddWorkshop(void);
 
-static void FS_AddQ3APakDirectory(const char* root, qboolean explicitPath, qboolean cache) {
+static void FS_AddQ3APakDirectory(const char* root, qboolean explicitPath) {
 	searchpath_t** paths = fs_q3aSession ? &fs_searchpaths : &fs_q3aPreviews;
 	char** files;
 	int i, count;
@@ -3628,10 +3628,16 @@ static void FS_AddQ3APakDirectory(const char* root, qboolean explicitPath, qbool
 		if (search) {
 			pak = search->pack;
 		} else {
+			char checksumName[9];
+			qboolean cache;
+
 			pak = FS_LoadZipFile(filename, files[i]);
 			if (!pak) {
 				continue;
 			}
+			// Only mount checksum-named server packages when requested.
+			Com_sprintf(checksumName, sizeof(checksumName), "%08x", (unsigned)pak->checksum);
+			cache = !pak->q3aMaps && !Q_stricmp(pak->pakBasename, checksumName);
 			if ((!cache && !explicitPath && (!FS_ValidQ3ALocalPak(pak) || FS_IsReservedPakName(pak->pakBasename))) ||
 			    (explicitPath && FS_Q3APakIndex(pak->pakBasename, "") >= 0 && !FS_ValidQ3ALocalPak(pak))) {
 				Com_DPrintf("Ignoring non-Q3A or mismatched package %s\n", filename);
@@ -3678,12 +3684,11 @@ static long FS_ReadQ3APreview(const char* path, void** buffer) {
 	}
 	if (!fs_q3aPreviewsLoaded) {
 		fs_q3aPreviewsLoaded = qtrue;
-		FS_AddQ3APakDirectory(va("%s/q3a", fs_basepath->string), qfalse, qfalse);
+		FS_AddQ3APakDirectory(va("%s/q3a", fs_basepath->string), qfalse);
 		if (FS_FilenameCompare(fs_basepath->string, fs_homepath->string)) {
-			FS_AddQ3APakDirectory(va("%s/q3a", fs_homepath->string), qfalse, qfalse);
+			FS_AddQ3APakDirectory(va("%s/q3a", fs_homepath->string), qfalse);
 		}
-		FS_AddQ3APakDirectory(Cvar_VariableString("fs_q3aPakPath"), qtrue, qfalse);
-		FS_AddQ3APakDirectory(va("%s/%s", fs_homepath->string, Q3A_DOWNLOAD_CACHE), qfalse, qtrue);
+		FS_AddQ3APakDirectory(Cvar_VariableString("fs_q3aPakPath"), qtrue);
 	}
 	Com_sprintf(map, sizeof(map), "maps/%.*s.bsp", (int)(ext - name - 1), name);
 	for (search = fs_q3aPreviews; search; search = search->next) {
@@ -4003,13 +4008,12 @@ static void FS_Startup(const char* gameName) {
 	Cmd_AddCommand("touchFile", FS_TouchFile_f);
 
 	if (fs_q3aSession) {
-		// Prepend in the original order: cache > explicit path > local Q3A.
-		FS_AddQ3APakDirectory(va("%s/q3a", fs_basepath->string), qfalse, qfalse);
+		// Prepend in the original order: explicit path > local Q3A.
+		FS_AddQ3APakDirectory(va("%s/q3a", fs_basepath->string), qfalse);
 		if (FS_FilenameCompare(fs_basepath->string, fs_homepath->string)) {
-			FS_AddQ3APakDirectory(va("%s/q3a", fs_homepath->string), qfalse, qfalse);
+			FS_AddQ3APakDirectory(va("%s/q3a", fs_homepath->string), qfalse);
 		}
-		FS_AddQ3APakDirectory(q3aPakPath->string, qtrue, qfalse);
-		FS_AddQ3APakDirectory(va("%s/%s", fs_homepath->string, Q3A_DOWNLOAD_CACHE), qfalse, qtrue);
+		FS_AddQ3APakDirectory(q3aPakPath->string, qtrue);
 		FS_PrioritizeQ3APaks();
 	}
 	FS_ReorderPurePaks();
