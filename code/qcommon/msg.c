@@ -1101,6 +1101,57 @@ netField_t playerStateFields[] =
         {PSF(upmove), 8},
 };
 
+static const netField_t q3aPlayerStateFields[] = {
+    {PSF(commandTime), 32},
+    {PSF(origin[0]), 0},
+    {PSF(origin[1]), 0},
+    {PSF(bobCycle), 8},
+    {PSF(velocity[0]), 0},
+    {PSF(velocity[1]), 0},
+    {PSF(viewangles[1]), 0},
+    {PSF(viewangles[0]), 0},
+    {PSF(weaponTime), -16},
+    {PSF(origin[2]), 0},
+    {PSF(velocity[2]), 0},
+    {PSF(legsTimer), 8},
+    {PSF(pm_time), -16},
+    {PSF(eventSequence), 16},
+    {PSF(torsoAnim), 8},
+    {PSF(movementDir), 4},
+    {PSF(events[0]), 8},
+    {PSF(legsAnim), 8},
+    {PSF(events[1]), 8},
+    {PSF(pm_flags), 16},
+    {PSF(groundEntityNum), GENTITYNUM_BITS},
+    {PSF(weaponstate), 4},
+    {PSF(eFlags), 16},
+    {PSF(externalEvent), 10},
+    {PSF(gravity), 16},
+    {PSF(speed), 16},
+    {PSF(delta_angles[1]), 16},
+    {PSF(externalEventParm), 8},
+    {PSF(viewheight), -8},
+    {PSF(damageEvent), 8},
+    {PSF(damageYaw), 8},
+    {PSF(damagePitch), 8},
+    {PSF(damageCount), 8},
+    {PSF(generic1), 8},
+    {PSF(pm_type), 8},
+    {PSF(delta_angles[0]), 16},
+    {PSF(delta_angles[2]), 16},
+    {PSF(torsoTimer), 12},
+    {PSF(eventParms[0]), 8},
+    {PSF(eventParms[1]), 8},
+    {PSF(clientNum), 8},
+    {PSF(weapon), 5},
+    {PSF(viewangles[2]), 0},
+    {PSF(grapplePoint[0]), 0},
+    {PSF(grapplePoint[1]), 0},
+    {PSF(grapplePoint[2]), 0},
+    {PSF(jumppad_ent), GENTITYNUM_BITS},
+    {PSF(loopSound), 16},
+};
+
 void MSG_WriteDeltaPlayerstate(msg_t* msg, struct playerState_s* from, struct playerState_s* to) {
     int i;
     playerState_t dummy;
@@ -1109,7 +1160,8 @@ void MSG_WriteDeltaPlayerstate(msg_t* msg, struct playerState_s* from, struct pl
     int ammobits;
     int powerupbits;
     int numFields;
-    netField_t* field;
+    const netField_t* fields = msg->q3a ? q3aPlayerStateFields : playerStateFields;
+    const netField_t* field;
     int *fromF, *toF;
     float fullFloat;
     int trunc, lc;
@@ -1119,10 +1171,10 @@ void MSG_WriteDeltaPlayerstate(msg_t* msg, struct playerState_s* from, struct pl
         Com_Memset(&dummy, 0, sizeof(dummy));
     }
 
-    numFields = ARRAY_LEN(playerStateFields);
+    numFields = msg->q3a ? ARRAY_LEN(q3aPlayerStateFields) : ARRAY_LEN(playerStateFields);
 
     lc = 0;
-    for (i = 0, field = playerStateFields; i < numFields; i++, field++) {
+    for (i = 0, field = fields; i < numFields; i++, field++) {
         fromF = (int*)((byte*)from + field->offset);
         toF = (int*)((byte*)to + field->offset);
         if (*fromF != *toF) {
@@ -1134,7 +1186,7 @@ void MSG_WriteDeltaPlayerstate(msg_t* msg, struct playerState_s* from, struct pl
 
     oldsize += numFields - lc;
 
-    for (i = 0, field = playerStateFields; i < lc; i++, field++) {
+    for (i = 0, field = fields; i < lc; i++, field++) {
         fromF = (int*)((byte*)from + field->offset);
         toF = (int*)((byte*)to + field->offset);
 
@@ -1234,57 +1286,6 @@ void MSG_WriteDeltaPlayerstate(msg_t* msg, struct playerState_s* from, struct pl
         MSG_WriteBits(msg, 0, 1);
     }
 }
-
-static const netField_t q3aPlayerStateFields[] = {
-    {PSF(commandTime), 32},
-    {PSF(origin[0]), 0},
-    {PSF(origin[1]), 0},
-    {PSF(bobCycle), 8},
-    {PSF(velocity[0]), 0},
-    {PSF(velocity[1]), 0},
-    {PSF(viewangles[1]), 0},
-    {PSF(viewangles[0]), 0},
-    {PSF(weaponTime), -16},
-    {PSF(origin[2]), 0},
-    {PSF(velocity[2]), 0},
-    {PSF(legsTimer), 8},
-    {PSF(pm_time), -16},
-    {PSF(eventSequence), 16},
-    {PSF(torsoAnim), 8},
-    {PSF(movementDir), 4},
-    {PSF(events[0]), 8},
-    {PSF(legsAnim), 8},
-    {PSF(events[1]), 8},
-    {PSF(pm_flags), 16},
-    {PSF(groundEntityNum), GENTITYNUM_BITS},
-    {PSF(weaponstate), 4},
-    {PSF(eFlags), 16},
-    {PSF(externalEvent), 10},
-    {PSF(gravity), 16},
-    {PSF(speed), 16},
-    {PSF(delta_angles[1]), 16},
-    {PSF(externalEventParm), 8},
-    {PSF(viewheight), -8},
-    {PSF(damageEvent), 8},
-    {PSF(damageYaw), 8},
-    {PSF(damagePitch), 8},
-    {PSF(damageCount), 8},
-    {PSF(generic1), 8},
-    {PSF(pm_type), 8},
-    {PSF(delta_angles[0]), 16},
-    {PSF(delta_angles[2]), 16},
-    {PSF(torsoTimer), 12},
-    {PSF(eventParms[0]), 8},
-    {PSF(eventParms[1]), 8},
-    {PSF(clientNum), 8},
-    {PSF(weapon), 5},
-    {PSF(viewangles[2]), 0},
-    {PSF(grapplePoint[0]), 0},
-    {PSF(grapplePoint[1]), 0},
-    {PSF(grapplePoint[2]), 0},
-    {PSF(jumppad_ent), GENTITYNUM_BITS},
-    {PSF(loopSound), 16},
-};
 
 void MSG_ReadDeltaPlayerstate(msg_t* msg, playerState_t* from, playerState_t* to) {
     int i, lc;

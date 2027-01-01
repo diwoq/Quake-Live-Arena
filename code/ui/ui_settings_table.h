@@ -536,8 +536,10 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_STREAMING, "Overlays", NULL, ST_OVERLAYS, 0.0f, 0.0f, 0.0f, NULL, 0, "Open the overlays page in your browser, then drag an overlay into OBS.", 0},
     {ST_TAB_STREAMING, "Data Port", "cl_streamerport", ST_INPUT, 0.0f, 0.0f, 0.0f, NULL, 0, "Change this only if another app is using the port. Update the links in OBS if you change it.", 0},
     {ST_TAB_STREAMING, "Data Rate", "cl_streamerrate", ST_RANGE, 1.0f, 60.0f, 1.0f, NULL, 0, "Overlay updates per second.", 0},
-    {ST_TAB_STREAMING, "Replay Length", "cl_replayseconds", ST_RANGE, 5.0f, 60.0f, 5.0f, NULL, 0, "Length of each replay in seconds.", 0},
-    {ST_TAB_STREAMING, "Replay", "replay", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, "Save the last few seconds to videos/replays. If you've added Instant Replay to OBS, the clip plays automatically on your stream.", 1},
+    {ST_TAB_STREAMING, "Replay Buffer", "cl_replaybuffer", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Keep recent gameplay in memory for demo replays even when Streamer Mode is off.", 0},
+    {ST_TAB_STREAMING, "Replay Length", "cl_replayseconds", ST_RANGE, 5.0f, 60.0f, 5.0f, NULL, 0, "Seconds of gameplay to keep for demo and video replays.", 0},
+    {ST_TAB_STREAMING, "Save Replay Demo", "replaydemo", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, "Save recent gameplay to demos. Enable Replay Buffer or Streamer Mode first.", 1},
+    {ST_TAB_STREAMING, "Save Replay Video", "replay", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, "Save recent gameplay to videos/replays with Streamer Mode on. The Instant Replay overlay in OBS plays the clip automatically.", 1},
     {ST_TAB_STREAMING, "Split Screen", "split", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, "While spectating, show the followed player and another player side by side. Press again to return to the normal view.", 1},
     {ST_TAB_STREAMING, "Next Split Player", "splitnext", ST_BIND, 0.0f, 0.0f, 0.0f, NULL, 0, "Change the player shown on the right side of the split screen.", 1},
 };

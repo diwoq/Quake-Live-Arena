@@ -56,6 +56,7 @@ typedef struct {
     char text[MAX_STRING_CHARS];
 } rpCmd_t;
 
+static cvar_t* cl_replayBuffer;
 static cvar_t* cl_replaySeconds;
 
 static qboolean rpRecording;
@@ -238,8 +239,8 @@ static void CL_ReplayStoreCommand(int seq, const char* text) {
 }
 
 static qboolean CL_ReplayWanted(void) {
-    return Cvar_VariableIntegerValue("cl_streamerMode") && cl_replaySeconds->integer > 0 && !com_demoWindowParent &&
-           !CL_UsesQ3A() && !clc.demoplaying && clc.state >= CA_PRIMED;
+    return (cl_replayBuffer->integer || Cvar_VariableIntegerValue("cl_streamerMode")) && !com_demoWindowParent &&
+           !clc.demoplaying && clc.state >= CA_PRIMED;
 }
 
 static void CL_ReplayStart(void) {
@@ -376,18 +377,30 @@ static void CL_ReplayWriteEntities(msg_t* msg, const rpSnap_t* from, const rpSna
     MSG_WriteBits(msg, (MAX_GENTITIES - 1), GENTITYNUM_BITS);
 }
 
-static void CL_ReplayFlush(fileHandle_t f, msg_t* msg, int messageNum) {
+static void CL_ReplayBeginMessage(msg_t* msg, byte* data) {
+    MSG_Init(msg, data, CL_UsesQ3A() ? Q3A_MAX_MSGLEN : MAX_MSGLEN);
+    msg->q3a = CL_UsesQ3A();
+    MSG_Bitstream(msg);
+    MSG_WriteLong(msg, clc.reliableSequence);
+}
+
+static qboolean CL_ReplayFlush(fileHandle_t f, msg_t* msg, int messageNum) {
     int len;
 
     MSG_WriteByte(msg, svc_EOF);
+    if (msg->overflowed) {
+        Com_Printf("Replay exceeds the protocol message limit.\n");
+        return qfalse;
+    }
     len = LittleLong(messageNum);
-    FS_Write(&len, 4, f);
+    if (FS_Write(&len, 4, f) != 4) {
+        return qfalse;
+    }
     len = LittleLong(msg->cursize);
-    FS_Write(&len, 4, f);
-    FS_Write(msg->data, msg->cursize, f);
+    return FS_Write(&len, 4, f) == 4 && FS_Write(msg->data, msg->cursize, f) == msg->cursize;
 }
 
-static qboolean CL_ReplayWrite(const char* path, int seconds) {
+static qboolean CL_ReplayWrite(const char* path, int seconds, int* duration) {
     static byte data[MAX_MSGLEN];
     static gameState_t gs;
     entityState_t nullstate;
@@ -400,6 +413,7 @@ static qboolean CL_ReplayWrite(const char* path, int seconds) {
     const char* text;
 
     if (!rpRecording || rpSnapNext - rpSnapFirst < 2) {
+        Com_Printf("Nothing to replay yet.\n");
         return qfalse;
     }
     newest = rpSnaps[(rpSnapNext - 1) % rpSnapCap].serverTime;
@@ -408,6 +422,11 @@ static qboolean CL_ReplayWrite(const char* path, int seconds) {
         start++;
     }
     first = &rpSnaps[start % rpSnapCap];
+    *duration = newest - first->serverTime;
+    if (*duration <= 0) {
+        Com_Printf("Nothing to replay yet.\n");
+        return qfalse;
+    }
 
     gs = rpBase;
     Q_strncpyz(rpWriteBig, rpBaseBig, sizeof(rpWriteBig));
@@ -420,12 +439,11 @@ static qboolean CL_ReplayWrite(const char* path, int seconds) {
 
     f = FS_FOpenFileWrite(path);
     if (!f) {
+        Com_Printf("Could not write %s\n", path);
         return qfalse;
     }
 
-    MSG_Init(&msg, data, sizeof(data));
-    MSG_Bitstream(&msg);
-    MSG_WriteLong(&msg, clc.reliableSequence);
+    CL_ReplayBeginMessage(&msg, data);
     MSG_WriteByte(&msg, svc_gamestate);
     MSG_WriteLong(&msg, first->serverCommandNum);
     for (i = 0; i < MAX_CONFIGSTRINGS; i++) {
@@ -448,22 +466,22 @@ static qboolean CL_ReplayWrite(const char* path, int seconds) {
     MSG_WriteLong(&msg, clc.clientNum);
     MSG_WriteLong(&msg, clc.checksumFeed);
     messageNum = RP_FIRST_MESSAGE;
-    CL_ReplayFlush(f, &msg, messageNum - 1);
+    if (!CL_ReplayFlush(f, &msg, messageNum - 1)) {
+        goto failed;
+    }
 
     seq = first->serverCommandNum;
     for (k = start; k < rpSnapNext; k++) {
         s = &rpSnaps[k % rpSnapCap];
-        MSG_Init(&msg, data, sizeof(data));
-        MSG_Bitstream(&msg);
-        MSG_WriteLong(&msg, clc.reliableSequence);
+        CL_ReplayBeginMessage(&msg, data);
         while (seq < s->serverCommandNum) {
             rpCmd_t* c = CL_ReplayCmd(seq + 1);
             text = c ? c->text : "";
-            if (msg.cursize + (int)strlen(text) + 64 > MAX_MSGLEN - 8192) {
-                CL_ReplayFlush(f, &msg, messageNum++);
-                MSG_Init(&msg, data, sizeof(data));
-                MSG_Bitstream(&msg);
-                MSG_WriteLong(&msg, clc.reliableSequence);
+            if (msg.cursize + (int)strlen(text) + 64 > msg.maxsize - 8192) {
+                if (!CL_ReplayFlush(f, &msg, messageNum++)) {
+                    goto failed;
+                }
+                CL_ReplayBeginMessage(&msg, data);
             }
             seq++;
             MSG_WriteByte(&msg, svc_serverCommand);
@@ -481,31 +499,49 @@ static qboolean CL_ReplayWrite(const char* path, int seconds) {
         MSG_WriteData(&msg, s->areamask, sizeof(s->areamask));
         MSG_WriteDeltaPlayerstate(&msg, prev ? &prev->ps : NULL, &s->ps);
         CL_ReplayWriteEntities(&msg, prev, s);
-        CL_ReplayFlush(f, &msg, messageNum);
+        if (!CL_ReplayFlush(f, &msg, messageNum)) {
+            goto failed;
+        }
         prev = s;
         prevMessage = messageNum;
         messageNum++;
     }
 
     len = -1;
-    FS_Write(&len, 4, f);
-    FS_Write(&len, 4, f);
+    if (FS_Write(&len, 4, f) != 4 || FS_Write(&len, 4, f) != 4) {
+        goto failed;
+    }
     FS_FCloseFile(f);
     return qtrue;
+
+failed:
+    FS_FCloseFile(f);
+    FS_HomeRemove(path);
+    Com_Printf("Could not save replay %s\n", path);
+    return qfalse;
 }
 
-static int CL_ReplaySave(char* name, int size) {
+static int CL_ReplaySave(char* name, int size, qboolean video) {
     qtime_t t;
     char path[MAX_QPATH];
     char stamp[MAX_QPATH];
-    int seconds, n;
+    char map[21] = "";
+    int seconds, n, duration;
 
-    if (!Cvar_VariableIntegerValue("cl_streamerMode")) {
+    if (video && !Cvar_VariableIntegerValue("cl_streamerMode")) {
         Com_Printf("Replays need Streamer Mode: turn on cl_streamerMode.\n");
         return 0;
     }
-    if (clc.state != CA_ACTIVE || clc.demoplaying) {
+    if (clc.state != CA_ACTIVE || clc.demoplaying || com_demoWindowParent) {
         Com_Printf("Replays work while connected to a server.\n");
+        return 0;
+    }
+    if (video && CL_UsesQ3A()) {
+        Com_Printf("Use replaydemo to save a demo on Quake III Arena servers.\n");
+        return 0;
+    }
+    if (!CL_ReplayWanted()) {
+        Com_Printf("Enable cl_replayBuffer 1 before playing to keep demo replays.\n");
         return 0;
     }
     seconds = Cmd_Argc() > 1 ? atoi(Cmd_Argv(1)) : cl_replaySeconds->integer;
@@ -515,22 +551,45 @@ static int CL_ReplaySave(char* name, int size) {
     if (seconds > rpSeconds) {
         seconds = rpSeconds;
     }
+    if (!video) {
+        // Leave room for the timestamp, collision suffix and extension in MAX_QPATH.
+        COM_StripExtension(COM_SkipPath(cl.mapname), map, sizeof(map));
+        for (n = 0; map[n]; n++) {
+            if (!Q_isalpha(map[n]) && (map[n] < '0' || map[n] > '9') && map[n] != '-') {
+                map[n] = '_';
+            }
+        }
+    }
     Com_RealTime(&t);
-    Com_sprintf(stamp, sizeof(stamp), "replay-%04d-%02d-%02d_%02d-%02d-%02d", 1900 + t.tm_year, t.tm_mon + 1,
+    Com_sprintf(stamp, sizeof(stamp), "replay-%s%s%04d-%02d-%02d_%02d-%02d-%02d", map, *map ? "-" : "",
+                1900 + t.tm_year, t.tm_mon + 1,
                 t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
     Q_strncpyz(name, stamp, size);
     for (n = 2;; n++) {
-        Com_sprintf(path, sizeof(path), "demos/%s.%s%d", name, DEMOEXT, PROTOCOL_VERSION);
-        if ((!FS_FileExists(path) && !FS_FileExists(va("videos/replays/%s.mp4", name))) || n > 99) {
+        Com_sprintf(path, sizeof(path), "demos/%s.%s%d", name, DEMOEXT, CL_UsesQ3A() ? clc.protocol : PROTOCOL_VERSION);
+        if (!FS_FileExists(path) && (!video || !FS_FileExists(va("videos/replays/%s.mp4", name)))) {
             break;
+        }
+        if (n > 99) {
+            Com_Printf("Could not find a free replay filename.\n");
+            return 0;
         }
         Com_sprintf(name, size, "%s-%d", stamp, n);
     }
-    if (!CL_ReplayWrite(path, seconds)) {
-        Com_Printf("Nothing to replay yet.\n");
+    if (!CL_ReplayWrite(path, seconds, &duration)) {
         return 0;
     }
-    return seconds;
+    return duration;
+}
+
+static void CL_ReplayDemo_f(void) {
+    char name[MAX_QPATH];
+    int duration = CL_ReplaySave(name, sizeof(name), qfalse);
+
+    if (duration) {
+        Com_Printf("Replay demo saved (%.2fs): demos/%s.%s%d\n", duration * 0.001, name, DEMOEXT,
+                   CL_UsesQ3A() ? clc.protocol : PROTOCOL_VERSION);
+    }
 }
 
 static void CL_ReplayOSPath(char* out, int size, const char* qpath) {
@@ -631,9 +690,9 @@ static qboolean CL_ReplayRenderLaunch(const char* name) {
 
 static void CL_Replay_f(void) {
     char name[MAX_QPATH];
-    int seconds = CL_ReplaySave(name, sizeof(name));
+    int duration = CL_ReplaySave(name, sizeof(name), qtrue);
 
-    if (!seconds) {
+    if (!duration) {
         return;
     }
     if (rpQueued >= RP_RENDER_QUEUE) {
@@ -641,7 +700,7 @@ static void CL_Replay_f(void) {
         return;
     }
     Q_strncpyz(rpQueue[rpQueued++], name, MAX_QPATH);
-    Com_Printf("Replay: saving the last %i seconds as a video.\n", seconds);
+    Com_Printf("Replay: saving the last %.2f seconds as a video.\n", duration * 0.001);
 }
 
 static qboolean CL_ReplayCopy(const char* from, const char* to) {
@@ -793,9 +852,12 @@ void CL_ReplayFrame(void) {
 void CL_ReplayInit(void) {
     const char* render = getenv(RP_RENDER_ENV);
 
+    cl_replayBuffer = Cvar_Get("cl_replayBuffer", "0", CVAR_ARCHIVE | CVAR_USERSAVE);
+    Cvar_CheckRange(cl_replayBuffer, 0, 1, qtrue);
     cl_replaySeconds = Cvar_Get("cl_replaySeconds", "20", CVAR_ARCHIVE | CVAR_USERSAVE);
     Cvar_CheckRange(cl_replaySeconds, 5, RP_MAX_SECONDS, qtrue);
     Cmd_AddCommand("replay", CL_Replay_f);
+    Cmd_AddCommand("replaydemo", CL_ReplayDemo_f);
     if (com_demoWindowParent && render && *render && !strpbrk(render, "\";\r\n/\\:") && !strstr(render, "..")) {
         rvActive = qtrue;
         Q_strncpyz(rvName, render, sizeof(rvName));
@@ -806,6 +868,7 @@ void CL_ReplayInit(void) {
 
 void CL_ReplayShutdown(void) {
     Cmd_RemoveCommand("replay");
+    Cmd_RemoveCommand("replaydemo");
     CL_ReplayFree();
     rpQueued = 0;
 }

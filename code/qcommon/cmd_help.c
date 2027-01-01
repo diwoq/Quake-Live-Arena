@@ -104,6 +104,8 @@ static const cmdHelp_t cmdHelp[] = {
                   "usage: inputrate [frames]"},
     {"replay", "saves the last " S_COLOR_CVAR "cl_replaySeconds" S_COLOR_HELP " of play as a video, while connected to a server with " S_COLOR_CVAR "cl_streamerMode" S_COLOR_HELP " on\n"
                "It also plays on your stream if the Instant Replay overlay is in OBS"},
+    {"replaydemo", "save recent gameplay as a demo in demos/ with cl_replayBuffer or cl_streamerMode enabled\n"
+                   "usage: replaydemo [seconds] (defaults to cl_replaySeconds)"},
     {"split", "splits the screen to watch a second player on the right, while spectating or watching a demo\n"
               "usage: split [client number]; without a number it picks one, and again turns it off"},
     {"splitnext", "moves the right side of the split screen to the next player, turning it on if it is off"},
