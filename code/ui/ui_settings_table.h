@@ -404,6 +404,7 @@ static const stCvar_t stCvars[] = {
     {ST_TAB_WEAPONS, "Rail Disc Color", "color2", ST_PALETTE, 1.0f, 27.0f, 0.0f, NULL, 0, "Color of your rail disc or spiral. The last color in the palette is black.", 0},
     {ST_TAB_WEAPONS, "Rail Trail Time", "cg_railtrailtime", ST_RANGE, 0.0f, 2000.0f, 100.0f, NULL, 0, "Length of time the rail trail lingers.", 0},
     {ST_TAB_WEAPONS, "Rail Impact Size", "cg_railimpactscale", ST_RANGE, 0.0f, 2.0f, 0.1f, NULL, 0, "Size of the ripple and dot where a rail hits a wall. 1 is the standard size, 0 hides it. The hit sound stays.", 0},
+    {ST_TAB_WEAPONS, "Black Smoke", "cg_blackSmoke", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Use black smoke for rockets, grenades, Haste and Flight.", 0},
     {ST_TAB_WEAPONS, "Shotgun Smoke", "cg_smoke_sg", ST_BOOL, 0.0f, 1.0f, 0.0f, NULL, 0, "Toggle the drawing of the shotgun's smoke puff.", 0},
     {ST_TAB_WEAPONS, "Grenade Smoke Radius", "cg_smokeradius_gl", ST_RANGE, 0.0f, 64.0f, 8.0f, NULL, 0, "Customize the radius of the grenade smoke trail.", 0},
     {ST_TAB_WEAPONS, "Rocket Smoke Radius", "cg_smokeradius_rl", ST_RANGE, 0.0f, 32.0f, 4.0f, NULL, 0, "Customize the radius of the rocket smoke trail.", 0},

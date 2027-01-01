@@ -604,6 +604,7 @@ vmCvar_t cg_drawHudMarkers, cg_hudMarkerMinSize, cg_hudMarkerMaxSize;
 vmCvar_t cg_teammatePOIsMaxWidth;
 vmCvar_t cg_teammatePOIsMinWidth;
 
+static vmCvar_t cg_blackSmoke;
 vmCvar_t cg_smoke_SG;
 vmCvar_t cg_smokeRadius_dust;
 vmCvar_t cg_smokeRadius_flight;
@@ -1200,6 +1201,7 @@ static cvarTable_t cvarTable[] = {
     {&cg_teammatePOIsMaxWidth, "cg_teammatePOIsMaxWidth", "24.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "16.0", "32.0"},
     {&cg_teammatePOIsMinWidth, "cg_teammatePOIsMinWidth", "4.0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "2.0", "16.0"},
 
+    {&cg_blackSmoke, "cg_blackSmoke", "0", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_smoke_SG, "cg_smoke_SG", "1", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "1"},
     {&cg_smokeRadius_dust, "cg_smokeRadius_dust", "24", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "32"},
     {&cg_smokeRadius_flight, "cg_smokeRadius_flight", "8", CVAR_USERSAVE | CVAR_VM_CREATED | CVAR_REPLICATE | CVAR_ARCHIVE, "0", "16"},
@@ -1366,6 +1368,13 @@ static void CG_HudCvarString(const char* name, char* buffer, int size) {
     buffer[len] = '\0';
 }
 
+static void CG_RegisterSmokeShaders(void) {
+    qhandle_t black = cg_blackSmoke.integer ? trap_R_RegisterShader("qla/blackSmoke") : 0;
+
+    cgs.media.smokePuffShader = black ? black : trap_R_RegisterShader("smokePuff");
+    cgs.media.hastePuffShader = black ? black : trap_R_RegisterShader("hasteSmokePuff");
+}
+
 static int ownWeaponSounds;
 
 void CG_UpdateCvars(void) {
@@ -1375,6 +1384,7 @@ void CG_UpdateCvars(void) {
 
     now = trap_Cvar_Generation();
     if (now != seen) {
+        int oldBlackSmoke = cg_blackSmoke.integer;
         qboolean wasOsp = cg_zoomScaling.integer == 2;
         seen = now;
         for (i = 0, cv = cvarTable; i < cvarTableSize; i++, cv++) {
@@ -1383,6 +1393,9 @@ void CG_UpdateCvars(void) {
                 (cv->vmCvar == &cg_fov || cv->vmCvar == &cg_zoomFov)) {
                 CG_RegisterFovRange(cv);
             }
+        }
+        if (oldBlackSmoke != cg_blackSmoke.integer) {
+            CG_RegisterSmokeShaders();
         }
     }
 
@@ -2226,7 +2239,7 @@ static void CG_RegisterGraphics(void) {
         cgs.media.iceBlueModel = trap_R_RegisterModel("models/gibs/abdomen.md3");
     }
 
-    cgs.media.smokePuffShader = trap_R_RegisterShader("smokePuff");
+    CG_RegisterSmokeShaders();
     cgs.media.smokePuffRageProShader = trap_R_RegisterShader("smokePuffRagePro");
     cgs.media.shotgunSmokePuffShader = trap_R_RegisterShader("shotgunSmokePuff");
 
@@ -2325,7 +2338,6 @@ static void CG_RegisterGraphics(void) {
     if (cgs.gametype == GT_FFA) {
         cgs.media.quadHogPoiShader = trap_R_RegisterShaderNoMip("gfx/2d/quad_hog/quadhog");
     }
-    cgs.media.hastePuffShader = trap_R_RegisterShader("hasteSmokePuff");
 
     cgs.media.gametypeIcon[GT_FFA]        = trap_R_RegisterShaderNoMip("ui/assets/hud/ffa");
     cgs.media.gametypeIcon[GT_DUEL]       = trap_R_RegisterShaderNoMip("ui/assets/hud/duel");
