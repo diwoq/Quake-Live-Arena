@@ -83,9 +83,6 @@ typedef enum { BR_MODAL_NONE, BR_MODAL_INFO, BR_MODAL_PASSWORD } brModal_t;
 
 #define BR_TYPE_CLUB 5
 #define BR_LEGACY_Q3A 6
-#define BR_QL 1
-#define BR_Q3A 2
-#define BR_BOTH (BR_QL | BR_Q3A)
 static const char* const brTypes[] = {"Internet", "LAN", "Friends", "Favorites", "History", "Quake Club"};
 static const int brTypeOrder[] = {BR_TYPE_CLUB, 0, 1, 2, 3, 4};
 static const char* const brQ3AGametypes[] = {
@@ -249,7 +246,7 @@ static struct {
 } brShots[BR_MAX_SHOTS];
 static int brNumShots;
 
-static qhandle_t BR_GameIcon(int game) {
+qhandle_t BR_GameIcon(int game) {
     static qhandle_t icons[2];
     int i = game == BR_QL ? 0 : 1;
     if (!icons[i]) {
@@ -1757,9 +1754,9 @@ static void BR_DrawRow(const brServer_t* s, int row, float x, float y, const brC
     {
         float baseline = SM_Baseline(FONT_SANS, 14.6667f, y, titleLine);
 
-        if (s->q3a) {
+        if (brf.games == BR_BOTH) {
             float side = SM_Len(18);
-            SM_Pic(tx, y + BR_Middle(titleLine, side), side, side, BR_GameIcon(BR_Q3A), clip);
+            SM_Pic(tx, y + BR_Middle(titleLine, side), side, side, BR_GameIcon(s->q3a ? BR_Q3A : BR_QL), clip);
             tx += side + SM_Len(5);
         }
         if (s->password) {
@@ -1889,21 +1886,21 @@ static void BR_DrawRow(const brServer_t* s, int row, float x, float y, const brC
     }
 }
 
-static void BR_GameToggle(int game, float x, float y, const smRect_t* clip) {
+void BR_GameToggle(int game, int games, int hit, float x, float top, float height, const smRect_t* clip) {
     static const vec4_t dim = {0.5f, 0.5f, 0.5f, 0.55f};
     float box = SM_Len(40), side = SM_Len(32);
-    qboolean over = SM_Over(BR_HIT_GAME, game);
+    qboolean over = SM_Over(hit, game);
 
-    y += BR_Middle(BR_SECTION_H, box);
+    float y = top + BR_Middle(height, box);
     if (over) {
         SM_Fill(x, y, box, box, brRowHover, clip);
     }
     SM_PicColor(x + (box - side) / 2, y + (box - side) / 2, side, side, BR_GameIcon(game),
-                (brf.games & game) || over ? brWhite : dim, clip);
-    if (brf.games & game) {
+                (games & game) || over ? brWhite : dim, clip);
+    if (games & game) {
         SM_Fill(x + SM_Len(4), y + box - SM_Len(2), side, SM_LenBorder(2), brYellow, clip);
     }
-    SM_Hit(x, y, box, box, BR_HIT_GAME, game, clip);
+    SM_Hit(x, y, box, box, hit, game, clip);
 }
 
 static void BR_DrawList(float left, float top, float width, float height) {
@@ -1941,8 +1938,8 @@ static void BR_DrawList(float left, float top, float width, float height) {
                     over ? brLinkHover : brLink, " Change Filters", -1, qfalse);
         }
         SM_Hit(left + pad, sectionY + pad, tw + 2 * SM_Len(5.0f), line, BR_HIT_TOGGLE, 0, &clip);
-        BR_GameToggle(BR_QL, lx + tw + SM_Len(12), sectionY, &clip);
-        BR_GameToggle(BR_Q3A, lx + tw + SM_Len(56), sectionY, &clip);
+        BR_GameToggle(BR_QL, brf.games, BR_HIT_GAME, lx + tw + SM_Len(12), sectionY, BR_SECTION_H, &clip);
+        BR_GameToggle(BR_Q3A, brf.games, BR_HIT_GAME, lx + tw + SM_Len(56), sectionY, BR_SECTION_H, &clip);
     }
     {
         float quickW = BR_ButtonWidth("Quick Refresh");

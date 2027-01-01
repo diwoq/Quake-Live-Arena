@@ -24,7 +24,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <time.h>
 
-#define RP_MAX_DEMOS 1024
+#define RP_MAX_PER_GAME 1024
+#define RP_MAX_DEMOS (2 * RP_MAX_PER_GAME)
 #define RP_PAD SM_Len(7.5f)
 #define RP_LINE SM_LineHeight(15.0f, 1.6f)
 #define RP_ROW_H (2 * RP_PAD + RP_LINE)
@@ -38,6 +39,8 @@ typedef enum {
     RP_HIT_INFO,
     RP_HIT_RANGE,
     RP_HIT_SORT,
+    RP_HIT_GAME,
+    RP_HIT_ONLINE,
     RP_HIT_SEARCH
 } rpHitType_t;
 
@@ -59,7 +62,8 @@ typedef enum {
 } rpSort_t;
 
 typedef struct {
-    char file[MAX_QPATH];
+    char file[MAX_QPATH * 2];
+    int game;
     char guid[64];
     char date[64];
     char clock[16];
@@ -77,6 +81,8 @@ static struct {
     int order[RP_MAX_DEMOS];
     qboolean head[RP_MAX_DEMOS];
     int shown;
+    int games;
+    qboolean online;
     int range;
     int sort;
     char search[RP_SEARCH_LEN];
@@ -92,6 +98,9 @@ static const char* const rpSorts[RP_NUM_SORTS] = {"Newest", "Oldest", "Map", "Ga
 static const char* const rpGametypes[] = {"Free For All", "Duel",       "Race",      "Team Deathmatch", "Clan Arena",
                                           "Capture The Flag", "One Flag CTF", "Overload", "Harvester", "Freeze Tag",
                                           "Domination",   "Attack & Defend", "Red Rover"};
+
+static const char* const rpQ3Gametypes[] = {"Free For All", "Tournament", "Single Player", "Team Deathmatch",
+                                            "Capture The Flag", "One Flag CTF", "Overload", "Harvester"};
 
 static const vec4_t rpBlack80 = {0.0f, 0.0f, 0.0f, 0.8f};
 static const vec4_t rpOdd = SM_RGB(36, 33, 33);
@@ -189,11 +198,25 @@ static int RP_Number(const char* s, int digits) {
     return v;
 }
 
+// XQ3E: [demo-]Dec-01-2026_20.08.02[-server-map]
+static int RP_MonthPrefix(const char* p) {
+    int i;
+
+    for (i = 0; i < 12; i++) {
+        if (!Q_stricmpn(p, rpMonths[i], 3) && RP_Match(p + 3, "-99-9999_99.99.99") &&
+            (!p[20] || p[20] == '-' || p[20] == '.')) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
 static int RP_NameTime(const char* file) {
     static const struct {
         const char* pattern;
         int at[6];
     } forms[] = {
+        {"9999.99.99-99.99.99", {0, 5, 8, 11, 14, 17}},
         {"9999_99_99-99_99_99", {0, 5, 8, 11, 14, 17}},
         {"99999999-999999", {0, 4, 6, 9, 11, 13}},
         {"99999999999999", {0, 4, 6, 8, 10, 12}},
@@ -202,7 +225,15 @@ static int RP_NameTime(const char* file) {
     struct tm t;
     time_t when;
     int i;
+    char stamp[32];
+    int month;
 
+    p = !Q_stricmpn(file, "demo-", 5) ? file + 5 : file;
+    month = RP_MonthPrefix(p);
+    if (month) {
+        Com_sprintf(stamp, sizeof(stamp), "%.4s.%02d.%.2s-%.8s", p + 7, month, p + 4, p + 12);
+        file = stamp;
+    }
     for (p = file; *p; p++) {
         if (p > file && p[-1] >= '0' && p[-1] <= '9') {
             continue;
@@ -224,7 +255,7 @@ static int RP_NameTime(const char* file) {
                 continue;
             }
             when = mktime(&t);
-            if (when > 0) {
+            if (when > 0 && t.tm_mday == RP_Number(p + forms[i].at[2], 2)) {
                 return (int)when;
             }
         }
@@ -310,11 +341,61 @@ static void RP_Describe(rpDemo_t* d) {
     Com_sprintf(d->label, sizeof(d->label), " %s on %s: %s", type, RP_MapName(map), server);
 }
 
+// Fill gaps in the recorded serverinfo without changing the playback filename.
+static void RP_NameInfo(rpDemo_t* d, char* host, int hostSize) {
+    char base[sizeof(d->file)];
+    char* name;
+    char* sep;
+    int len;
+
+    COM_StripExtension(d->file, base, sizeof(base));
+    name = !Q_stricmpn(base, "demo-", 5) ? base + 5 : base;
+    if (RP_MonthPrefix(name) && name[20] == '-') {
+        name += 21;
+        sep = strchr(name, '-');
+        if (sep) {
+            *sep++ = '\0';
+            if (!host[0]) {
+                Q_strncpyz(host, name, hostSize);
+            }
+            if (!d->map[0]) {
+                Q_strncpyz(d->map, sep, sizeof(d->map));
+            }
+        }
+        return;
+    }
+
+    // OSP: player-TDM-map-2026.12.29-23.29.41
+    len = (int)strlen(base);
+    if (len > 20 && RP_Match(base + len - 20, "-9999.99.99-99.99.99")) {
+        static const char* const modes[] = {"TDM", "CTF", "CA", "FFA", "1v1", "Duel", "FT"};
+        int i;
+
+        base[len - 20] = '\0';
+        for (i = 0; i < ARRAY_LEN(modes); i++) {
+            const char* token = va("-%s-", modes[i]);
+            const char* match = Q_stristr(base, token);
+            if (match) {
+                Q_strncpyz(d->mode, modes[i], sizeof(d->mode));
+                if (!d->map[0]) {
+                    Q_strncpyz(d->map, match + strlen(token), sizeof(d->map));
+                }
+                return;
+            }
+        }
+        sep = strrchr(base, '-');
+        if (!d->map[0] && sep && Q_stristr(base, "-vs-")) {
+            Q_strncpyz(d->map, sep + 1, sizeof(d->map));
+        }
+    }
+}
+
 static void RP_ReadDemo(rpDemo_t* d) {
     char info[MAX_INFO_STRING];
     char map[64], host[128], players[MAX_STRING_CHARS];
     const char* factory;
     int gametype;
+    qboolean q3 = (qboolean)(d->game == BR_Q3A);
 
     trap_DemoInfo(d->file, info, sizeof(info));
     d->time = RP_NameTime(d->file);
@@ -323,48 +404,61 @@ static void RP_ReadDemo(rpDemo_t* d) {
     }
     Q_strncpyz(map, Info_ValueForKey(info, "map"), sizeof(map));
     if (map[0]) {
-        Q_strncpyz(d->map, RP_MapName(map), sizeof(d->map));
+        Q_strncpyz(d->map, q3 ? map : RP_MapName(map), sizeof(d->map));
     }
     factory = Info_ValueForKey(info, "factory");
     gametype = atoi(Info_ValueForKey(info, "gametype"));
     if (factory[0]) {
         Q_strncpyz(d->mode, factory, sizeof(d->mode));
-    } else if (Info_ValueForKey(info, "gametype")[0] && gametype >= 0 && gametype < (int)ARRAY_LEN(rpGametypes)) {
-        Q_strncpyz(d->mode, rpGametypes[gametype], sizeof(d->mode));
+    } else if (Info_ValueForKey(info, "gametype")[0] && gametype >= 0 &&
+               gametype < (int)(q3 ? ARRAY_LEN(rpQ3Gametypes) : ARRAY_LEN(rpGametypes))) {
+        Q_strncpyz(d->mode, q3 ? rpQ3Gametypes[gametype] : rpGametypes[gametype], sizeof(d->mode));
     }
     Q_strncpyz(host, Info_ValueForKey(info, "host"), sizeof(host));
     Q_CleanStr(host);
+    if (q3) {
+        RP_NameInfo(d, host, sizeof(host));
+    }
     Q_strncpyz(players, Info_ValueForKey(info, "players"), sizeof(players));
     Q_CleanStr(players);
     if (d->map[0]) {
-        Com_sprintf(d->label, sizeof(d->label), " %s on %s: %s", d->mode[0] ? d->mode : "Match", d->map, host);
+        Com_sprintf(d->label, sizeof(d->label), " %s on %s%s%s", d->mode[0] ? d->mode : "Match", d->map,
+                    host[0] ? ": " : "", host);
     }
     Com_sprintf(d->search, sizeof(d->search), "%s %s %s %s %s", d->file, d->mode, d->map, host, players);
 }
 
-static void RP_Load(void) {
+static void RP_LoadProtocol(const char* ext, int game, int limit) {
     static char list[0x40000];
-    static char media[0x40000];
-    char ext[32];
     char* p;
-    int n, i, len;
+    int i, n = trap_FS_GetFileList("demos", ext, list, sizeof(list));
 
-    rp.count = 0;
-    Com_sprintf(ext, sizeof(ext), "dm_%d", (int)trap_Cvar_VariableValue("protocol"));
-    n = trap_FS_GetFileList("demos", ext, list, sizeof(list));
-    for (p = list, i = 0; i < n && rp.count < RP_MAX_DEMOS; i++, p += strlen(p) + 1) {
+    for (p = list, i = 0; i < n && rp.count < limit; i++, p += strlen(p) + 1) {
         const char* c;
 
         for (c = p; *c && *c != '"' && (unsigned char)*c >= ' '; c++) {
         }
-        if (*c) {
+        if (*c || strlen(p) >= sizeof(rp.demo[0].file)) {
             continue;
         }
         Com_Memset(&rp.demo[rp.count], 0, sizeof(rp.demo[0]));
         Q_strncpyz(rp.demo[rp.count].file, p, sizeof(rp.demo[0].file));
+        rp.demo[rp.count].game = game;
         RP_ReadDemo(&rp.demo[rp.count]);
         rp.count++;
     }
+}
+
+static void RP_Load(void) {
+    static char media[0x40000];
+    char* p;
+    int i, len, limit;
+
+    rp.count = 0;
+    RP_LoadProtocol(".dm_91", BR_QL, RP_MAX_PER_GAME);
+    limit = rp.count + RP_MAX_PER_GAME;
+    RP_LoadProtocol(".dm_68", BR_Q3A, limit);
+    RP_LoadProtocol(".dm_71", BR_Q3A, limit);
 
     len = RP_ReadFile("media.txt", media, sizeof(media));
     for (p = len > 0 ? media : NULL; p && *p;) {
@@ -419,7 +513,11 @@ static void RP_Filter(void) {
 
     rp.shown = 0;
     for (i = 0; i < rp.count; i++) {
-        if (RP_InRange(&rp.demo[i]) && (!rp.search[0] || Q_stristr(rp.demo[i].search, rp.search))) {
+        const rpDemo_t* d = &rp.demo[i];
+        if (!(rp.games & d->game) || (rp.online && Q_stristr(d->file, "localhost"))) {
+            continue;
+        }
+        if (RP_InRange(d) && (!rp.search[0] || Q_stristr(d->search, rp.search))) {
             rp.order[rp.shown++] = i;
         }
     }
@@ -438,6 +536,9 @@ void UI_Replays_Open(void) {
 
     rp.scroll = 0;
     rp.searchFocus = qfalse;
+    if (!rp.games) {
+        rp.games = BR_BOTH;
+    }
     RP_Load();
     RP_Filter();
     menu = Menus_FindByName("demo");
@@ -536,9 +637,33 @@ void UI_Replays_Paint(void) {
             SM_Text(tx, b, FONT_DEFAULT, 32, smText, "Replays", -1, qfalse);
             tx += SM_Advance(FONT_DEFAULT, 32, "Replays", -1);
             SM_SetSpacing(0);
-            SM_TextRaw(tx + SM_Len(14.0f), b, FONT_SANS, 15, rpGrey,
+            BR_GameToggle(BR_QL, rp.games, RP_HIT_GAME, tx + SM_Len(12), top, SM_TITLE_H, &clip);
+            BR_GameToggle(BR_Q3A, rp.games, RP_HIT_GAME, tx + SM_Len(56), top, SM_TITLE_H, &clip);
+            SM_TextRaw(tx + SM_Len(110), b, FONT_SANS, 15, rpGrey,
                        rp.shown == rp.count ? va("%i", rp.count) : va("%i of %i", rp.shown, rp.count), -1, qfalse);
         }
+    }
+    {
+        float w = SM_AdvanceRaw(FONT_SANS, 15, "Online", -1, qfalse);
+        float x = left + width - SM_Len(12) - w;
+        float y0 = top + SM_Center(SM_TITLE_H, RP_BAR_H);
+        float b = SM_Baseline(FONT_SANS, 15, y0, RP_BAR_H);
+        float side = SM_Len(14);
+        float box = x - side - SM_Len(7);
+        float by = y0 + SM_Center(RP_BAR_H, side);
+        float border = SM_LenBorder(1);
+        const float* color = rp.online ? rpYellow : SM_Over(RP_HIT_ONLINE, 0) ? smText : rpGrey;
+
+        SM_Fill(box, by, side, side, color, &clip);
+        SM_Fill(box + border, by + border, side - 2 * border, side - 2 * border, rpField, &clip);
+        if (SM_TextInside(b, 15, &clip)) {
+            if (rp.online) {
+                SM_Icon(box + SM_Center(side, SM_IconWidth(12, 0xf00c)), SM_IconBaseline(12, by, side),
+                        12, rpYellow, 0xf00c);
+            }
+            SM_TextRaw(x, b, FONT_SANS, 15, color, "Online", -1, qfalse);
+        }
+        SM_Hit(box, y0, x + w - box, RP_BAR_H, RP_HIT_ONLINE, 0, &clip);
     }
     RP_DrawToolbar(left, top + SM_TITLE_H, width, &clip);
     y = top + SM_TITLE_H + RP_BAR_H + SM_Len(10.0f);
@@ -563,23 +688,45 @@ void UI_Replays_Paint(void) {
             if (SM_TextInside(baseline, 15, &clip)) {
                 float nx = x0 + infoW;
 
-                if (d->guid[0]) {
-                    float iw = SM_IconWidth(15, 0xf05a) + SM_Advance(FONT_SANS, 15, "  ", -1);
-                    float ix = x0 + SM_Center(infoW, iw);
+                // Share the existing gutter with match details. Keep the time column fixed.
+                if (rp.games == BR_BOTH) {
+                    float room = d->guid[0] ? infoW * 0.5f : infoW;
+                    float side = room < SM_Len(18) ? room : SM_Len(18);
 
-                    SM_Icon(ix, baseline, 15, rpYellow, 0xf05a);
-                    SM_Hit(ix, y, SM_IconWidth(15, 0xf05a), RP_ROW_H, RP_HIT_INFO, i, &clip);
+                    SM_Pic(x0 + SM_Center(room, side), y + SM_Center(RP_ROW_H, side),
+                           side, side, BR_GameIcon(d->game), &clip);
+                }
+                if (d->guid[0]) {
+                    float room = rp.games == BR_BOTH ? infoW * 0.5f : infoW;
+                    float size = room < SM_Len(15) ? 15 * room / SM_Len(15) : 15;
+                    float ix = nx - room + SM_Center(room, SM_IconWidth(size, 0xf05a));
+
+                    SM_Icon(ix, SM_IconBaseline(size, y, RP_ROW_H), size, rpYellow, 0xf05a);
+                    SM_Hit(nx - room, y, room, RP_ROW_H, RP_HIT_INFO, i, &clip);
                 }
                 if (when[0]) {
                     SM_TextRaw(nx, baseline, FONT_SANS, 15, rpGrey, va("%s:", when), -1, qfalse);
                     nx += SM_AdvanceRaw(FONT_SANS, 15, va("%s:", when), -1, qfalse);
                 }
-                if (d->label[0]) {
-                    SM_TextRaw(nx, baseline, FONT_SANS, 15, smText, d->label, -1, qfalse);
-                    SM_TextRaw(x0 + w0 - SM_Len(10.0f) - SM_AdvanceRaw(FONT_SANS, 15, d->file, -1, qfalse), baseline,
-                               FONT_SANS, 15, rpGrey, d->file, -1, qfalse);
-                } else {
-                    SM_TextRaw(nx, baseline, FONT_SANS, 15, smText, d->file, -1, qfalse);
+                {
+                    float right = x0 + w0 - SM_Len(10);
+                    float fx = nx;
+                    int limit = -1;
+
+                    if (d->label[0]) {
+                        float fileW = SM_AdvanceRaw(FONT_SANS, 15, d->file, -1, qfalse);
+                        float maxW = (right - nx) * 0.55f;
+                        if (fileW > maxW) {
+                            limit = SM_Fit(FONT_SANS, 15, d->file, maxW);
+                            fileW = SM_AdvanceRaw(FONT_SANS, 15, d->file, limit, qfalse);
+                        }
+                        fx = right - fileW;
+                        SM_TextRaw(nx, baseline, FONT_SANS, 15, smText, d->label,
+                                   SM_Fit(FONT_SANS, 15, d->label, fx - nx - SM_Len(10)), qfalse);
+                    } else {
+                        limit = SM_Fit(FONT_SANS, 15, d->file, right - nx);
+                    }
+                    SM_TextRaw(fx, baseline, FONT_SANS, 15, d->label[0] ? rpGrey : smText, d->file, limit, qfalse);
                 }
             }
         }
@@ -666,6 +813,18 @@ qboolean UI_Replays_HandleKey(int key) {
             break;
         case RP_HIT_INFO:
             UI_Matches_ShowMatch(rp.demo[rp.order[hit->index]].guid);
+            break;
+        case RP_HIT_GAME:
+            if (rp.games != hit->index) {
+                rp.games ^= hit->index;
+                rp.scroll = 0;
+                RP_Filter();
+            }
+            break;
+        case RP_HIT_ONLINE:
+            rp.online = (qboolean)!rp.online;
+            rp.scroll = 0;
+            RP_Filter();
             break;
         case RP_HIT_RANGE:
             rp.range = hit->index;

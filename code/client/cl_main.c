@@ -602,7 +602,9 @@ qboolean CL_DemoInfo(const char* file, char* info, int infoSize) {
     fileHandle_t f;
     msg_t msg;
     int len, cmd, index;
-    char path[MAX_QPATH];
+    char path[MAX_OSPATH];
+    const char* ext = COM_GetExtension(file);
+    int firstPlayer = (!Q_stricmp(ext, "dm_68") || !Q_stricmp(ext, "dm_71")) ? Q3A_CS_PLAYERS : CS_PLAYERS;
 
     Com_sprintf(path, sizeof(path), "demos/%s", file);
     info[0] = '\0';
@@ -647,7 +649,7 @@ qboolean CL_DemoInfo(const char* file, char* info, int infoSize) {
             s = MSG_ReadBigString(&msg);
             if (index == CS_SERVERINFO) {
                 Q_strncpyz(serverinfo, s, sizeof(serverinfo));
-            } else if (index >= CS_PLAYERS && index < CS_PLAYERS + MAX_CLIENTS && Info_ValueForKey(s, "n")[0]) {
+            } else if (index >= firstPlayer && index < firstPlayer + MAX_CLIENTS && Info_ValueForKey(s, "n")[0]) {
                 if (players[0]) {
                     Q_strcat(players, sizeof(players), "\n");
                 }

@@ -240,6 +240,12 @@ extern int smNumHits, smNumLastHits;
 extern smHit_t smUnder;
 extern qboolean smHasUnder;
 
+#define BR_QL 1
+#define BR_Q3A 2
+#define BR_BOTH (BR_QL | BR_Q3A)
+qhandle_t BR_GameIcon(int game);
+void BR_GameToggle(int game, int games, int hit, float x, float top, float height, const smRect_t* clip);
+
 void SM_Hit(float x, float y, float w, float h, int type, int index, const smRect_t* clip);
 const smHit_t* SM_HitAt(float x, float y);
 qboolean SM_Over(int type, int index);
