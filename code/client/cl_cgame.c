@@ -1330,7 +1330,9 @@ void CL_SetCGameTime(void) {
     cl.oldFrameServerTime = cl.snap.serverTime;
     CL_SyncTimeNudgeRange();
 
-    if (clc.demoplaying && cl_freezeDemo->integer) {
+    if (clc.demoplaying && CL_PreviewActive()) {
+        CL_PreviewTime();
+    } else if (clc.demoplaying && cl_freezeDemo->integer) {
         cl.serverTimeDelta = cl.serverTime - cls.realtime;
     } else {
         static int prevTimeNudge;

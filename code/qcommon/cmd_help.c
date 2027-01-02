@@ -181,6 +181,8 @@ static const cmdHelp_t cmdHelp[] = {
                "usage: rewind [seconds]"},
     {"fastforward", "jumps ahead in the demo, 10 seconds unless told\n"
                     "usage: fastforward [seconds]"},
+    {"configPreview", "capture PNG shots from previews/<set>.cfg\nusage: configPreview <set> [quit]"},
+    {"previewMark", "append current demo time to a preview set\nusage: previewMark <shot> [set]"},
     {"seekdemo", "jumps to a time counted from the start of the demo\n"
                  "usage: seekdemo <seconds> or <m:ss>"},
 

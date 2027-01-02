@@ -1171,7 +1171,7 @@ static int CL_DemoTimeAt(int t) {
 	return demoStretchAt[n] + t;
 }
 
-static int CL_DemoPos(void) {
+int CL_DemoPos(void) {
 	return CL_DemoTimeAt(cl.serverTime);
 }
 
@@ -1340,7 +1340,7 @@ static qboolean CL_DemoRewind(int pos) {
 static void CL_DemoSeek(int pos) {
 	int n;
 
-	if (!clc.demoplaying || !demoStretches || CL_BenchmarkActive()) {
+	if (!clc.demoplaying || !demoStretches || CL_BenchmarkActive() || CL_PreviewActive()) {
 		Com_Printf("no demo is playing\n");
 		return;
 	}
@@ -1522,12 +1522,6 @@ static void CL_StartDemo(const char* path, const char* name) {
 }
 
 void CL_PlayDemo_f(void) {
-    char name[MAX_OSPATH];
-    char arg[MAX_OSPATH];
-    char* ext_test;
-    int protocol, i;
-    char retry[MAX_OSPATH];
-
     if (Cmd_Argc() != 2) {
         Com_Printf("demo <demoname>\n");
         return;
@@ -1536,10 +1530,21 @@ void CL_PlayDemo_f(void) {
     if (CL_DemoWindowRoute(Cmd_Argv(1))) {
         return;
     }
+    if (!CL_OpenDemo(Cmd_Argv(1))) {
+        Com_Error(ERR_DROP, "couldn't open demo %s", Cmd_Argv(1));
+    }
+}
+
+qboolean CL_OpenDemo(const char* demo) {
+    char name[MAX_OSPATH];
+    char arg[MAX_OSPATH];
+    char* ext_test;
+    int protocol, i;
+    char retry[MAX_OSPATH];
 
     Cvar_Set("sv_killserver", "2");
 
-    Q_strncpyz(arg, Cmd_Argv(1), sizeof(arg));
+    Q_strncpyz(arg, demo, sizeof(arg));
 
     CL_Disconnect(qtrue);
 
@@ -1573,11 +1578,11 @@ void CL_PlayDemo_f(void) {
         protocol = CL_WalkDemoExt(arg, name, &clc.demofile);
 
     if (!clc.demofile) {
-        Com_Error(ERR_DROP, "couldn't open %s", name);
-        return;
+        return qfalse;
     }
     clc.protocol = protocol;
     CL_StartDemo(name, arg);
+    return qtrue;
 }
 
 void CL_PlayScene(const char* path) {
@@ -1711,6 +1716,7 @@ void CL_Disconnect(qboolean showMainMenu) {
     Cvar_Set("r_uiFullScreen", "1");
 
     Con_ResetChatFilters();
+    CL_PreviewDisconnect();
     CL_ReplayDisconnect();
 
     if (clc.demorecording) {
@@ -4762,7 +4768,9 @@ void CL_Frame(int msec) {
     CL_QueueFrame();
 
     IN_BeforeScreen();
+    CL_PreviewBeforeScreen();
     SCR_UpdateScreen();
+    CL_PreviewAfterScreen();
 
     S_Update();
 
@@ -5568,6 +5576,7 @@ void CL_Init(void) {
     CL_StreamerInit();
     CL_ReplayInit();
     CL_BenchmarkInit();
+    CL_PreviewInit();
     Cmd_AddCommand("demowindow", CL_DemoWindow_f);
     Cmd_SetCommandCompletionFunc("demowindow", CL_CompleteDemoName);
     Cmd_AddCommand("video", CL_Video_f);
@@ -5646,6 +5655,7 @@ void CL_Shutdown(char* finalmsg, qboolean disconnect, qboolean quit) {
     CL_StreamerShutdown();
     CL_ReplayShutdown();
     CL_BenchmarkShutdown();
+    CL_PreviewShutdown();
     static qboolean recursive = qfalse;
 
     if (!(com_cl_running && com_cl_running->integer))

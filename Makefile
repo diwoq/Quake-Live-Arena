@@ -1343,6 +1343,7 @@ Q3OBJ = \
   $(B)/client/cl_streamer.o \
   $(B)/client/cl_replay.o \
   $(B)/client/cl_benchmark.o \
+  $(B)/client/cl_configpreview.o \
   \
   $(B)/client/cm_load.o \
   $(B)/client/cm_patch.o \

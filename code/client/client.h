@@ -337,6 +337,15 @@ extern cvar_t* cl_smoothClock;
 extern cvar_t* cl_freezeDemo;
 
 qboolean CL_DemoSeekApply(void);
+int CL_DemoPos(void);
+qboolean CL_OpenDemo(const char* name);
+void CL_PreviewInit(void);
+void CL_PreviewShutdown(void);
+void CL_PreviewDisconnect(void);
+qboolean CL_PreviewActive(void);
+void CL_PreviewTime(void);
+void CL_PreviewBeforeScreen(void);
+void CL_PreviewAfterScreen(void);
 void CL_DemoGamestate(void);
 void CL_DemoSnapshotRead(void);
 int CL_DemoSuspend(void);

@@ -55,6 +55,22 @@ The last valid entry for each item wins. Unlisted items keep their built-in colo
 
 Set `cg_brightItemsOutline` and `cg_brightWeaponsOutline` from `0` (off) to `3` (thick). Append `Color` to either name to set its `0xRRGGBBAA` color or `Edge` to toggle a dark rim (`0` or `1`).
 
+## Demo screenshots
+
+Open a demo with `demo <name>`, pause on a frame and run `previewMark arena standard`. This appends the demo name and current position in milliseconds to `baseqz/previews/standard.cfg`. A set holds up to five uniquely named shots across multiple demos. Use ASCII letters, digits, hyphens and underscores for shot and set names. The default set is `standard`.
+
+Example set for a demo named `match`
+
+```text
+previewDemo "match"
+previewShot 2053 "arena"
+previewShot 4571 "combat"
+```
+
+Load the desired profile, apply graphics settings and run `configPreview standard` from the menu. QLA advances demo time in steps of up to 10 ms, hides playback controls and uses the profile's FOV and crosshair. It saves PNGs to `baseqz/screenshots/config-preview/`, replacing files with matching names, then returns to the menu.
+
+For batch capture use `+set fs_homepath "profile_path" +configPreview standard quit`. The optional `quit` closes the client after processing. Check the log for `configPreview: complete` and the expected shot count. Keep the build, renderer and resolution identical when comparing profiles.
+
 ## Downloading Quake III Arena maps
 
 Enter `download cpm1a` or `dlmap cpm1a` in the console. QLA downloads the map from [ws.q3df.org](https://ws.q3df.org/), verifies the archive and saves it as `q3a/map_cpm1a.pk3` in your profile. Enter `download -` to cancel.
