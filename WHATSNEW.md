@@ -2,6 +2,10 @@
 
 Short notes for players. The full changelog is in CHANGELOG.md.
 
+## 0.1.2
+
+- Prepared QLA for a future launcher feature that will let you preview graphics settings
+
 ## 0.1.1
 
 - Player chat now appears on the right side of the console. Use `con_chatWidth 0.4` to give it 40% of the width or `con_chat 0` to hide it

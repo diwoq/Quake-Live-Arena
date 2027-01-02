@@ -2,6 +2,12 @@
 
 Dates follow the tagged commits. For alpha-1 through alpha-3, which have no local tags, dates follow the commits that set the version.
 
+## 0.1.2 (2027-01-02)
+
+- During demo playback, `previewMark <shot> [set]` saves the demo name and position in milliseconds to `previews/<set>.cfg`. Each set holds up to five uniquely named shots across multiple demos. The default set is `standard`.
+- `configPreview <set> [quit]` advances demo playback in steps of up to 10 ms and captures each marked frame using the current profile's FOV and crosshair. It replaces matching PNGs in `screenshots/config-preview/` and restores the temporary playback settings when capture ends. The optional `quit` argument closes the client after processing.
+- Added English and Russian guides for saving Instant Replay clips and demos.
+
 ## 0.1.1 (2026-12-31)
 
 - The console now shows player chat in a separate pane by default. Server messages stay in the main console. Use `con_chat 0` to hide the pane and `con_chatWidth` to resize it. The default `con_chatStyle 3` shows the date and time plus `TEAM` or `PRVT` for team or private messages. Use `con_chatStyle 7` to include player numbers. Adjust Quake Live avatars and flags with `con_chatIcons`.
