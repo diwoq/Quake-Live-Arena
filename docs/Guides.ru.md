@@ -1,6 +1,6 @@
 # Bright Weapons & Bright Items
 
-[English](Guides.md) / **Русский**
+[English](Guides.md) / **Русский** · [Instant Replay](#instant-replay)
 
 **[Скачать полную палитру (59 записей)](https://github.com/diwoq/Quake-Live-Arena/raw/refs/heads/main/content/pak01/brightitems/default.cfg)** · [Список по категориям](#стандартные-цвета)
 
@@ -176,3 +176,37 @@ item_key_master              0xFFFFFFFF
 ```
 
 </details>
+
+---
+
+# Instant Replay
+
+Попали ракетой в воздухе? Нажмите клавишу сразу после фрага. Как в NVIDIA ShadowPlay, QLA сохранит последние секунды игры. Формат можно выбрать прямо в матче.
+
+| Video Replay · MP4 | Demo Replay · Демка |
+| --- | --- |
+| Сохраните ролик в `videos/replays/`, чтобы поделиться им с друзьями. Если добавить оверлей **Instant Replay** в OBS, зрители автоматически увидят повтор на стриме. | Сохраните момент в `demos/`, чтобы пересмотреть его в игре или использовать для мувика. Записывать весь матч и искать нужный фрагмент не придётся. |
+| **Save Replay Video** · `replay` | **Save Replay Demo** · `replaydemo` |
+
+На серверах Quake III Arena доступна только запись демки.
+
+## Как включить
+
+Перед матчем откройте **Settings → Streaming**. Включите **Streamer Mode** для обоих форматов или **Replay Buffer**, если нужны только демки. В **Replay Length** выберите длительность от 5 до 60 секунд и назначьте клавиши для нужных форматов.
+
+Те же настройки через CFG. В этом примере **F8** сохраняет последние 30 секунд как видео, а **F9** — как демку. Если клавиши уже заняты, замените их на свободные.
+
+```cfg
+seta cl_streamerMode 1
+seta cl_replaySeconds 30
+bind F8 "replay"
+bind F9 "replaydemo"
+```
+
+**Только демки без Streamer Mode.** Если режим стримера выключен, достаточно включить буфер и назначить одну клавишу. Здесь буфер хранит 30 секунд, а **F9** сохраняет только последние 10.
+
+```cfg
+seta cl_replayBuffer 1
+seta cl_replaySeconds 30
+bind F9 "replaydemo 10"
+```

@@ -1,6 +1,6 @@
 # Bright Weapons & Bright Items
 
-**English** / [Русский](Guides.ru.md)
+**English** / [Русский](Guides.ru.md) · [Instant Replay](#instant-replay)
 
 **[Download the full palette (59 entries)](https://github.com/diwoq/Quake-Live-Arena/raw/refs/heads/main/content/pak01/brightitems/default.cfg)** · [Browse by category](#default-colors)
 
@@ -176,3 +176,37 @@ item_key_master              0xFFFFFFFF
 ```
 
 </details>
+
+---
+
+# Instant Replay
+
+Just landed a midair rocket? Press a key after the frag to save the last few seconds of play, just like in NVIDIA ShadowPlay. Choose the format as you play.
+
+| Video Replay · MP4 | Demo Replay · In-game demo |
+| --- | --- |
+| Save a clip to `videos/replays/` to share with friends. Add the **Instant Replay** overlay to OBS to play the clip automatically on stream. | Save the moment to `demos/` to watch in game or use in a frag movie. Skip recording the whole match and searching for the right moment. |
+| **Save Replay Video** · `replay` | **Save Replay Demo** · `replaydemo` |
+
+On Quake III Arena servers, only demo replays are available.
+
+## How to enable Instant Replay
+
+Before the match, open **Settings → Streaming**. Enable **Streamer Mode** for both formats or **Replay Buffer** for demos alone. Set **Replay Length** to 5–60 seconds and assign a key to each format you want.
+
+To use a CFG instead, try this example. **F8** saves the last 30 seconds as a video and **F9** saves them as a demo. Replace these keys if you already use them for something else.
+
+```cfg
+seta cl_streamerMode 1
+seta cl_replaySeconds 30
+bind F8 "replay"
+bind F9 "replaydemo"
+```
+
+**Demos only with Streamer Mode off.** Enable the buffer and bind a single key. Here the buffer holds 30 seconds, but **F9** saves just the last 10.
+
+```cfg
+seta cl_replayBuffer 1
+seta cl_replaySeconds 30
+bind F9 "replaydemo 10"
+```
